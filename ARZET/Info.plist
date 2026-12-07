@@ -2,10 +2,19 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>ARZET</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.organizationName.ARZET</string>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>ru</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key>
@@ -14,13 +23,59 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>ARZET uses the camera so you can take photos and videos, record video messages and scan QR codes.</string>
+	<key>NSContactsUsageDescription</key>
+	<string>ARZET uses your contacts to send and save contact cards in chats.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>ARZET uses Face ID to unlock the app and to confirm that it is you.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>ARZET uses your location only while you share a point or live location in a chat.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>ARZET uses the microphone to record voice and video messages.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>ARZET saves the pictures and videos you choose from a chat into your photo library.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>ARZET needs access to your photo library so you can send photos, videos and GIFs.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>ARZET turns voice messages into text on this device.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict/>
+	</dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Roboto-Variable.ttf</string>
+	</array>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
 	<key>UIDeviceFamily</key>
 	<array>
 		<integer>1</integer>
 		<integer>2</integer>
 	</array>
+	<key>UIFileSharingEnabled</key>
+	<true/>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
 	<key>UISupportedInterfaceOrientations~ipad</key>
 	<array>
 		<string>UIInterfaceOrientationLandscapeLeft</string>

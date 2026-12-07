@@ -2,3 +2,7 @@
 xcuserdata/
 build/
 DerivedData/
+# The font archive is only a source for the .ttf already in ARZET/Resources.
+Roboto.zip
+*.ipa
+*.xcarchive

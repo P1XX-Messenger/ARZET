@@ -1,0 +1,63 @@
+name: Build IPA
+
+# Every push to main, and by hand from the Actions tab.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    # Xcode 26 is needed for the iOS 26 SDK this app targets.
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Archive without signing
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project ARZET.xcodeproj \
+            -scheme ARZET \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/ARZET.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            | xcbeautify || xcodebuild archive \
+            -project ARZET.xcodeproj \
+            -scheme ARZET \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/ARZET.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Package the .app into an unsigned .ipa
+        run: |
+          APP="$RUNNER_TEMP/ARZET.xcarchive/Products/Applications/ARZET.app"
+          test -d "$APP"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qry "$GITHUB_WORKSPACE/ARZET-unsigned.ipa" Payload
+          ls -lh "$GITHUB_WORKSPACE/ARZET-unsigned.ipa"
+
+      - name: Collect the build log on failure
+        if: failure()
+        run: |
+          find "$RUNNER_TEMP" -name "*.xcactivitylog" -o -name "*.log" 2>/dev/null | head -20
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARZET-unsigned-ipa
+          path: ARZET-unsigned.ipa
+          if-no-files-found: error
