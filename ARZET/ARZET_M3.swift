@@ -2346,6 +2346,12 @@ final class Player: NSObject, ObservableObject {
         apply()
         setupRemote()
         NotificationCenter.default.addObserver(self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+        // The system can reset its audio services while the app is in the background (a call, another app taking over
+        // the route). The engine stops with them, so what was playing is started again rather than falling silent.
+        NotificationCenter.default.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let s = self, s.playing else { return }
+            s.resume()
+        }
     }
 
     var rateLabel: String { String(format: "%g", rate) + "×" }
