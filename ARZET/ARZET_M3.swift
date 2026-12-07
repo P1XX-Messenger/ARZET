@@ -26,9 +26,6 @@ import MapKit
 import NaturalLanguage
 import Contacts
 import ContactsUI
-#if canImport(ActivityKit)
-import ActivityKit
-#endif
 #if canImport(WidgetKit)
 import WidgetKit
 #endif
@@ -2349,17 +2346,6 @@ final class Player: NSObject, ObservableObject {
         apply()
         setupRemote()
         NotificationCenter.default.addObserver(self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
-        // Leaving the app while music plays puts the card in the island; coming back removes it again.
-        NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            if let s = self, s.current != nil {
-                LiveAct.away = true
-                s.nowPlaying()
-            }
-        }
-        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-            LiveAct.away = false
-            LiveAct.end()
-        }
     }
 
     var rateLabel: String { String(format: "%g", rate) + "×" }
@@ -2502,7 +2488,6 @@ final class Player: NSObject, ObservableObject {
         let art: UIImage = Disk.cached("trk_" + t.id.uuidString + ".jpg") ?? Player.placeholder(t.hue, side)
         info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: art.size) { _ in art }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        LiveAct.sync(t, playing: playing, elapsed: progress * duration, duration: duration, rate: rate)
     }
 
     static func placeholder(_ hue: Double, _ side: CGFloat) -> UIImage {
@@ -2632,7 +2617,6 @@ final class Player: NSObject, ObservableObject {
         halt()
         setSleep(nil)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-        LiveAct.end()
     }
 
     func next() {
@@ -2775,62 +2759,6 @@ final class Player: NSObject, ObservableObject {
         node.volume = 1
         xnode.volume = 1
         fading = false
-    }
-}
-
-#if canImport(ActivityKit)
-@available(iOS 16.1, *)
-struct NowPlayingAttributes: ActivityAttributes {
-    struct ContentState: Codable, Hashable {
-        var title: String
-        var artist: String
-        var playing: Bool
-        var hue: Double
-        /// Position (seconds) and moment it was measured, so the extension can run the bar on its own clock.
-        var elapsed: Double
-        var duration: Double
-        var rate: Double
-        var stamp: Date
-    }
-    var app: String
-}
-#endif
-
-/// The island / lock screen card is only for when the app is out of sight (the app already has its own player).
-/// It is started when the app resigns active, refreshed on every playback event and removed when the app returns.
-enum LiveAct {
-    /// Set while the app is not the frontmost one. An activity can only be requested in the foreground, so the first
-    /// request is made from willResignActive, which is why the app state itself cannot be used as the condition.
-    static var away = false
-
-    static func sync(_ t: Track, playing: Bool, elapsed: Double, duration: Double, rate: Double) {
-        #if canImport(ActivityKit)
-        if #available(iOS 16.2, *) {
-            guard away else { return }
-            let state = NowPlayingAttributes.ContentState(title: t.title, artist: t.artist, playing: playing, hue: t.hue,
-                                                          elapsed: elapsed, duration: duration, rate: rate, stamp: Date())
-            let content = ActivityContent(state: state, staleDate: nil)
-            if let a = Activity<NowPlayingAttributes>.activities.first {
-                Task { await a.update(content) }
-                return
-            }
-            guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-            do {
-                _ = try Activity.request(attributes: NowPlayingAttributes(app: "ARZET"), content: content, pushType: nil)
-            } catch {
-            }
-        }
-        #endif
-    }
-
-    static func end() {
-        #if canImport(ActivityKit)
-        if #available(iOS 16.2, *) {
-            for a in Activity<NowPlayingAttributes>.activities {
-                Task { await a.end(nil, dismissalPolicy: .immediate) }
-            }
-        }
-        #endif
     }
 }
 
@@ -23908,71 +23836,6 @@ struct NavSettingsView: View {
         }
     }
 }
-
-
-#if P1XX_WIDGET_TARGET
-import WidgetKit
-
-@available(iOS 16.1, *)
-struct NowPlayingLiveView: View {
-    let state: NowPlayingAttributes.ContentState
-    var body: some View {
-        let m = M3(hue: state.hue, dark: true)
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(m.primaryContainer).frame(width: 44, height: 44)
-                .overlay(IconView(ic: .music, size: 22, color: m.onPrimaryContainer, w: 2.2))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(state.title).font(F(15, .semibold)).foregroundColor(m.onSurface).lineLimit(1)
-                Text(state.artist.isEmpty ? "ARZET" : state.artist).font(F(13)).foregroundColor(m.onSurfaceVariant).lineLimit(1)
-            }
-            Spacer()
-            IconView(ic: state.playing ? .pause : .play, size: 22, color: m.primary, solid: true)
-        }
-        .padding(14)
-        .background(m.surface)
-    }
-}
-
-@available(iOS 16.1, *)
-struct NowPlayingLive: Widget {
-    var body: some WidgetConfiguration {
-        ActivityConfiguration(for: NowPlayingAttributes.self) { ctx in
-            NowPlayingLiveView(state: ctx.state)
-        } dynamicIsland: { ctx in
-            let m = M3(hue: ctx.state.hue, dark: true)
-            return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    IconView(ic: .music, size: 26, color: m.primary, w: 2.2)
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    IconView(ic: ctx.state.playing ? .pause : .play, size: 24, color: m.primary, solid: true)
-                }
-                DynamicIslandExpandedRegion(.center) {
-                    VStack(spacing: 2) {
-                        Text(ctx.state.title).font(F(15, .semibold)).lineLimit(1)
-                        Text(ctx.state.artist.isEmpty ? "ARZET" : ctx.state.artist).font(F(12)).foregroundColor(Color.secondary).lineLimit(1)
-                    }
-                }
-            } compactLeading: {
-                IconView(ic: .music, size: 16, color: m.primary, w: 2.4)
-            } compactTrailing: {
-                IconView(ic: ctx.state.playing ? .pause : .play, size: 14, color: m.primary, solid: true)
-            } minimal: {
-                IconView(ic: .music, size: 14, color: m.primary, w: 2.4)
-            }
-        }
-    }
-}
-
-@available(iOS 16.1, *)
-@main
-struct ARZETWidgets: WidgetBundle {
-    var body: some Widget {
-        NowPlayingLive()
-    }
-}
-#endif
-
 
 
 // MARK: - Home screen widget: a small snapshot handed to the extension through the App Group

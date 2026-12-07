@@ -43,8 +43,6 @@
 	<string>ARZET needs access to your photo library so you can send photos, videos and GIFs.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>ARZET turns voice messages into text on this device.</string>
-	<key>NSSupportsLiveActivities</key>
-	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
