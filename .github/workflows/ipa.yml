@@ -19,18 +19,7 @@ jobs:
 
       - name: Archive without signing
         run: |
-          set -o pipefail
           xcodebuild archive \
-            -project ARZET.xcodeproj \
-            -scheme ARZET \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -archivePath "$RUNNER_TEMP/ARZET.xcarchive" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            | xcbeautify || xcodebuild archive \
             -project ARZET.xcodeproj \
             -scheme ARZET \
             -configuration Release \
