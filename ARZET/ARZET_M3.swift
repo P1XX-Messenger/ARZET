@@ -1377,7 +1377,36 @@ enum Tr {
         "This chat cannot be answered": "В этот чат нельзя ответить"
     ]
 
-    static let ru: [String: String] = ruBase.merging(ruMore, uniquingKeysWith: { a, _ in a })
+    /// Strings that came after the two big tables. Kept in a dictionary of their own and merged with the others, so a
+    /// key that is repeated by mistake cannot become a duplicate in a dictionary literal — which traps at launch.
+    static let ruMusic: [String: String] = [
+        "Find music": "Найти музыку",
+        "Search a song": "Название песни",
+        "Find lyrics": "Найти текст",
+        "Song lyrics": "Текст песни",
+        "No lyrics found": "Текст не найден",
+        "Attach lyrics": "Прикрепить текст",
+        "Lyrics attached": "Текст прикреплён",
+        "Add the song file to the library first": "Сначала добавьте файл песни в библиотеку",
+        "Open in service": "Открыть в сервисе",
+        "This service has no public search API": "У этого сервиса нет открытого поиска",
+        "Add keys for this service": "Добавьте ключи для этого сервиса",
+        "API keys": "Ключи API",
+        "Service error": "Ошибка сервиса",
+        "No network": "Нет сети",
+        "Piped instance": "Адрес Piped",
+        "Invidious instance": "Адрес Invidious",
+        "Instance is not answering": "Инстанс не отвечает",
+        "No audio for this song": "Нет аудио для этой песни",
+        "The service does not hand out its audio": "Сервис не отдаёт аудио",
+        "Downloaded": "Скачано",
+        "Already in the library": "Уже в библиотеке",
+        "Piped and Invidious take no key: an address of an instance is enough, and the built-in ones are tried when it is left empty.": "Piped и Invidious не нужен ключ: достаточно адреса инстанса, а если поле пустое, пробуются встроенные."
+    ]
+
+    static let ru: [String: String] = ruBase
+        .merging(ruMore, uniquingKeysWith: { a, _ in a })
+        .merging(ruMusic, uniquingKeysWith: { a, _ in a })
 
     static let en: [String: String] = Dictionary(ru.map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
 }
@@ -2046,7 +2075,7 @@ struct AvatarCfg: Codable {
     }
 }
 
-enum Dest { case chat(UUID), info(UUID), note(UUID), avatar, player, eq, myProfile, music, qr, scan, search, wallpaper(UUID?), gifLibrary, security, folders, archive, comments(UUID, UUID), sessions, blocked, privacy, deleteAccount, members(UUID), invites(UUID), rights(UUID), modQueue(UUID), myReports, stickerShop, verify(UUID?), terms, templates, chatSound(UUID), rulesEdit(UUID), bubbleStyle, navSettings, settingsCat(Int), saved, myFrames }
+enum Dest { case chat(UUID), info(UUID), note(UUID), avatar, player, eq, myProfile, music, qr, scan, search, wallpaper(UUID?), gifLibrary, security, folders, archive, comments(UUID, UUID), sessions, blocked, privacy, deleteAccount, members(UUID), invites(UUID), rights(UUID), modQueue(UUID), myReports, stickerShop, verify(UUID?), terms, templates, chatSound(UUID), rulesEdit(UUID), bubbleStyle, navSettings, settingsCat(Int), saved, myFrames, findMusic }
 
 struct Route: Identifiable {
     let id = UUID()
@@ -11033,6 +11062,7 @@ struct RouteView: View {
         case .settingsCat(let i): SettingsCatView(ix: i)
         case .saved: SavedMessagesView()
         case .myFrames: MyFramesView()
+        case .findMusic: FindMusicView()
         }
     }
 }
@@ -13150,6 +13180,7 @@ enum MusicSheet: Identifiable {
     case newList
     case listMenu(UUID)
     case rename(UUID)
+    case lyrics(UUID)
     var id: String {
         switch self {
         case .track(let u): return "t" + u.uuidString
@@ -13157,6 +13188,7 @@ enum MusicSheet: Identifiable {
         case .newList: return "new"
         case .listMenu(let u): return "m" + u.uuidString
         case .rename(let u): return "r" + u.uuidString
+        case .lyrics(let u): return "l" + u.uuidString
         }
     }
 }
@@ -13182,6 +13214,7 @@ struct MusicScreen: View {
             if !tab { IconBtn(ic: .back) { st.pop() } } else { Color.clear.frame(width: 12, height: 44) }
             Text(tx("Music")).font(F(24, .semibold)).foregroundColor(c.onSurface)
             Spacer()
+            IconBtn(ic: .search) { st.push(.findMusic) }
             IconBtn(ic: .plus, bg: c.primaryContainer, fg: c.onPrimaryContainer) { picking = true }
         }
         .padding(.horizontal, 8)
@@ -13312,6 +13345,9 @@ struct MusicScreen: View {
                         close()
                         st.editTrack(t)
                     }
+                    act(.doc, tx("Find lyrics")) {
+                        withAnimation(Anim.sheet) { sheet = .lyrics(t.id) }
+                    }
                     act(.playlist, tx("Add to playlist")) {
                         pending = t.id
                         withAnimation(Anim.sheet) { sheet = .addTo(t.id) }
@@ -13327,6 +13363,10 @@ struct MusicScreen: View {
                         st.removeTrack(t)
                     }
                 }
+            }
+        case .lyrics(let id):
+            if let t = st.tracks.first(where: { $0.id == id }) {
+                TrackLyricsLookup(q: LyricQuery(title: t.title, artist: t.artist), close: { close() })
             }
         case .addTo(let id):
             SheetFrame(tx("Add to playlist")) {
@@ -26866,6 +26906,14 @@ final class ApiKeyManager {
 
     func has(key: String) -> Bool { get(key: key) != nil }
 
+    /// Stores a key the user typed in, replacing any earlier value. An empty string removes it.
+    @discardableResult
+    func set(key: String, value: String) -> Bool {
+        let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if v.isEmpty { _ = delete(key: key); return true }
+        return save(key: key, value: v)
+    }
+
     /// Reads the sealed plist once and puts every key it holds into the keychain.
     private func initializeKeysFromEncryptedFile() {
         if UserDefaults.standard.bool(forKey: initializationKey) { return }
@@ -27414,4 +27462,624 @@ struct QRSkin {
 
     /// The code itself is always dark modules on the paper, whichever way round the skin goes.
     var codeInk: Color { ink }
+}
+
+
+
+// MARK: - Music search on YouTube Music, song downloads, and song lyrics
+
+/// A song found on YouTube Music: what its row shows, and the video the song is played and downloaded from.
+struct MusicHit: Identifiable {
+    let id: String
+    let title: String
+    let artist: String
+    let art: String
+    let link: String
+    let duration: Double
+}
+
+struct LyricQuery: Identifiable {
+    let id = UUID()
+    let title: String
+    let artist: String
+}
+
+struct LyricsHit: Identifiable {
+    let id: Int
+    let title: String
+    let artist: String
+    let text: String
+}
+
+enum MusicSearch {
+    /// YouTube hands out neither its search results nor a song's audio to an app like this one, so both go through open
+    /// front-ends of the site, which are run by volunteers: a few addresses are tried in turn, because one goes down or
+    /// starts asking for a sign-in without any notice. Songs are searched in the music catalog, and the audio is asked for
+    /// as an m4a file, which is what the player of the library decodes.
+    static let searchHosts: [String] = [
+        "https://api.piped.private.coffee",
+        "https://pipedapi.ducks.party"
+    ]
+    static let audioHosts: [String] = [
+        "https://yt.chocolatemoo53.com",
+        "https://invidious.tiekoetter.com"
+    ]
+
+    static func request(_ url: URL, _ headers: [String: String] = [:]) async -> (Data?, Int) {
+        var r = URLRequest(url: url)
+        r.timeoutInterval = 20
+        for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
+        do {
+            let (d, resp) = try await URLSession.shared.data(for: r)
+            return (d, (resp as? HTTPURLResponse)?.statusCode ?? 0)
+        } catch {
+            return (nil, -1)
+        }
+    }
+
+    /// What an attempt is reported as when it did not answer with a list.
+    private static func failed(_ code: Int) -> String {
+        if code == -1 { return tx("No network") }
+        if code == 200 { return tx("Nothing found") }
+        return tx("Instance is not answering")
+    }
+
+    /// The song address the service itself opens.
+    static func link(_ vid: String) -> String { "https://music.youtube.com/watch?v=" + vid }
+
+    /// Piped and Invidious answer a song address in their own shape: the video is in the query, or in its own field.
+    private static func watchID(_ rel: String) -> String? {
+        let full = rel.hasPrefix("http") ? rel : "https://www.youtube.com" + rel
+        guard let c = URLComponents(string: full),
+              let v = c.queryItems?.first(where: { $0.name == "v" })?.value,
+              !v.isEmpty
+        else { return nil }
+        return v
+    }
+
+    /// The best audio an answer holds, by bitrate, and only one the library can decode: a song is listened to, so the
+    /// picture is left out, and the webm stream beside the m4a one cannot be opened by the player.
+    private static func bestAudio(_ list: [[String: Any]]) -> URL? {
+        let sorted = list.compactMap { o -> (Double, String)? in
+            guard let s = o["url"] as? String, !s.isEmpty else { return nil }
+            let kind = (o["mimeType"] as? String) ?? (o["type"] as? String) ?? ""
+            guard kind.contains("mp4") else { return nil }
+            return ((o["bitrate"] as? NSNumber)?.doubleValue ?? 0, s)
+        }
+        guard let top = sorted.max(by: { $0.0 < $1.0 }) else { return nil }
+        return URL(string: top.1)
+    }
+
+    /// The songs of the catalog. Piped answers a music search with what is a song and little else, so it comes first,
+    /// and an Invidious search stands in when every Piped address is down.
+    static func search(_ q: String) async -> ([MusicHit], String?) {
+        let (found, pipedWhy) = await piped(q)
+        if !found.isEmpty { return (found, nil) }
+        let (other, invidiousWhy) = await invidious(q)
+        if !other.isEmpty { return (other, nil) }
+        return ([], invidiousWhy ?? pipedWhy ?? tx("Nothing found"))
+    }
+
+    /// The audio of one song. The link a service answers with stops working after a few hours, so it is asked for again
+    /// for every song rather than kept, and the file itself is downloaded at once.
+    static func audio(_ vid: String) async -> (URL?, String?) {
+        guard !vid.isEmpty else { return (nil, tx("No audio for this song")) }
+        let (first, audioWhy) = await invidiousAudio(vid)
+        if let first { return (first, nil) }
+        let (second, pipedWhy) = await pipedAudio(vid)
+        if let second { return (second, nil) }
+        return (nil, audioWhy ?? pipedWhy ?? tx("No audio for this song"))
+    }
+
+    private static func piped(_ q: String) async -> ([MusicHit], String?) {
+        var why: String? = nil
+        for base in searchHosts {
+            guard var comp = URLComponents(string: base + "/search") else { continue }
+            comp.queryItems = [
+                URLQueryItem(name: "q", value: q),
+                URLQueryItem(name: "filter", value: "music_songs")
+            ]
+            guard let url = comp.url else { continue }
+            let (d, code) = await request(url)
+            guard code == 200, let d,
+                  let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let items = root["items"] as? [[String: Any]]
+            else {
+                why = failed(code)
+                continue
+            }
+            var out: [MusicHit] = []
+            for o in items {
+                guard let rel = o["url"] as? String, let vid = watchID(rel),
+                      let title = o["title"] as? String, !title.isEmpty
+                else { continue }
+                out.append(MusicHit(id: vid, title: title,
+                                    artist: o["uploaderName"] as? String ?? "",
+                                    art: o["thumbnail"] as? String ?? "",
+                                    link: link(vid),
+                                    duration: (o["duration"] as? NSNumber)?.doubleValue ?? 0))
+            }
+            if !out.isEmpty { return (out, nil) }
+            why = tx("Nothing found")
+        }
+        return ([], why ?? tx("Instance is not answering"))
+    }
+
+    private static func invidious(_ q: String) async -> ([MusicHit], String?) {
+        var why: String? = nil
+        for base in audioHosts {
+            guard var comp = URLComponents(string: base + "/api/v1/search") else { continue }
+            comp.queryItems = [
+                URLQueryItem(name: "q", value: q),
+                URLQueryItem(name: "type", value: "video")
+            ]
+            guard let url = comp.url else { continue }
+            let (d, code) = await request(url)
+            guard code == 200, let d,
+                  let items = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]]
+            else {
+                why = failed(code)
+                continue
+            }
+            var out: [MusicHit] = []
+            for o in items {
+                guard (o["type"] as? String) == "video",
+                      let vid = o["videoId"] as? String, !vid.isEmpty,
+                      let title = o["title"] as? String, !title.isEmpty
+                else { continue }
+                let thumbs = o["videoThumbnails"] as? [[String: Any]]
+                let art = thumbs?.first { ($0["quality"] as? String) == "medium" }?["url"] as? String
+                    ?? thumbs?.first?["url"] as? String ?? ""
+                out.append(MusicHit(id: vid, title: title,
+                                    artist: o["author"] as? String ?? "",
+                                    art: art,
+                                    link: link(vid),
+                                    duration: (o["lengthSeconds"] as? NSNumber)?.doubleValue ?? 0))
+            }
+            if !out.isEmpty { return (out, nil) }
+            why = tx("Nothing found")
+        }
+        return ([], why ?? tx("Instance is not answering"))
+    }
+
+    private static func invidiousAudio(_ vid: String) async -> (URL?, String?) {
+        var why: String? = nil
+        for base in audioHosts {
+            guard let url = URL(string: base + "/api/v1/videos/" + vid) else { continue }
+            let (d, code) = await request(url)
+            guard code == 200, let d,
+                  let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let formats = root["adaptiveFormats"] as? [[String: Any]]
+            else {
+                why = failed(code)
+                continue
+            }
+            if let u = bestAudio(formats) { return (u, nil) }
+            why = tx("No audio for this song")
+        }
+        return (nil, why ?? tx("No audio for this song"))
+    }
+
+    private static func pipedAudio(_ vid: String) async -> (URL?, String?) {
+        var why: String? = nil
+        for base in searchHosts {
+            guard let url = URL(string: base + "/streams/" + vid) else { continue }
+            let (d, code) = await request(url)
+            guard code == 200, let d,
+                  let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let list = root["audioStreams"] as? [[String: Any]]
+            else {
+                why = failed(code)
+                continue
+            }
+            if let u = bestAudio(list) { return (u, nil) }
+            why = tx("No audio for this song")
+        }
+        return (nil, why ?? tx("No audio for this song"))
+    }
+}
+
+/// A song found on YouTube Music is listened to straight from the address the front-end answers with: the link stops
+/// working after a few hours, so it is never kept. A song the user keeps is downloaded instead, and plays from the library.
+final class StreamPreview: ObservableObject {
+    static let shared = StreamPreview()
+    @Published var id: String? = nil
+    @Published var playing = false
+    @Published var progress: Double = 0
+    private let player = AVPlayer()
+    private var obs: Any? = nil
+    private var end: NSObjectProtocol? = nil
+
+    /// Asks for the audio of the song, then plays it. What went wrong comes back as a line to show, or nil.
+    func play(_ h: MusicHit) async -> String? {
+        stop()
+        let (u, e) = await MusicSearch.audio(h.id)
+        guard let u else { return e ?? tx("No audio for this song") }
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        let item = AVPlayerItem(url: u)
+        player.replaceCurrentItem(with: item)
+        id = h.id
+        progress = 0
+        obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { [weak self] t in
+            guard let self = self, let d = self.player.currentItem?.duration.seconds, d.isFinite, d > 0 else { return }
+            self.progress = min(max(t.seconds / d, 0), 1)
+        }
+        end = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            self?.stop()
+        }
+        player.play()
+        playing = true
+        return nil
+    }
+
+    func pause() {
+        player.pause()
+        playing = false
+    }
+
+    func resume() {
+        player.play()
+        playing = true
+    }
+
+    func stop() {
+        player.pause()
+        if let o = obs { player.removeTimeObserver(o) }
+        obs = nil
+        if let e = end { NotificationCenter.default.removeObserver(e) }
+        end = nil
+        player.replaceCurrentItem(with: nil)
+        id = nil
+        playing = false
+        progress = 0
+    }
+}
+
+/// Songs words from LRCLIB, a free open lyrics database that needs no key. Nothing is downloaded: the words are kept
+/// next to a file the user already owns.
+enum LyricsWeb {
+    static func find(_ title: String, _ artist: String) async -> [LyricsHit] {
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return [] }
+        var comp = URLComponents(string: "https://lrclib.net/api/search")
+        var items = [URLQueryItem(name: "track_name", value: t)]
+        let a = artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !a.isEmpty { items.append(URLQueryItem(name: "artist_name", value: a)) }
+        comp?.queryItems = items
+        guard let url = comp?.url else { return [] }
+        let (d, code) = await MusicSearch.request(url, ["User-Agent": "ARZET/1.0 (iOS)"])
+        guard code == 200, let d,
+              let list = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]]
+        else { return [] }
+        var out: [LyricsHit] = []
+        for o in list {
+            let text = (o["plainLyrics"] as? String) ?? ""
+            guard !text.isEmpty else { continue }
+            let id = (o["id"] as? NSNumber)?.intValue ?? out.count
+            out.append(LyricsHit(id: id, title: o["trackName"] as? String ?? t,
+                                 artist: o["artistName"] as? String ?? a, text: text))
+        }
+        return out
+    }
+}
+
+extension AppState {
+    /// A song is downloaded once and kept as a file beside the others of the library, so it plays without the service
+    /// and stays when the address it came from has run out. The cover of its row is kept with it, since a service hands
+    /// that out by address too. What went wrong comes back as a line to show, or nil.
+    @MainActor
+    func download(_ h: MusicHit) async -> String? {
+        let same = tracks.contains {
+            $0.title.caseInsensitiveCompare(h.title) == .orderedSame
+                && $0.artist.caseInsensitiveCompare(h.artist) == .orderedSame
+        }
+        if same { return tx("Already in the library") }
+        let (u, why) = await MusicSearch.audio(h.id)
+        guard let u else { return why ?? tx("No audio for this song") }
+        let id = UUID()
+        let file = "trk_" + id.uuidString + ".m4a"
+        do {
+            let (tmp, resp) = try await URLSession.shared.download(from: u)
+            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { return tx("Service error") }
+            try FileManager.default.moveItem(at: tmp, to: Disk.url(file))
+        } catch {
+            return tx("No network")
+        }
+        if !h.art.isEmpty, let a = URL(string: h.art),
+           let (d, resp) = try? await URLSession.shared.data(from: a),
+           (resp as? HTTPURLResponse)?.statusCode == 200,
+           let im = UIImage(data: d), let j = im.fit(600).jpegData(compressionQuality: 0.85) {
+            Disk.write(j, "trk_" + id.uuidString + ".jpg")
+        }
+        let meta = await Meta.read(Disk.url(file), h.title)
+        let t = Track(id: id, title: h.title, artist: h.artist, file: file,
+                       duration: meta.duration > 0 ? meta.duration : h.duration,
+                       hue: Double(Int.random(in: 0..<36) * 10))
+        withAnimation(Anim.soft) { tracks.append(t) }
+        return nil
+    }
+
+    /// The words go onto the file of this song that the user already has in the library. A streaming service does not
+    /// hand out its audio, so a song is added by importing its file, and this matches it by title and artist.
+    @discardableResult
+    func attachLyrics(_ text: String, title: String, artist: String) -> Bool {
+        let t = title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let a = artist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return false }
+        let i = tracks.firstIndex { tr in
+            let tt = tr.title.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            let ta = tr.artist.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !tt.isEmpty else { return false }
+            let sameName = t.contains(tt) || tt.contains(t)
+            let sameArtist = a.isEmpty || ta.isEmpty || a.contains(ta) || ta.contains(a)
+            return sameName && sameArtist
+        }
+        guard let i else { return false }
+        withAnimation(Anim.soft) { tracks[i].lyrics = text }
+        return true
+    }
+}
+
+/// Material 3 draws progress as an arc that travels around a circle, not as the system's spinner.
+struct M3Spinner: View {
+    @Environment(\.m3) var c
+    @State var spin = false
+    var size: CGFloat = 34
+    var body: some View {
+        Circle()
+            .trim(from: 0.06, to: 0.72)
+            .stroke(c.primary, style: StrokeStyle(lineWidth: 3.2, lineCap: .round))
+            .frame(width: size, height: size)
+            .rotationEffect(.degrees(spin ? 360 : 0))
+            .animation(.linear(duration: 0.9).repeatForever(autoreverses: false), value: spin)
+            .onAppear { spin = true }
+    }
+}
+
+struct FindMusicView: View {
+    @EnvironmentObject var st: AppState
+    @Environment(\.m3) var c
+    @ObservedObject var sp = StreamPreview.shared
+    @State var q = ""
+    @State var hits: [MusicHit] = []
+    @State var busy = false
+    @State var loading: String? = nil
+    @State var saving: String? = nil
+    @State var saved: [String] = []
+    @State var err: String? = nil
+
+    func open(_ s: String) {
+        guard let u = URL(string: s) else { return }
+        UIApplication.shared.open(u)
+    }
+
+    /// A song plays right here: the address it plays from is asked for again every time, so the same song keeps working
+    /// after the last link has run out.
+    func preview(_ h: MusicHit) {
+        if sp.id == h.id {
+            if sp.playing { sp.pause() } else { sp.resume() }
+            return
+        }
+        loading = h.id
+        err = nil
+        Task { @MainActor in
+            let e = await sp.play(h)
+            loading = nil
+            err = e
+        }
+    }
+
+    /// The song is downloaded once into the library: from there it plays without the service, and it stays when the
+    /// address it came from has run out.
+    func download(_ h: MusicHit) {
+        guard saving == nil else { return }
+        saving = h.id
+        err = nil
+        Task { @MainActor in
+            let e = await st.download(h)
+            saving = nil
+            if e == nil, !saved.contains(h.id) { saved.append(h.id) }
+            st.toast(e ?? tx("Downloaded"))
+        }
+    }
+
+    func run() {
+        let t = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        busy = true
+        err = nil
+        hits = []
+        Task { @MainActor in
+            let (list, e) = await MusicSearch.search(t)
+            hits = list
+            busy = false
+            err = list.isEmpty ? (e ?? tx("Nothing found")) : e
+        }
+    }
+
+    var header: some View {
+        HStack(spacing: 4) {
+            IconBtn(ic: .back) { st.pop() }
+            Text(tx("Find music")).font(F(24, .semibold)).foregroundColor(c.onSurface)
+            Spacer()
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
+    }
+
+    /// The one service the songs come from, shown as a label rather than a choice. It needs no key: the search and the
+    /// audio both go through open front-ends of it.
+    var service: some View {
+        HStack(spacing: 8) {
+            IconView(ic: .music, size: 18, color: c.onSurfaceVariant)
+            Text("YouTube Music").font(F(14, .medium)).foregroundColor(c.onSurfaceVariant)
+            Spacer()
+        }
+    }
+
+    @ViewBuilder func art(_ s: String) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(c.surfaceHighest)
+            if let u = URL(string: s), !s.isEmpty {
+                AsyncImage(url: u) { im in
+                    im.resizable().scaledToFill()
+                } placeholder: {
+                    Color.clear
+                }
+            } else {
+                IconView(ic: .music, size: 20, color: c.onSurfaceVariant)
+            }
+        }
+        .frame(width: 52, height: 52)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    func subtitle(_ h: MusicHit) -> String {
+        let a = h.artist.isEmpty ? "YouTube Music" : h.artist
+        return h.duration > 0 ? a + "  " + clock(h.duration) : a
+    }
+
+    @ViewBuilder func action(_ h: MusicHit) -> some View {
+        if loading == h.id || saving == h.id {
+            M3Spinner(size: 20).frame(width: 44, height: 44)
+        } else {
+            IconBtn(ic: sp.id == h.id && sp.playing ? .pause : .play) { preview(h) }
+            if saved.contains(h.id) || st.tracks.contains(where: { $0.title == h.title && $0.artist == h.artist }) {
+                IconView(ic: .check, size: 22, color: c.primary).frame(width: 44, height: 44)
+            } else {
+                IconBtn(ic: .down) { download(h) }
+            }
+        }
+    }
+
+    func row(_ h: MusicHit) -> some View {
+        let on = sp.id == h.id
+        return HStack(spacing: 12) {
+            art(h.art)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(h.title).font(F(15, .semibold)).foregroundColor(on ? c.primary : c.onSurface).lineLimit(1)
+                Text(subtitle(h)).font(F(13)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            action(h)
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(on ? c.surfaceHighest : c.surfaceLow))
+        .overlay(alignment: .bottom) {
+            if on {
+                Capsule()
+                    .fill(c.primary)
+                    .frame(height: 3)
+                    .scaleEffect(x: max(sp.progress, 0.002), anchor: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 2)
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { open(h.link) }
+    }
+
+    @ViewBuilder var content: some View {
+        if busy {
+            HStack { Spacer(); M3Spinner(); Spacer() }.padding(.vertical, 40)
+        } else {
+            if let e = err {
+                Text(e)
+                    .font(F(14))
+                    .foregroundColor(c.onErrorContainer)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
+                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.errorContainer))
+            }
+            ForEach(hits) { h in row(h) }
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            c.surface.ignoresSafeArea()
+            VStack(spacing: 0) {
+                header
+                ScrollView {
+                    VStack(spacing: 14) {
+                        HStack(spacing: 10) {
+                            M3Field(label: tx("Search a song"), text: $q, icon: .search)
+                            M3Button(title: tx("Search"), icon: .search) { run() }
+                        }
+                        service
+                        content
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 60)
+                }
+            }
+        }
+        .onDisappear { sp.stop() }
+    }
+}
+
+/// The words of a song, looked up by title and artist, then attached to the file of that song in the library.
+struct TrackLyricsLookup: View {
+    @EnvironmentObject var st: AppState
+    @Environment(\.m3) var c
+    let q: LyricQuery
+    let close: () -> Void
+    @State var hits: [LyricsHit] = []
+    @State var busy = true
+
+    func attach(_ text: String) {
+        let ok = st.attachLyrics(text, title: q.title, artist: q.artist)
+        close()
+        st.toast(ok ? "Lyrics attached" : "Add the song file to the library first")
+    }
+
+    var body: some View {
+        SheetFrame(tx("Song lyrics")) {
+            Text(q.title + (q.artist.isEmpty ? "" : " · " + q.artist))
+                .font(F(14))
+                .foregroundColor(c.onSurfaceVariant)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if busy {
+                HStack { Spacer(); M3Spinner(); Spacer() }.padding(.vertical, 30)
+            } else if hits.isEmpty {
+                Text(tx("No lyrics found"))
+                    .font(F(15))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .padding(.vertical, 24)
+            } else {
+                ScrollView {
+                    VStack(spacing: 10) {
+                        ForEach(hits) { h in
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(h.title + (h.artist.isEmpty ? "" : " · " + h.artist))
+                                    .font(F(15, .semibold))
+                                    .foregroundColor(c.onSurface)
+                                    .lineLimit(1)
+                                Text(h.text)
+                                    .font(F(13))
+                                    .foregroundColor(c.onSurfaceVariant)
+                                    .lineLimit(6)
+                                M3Button(title: tx("Attach lyrics"), icon: .check, style: .tonal, full: true) {
+                                    attach(h.text)
+                                }
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceHighest))
+                        }
+                    }
+                }
+                .frame(maxHeight: 360)
+            }
+        }
+        .onAppear {
+            Task { @MainActor in
+                let r = await LyricsWeb.find(q.title, q.artist)
+                hits = r
+                busy = false
+            }
+        }
+    }
 }
