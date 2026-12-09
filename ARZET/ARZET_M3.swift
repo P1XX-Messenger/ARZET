@@ -27538,12 +27538,12 @@ enum MusicSearch {
     }
 
     /// The best audio an answer holds, by bitrate, and only one the library can decode: a song is listened to, so the
-    /// picture is left out, and the webm stream beside the m4a one cannot be opened by the player.
+    /// picture is left out, and an mp4 keeps the file one the player opens, unlike the webm stream beside it.
     private static func bestAudio(_ list: [[String: Any]]) -> URL? {
         let sorted = list.compactMap { o -> (Double, String)? in
             guard let s = o["url"] as? String, !s.isEmpty else { return nil }
             let kind = (o["mimeType"] as? String) ?? (o["type"] as? String) ?? ""
-            guard kind.contains("mp4") else { return nil }
+            guard kind.contains("audio"), kind.contains("mp4") else { return nil }
             return ((o["bitrate"] as? NSNumber)?.doubleValue ?? 0, s)
         }
         guard let top = sorted.max(by: { $0.0 < $1.0 }) else { return nil }
@@ -27563,12 +27563,45 @@ enum MusicSearch {
     /// The audio of one song. The link a service answers with stops working after a few hours, so it is asked for again
     /// for every song rather than kept, and the file itself is downloaded at once.
     static func audio(_ vid: String) async -> (URL?, String?) {
-        guard !vid.isEmpty else { return (nil, tx("No audio for this song")) }
-        let (first, audioWhy) = await invidiousAudio(vid)
-        if let first { return (first, nil) }
-        let (second, pipedWhy) = await pipedAudio(vid)
-        if let second { return (second, nil) }
-        return (nil, audioWhy ?? pipedWhy ?? tx("No audio for this song"))
+        let links = await audioLinks(vid)
+        guard let first = links.first else { return (nil, tx("No audio for this song")) }
+        return (first, nil)
+    }
+
+    /// Every address a song's audio is offered at, the instances in turn: one can hand out an address that has already
+    /// run out, or one its own machine has used up, and the next answers with another one.
+    static func audioLinks(_ vid: String) async -> [URL] {
+        guard !vid.isEmpty else { return [] }
+        var out: [URL] = []
+        for base in audioHosts {
+            if let u = await invidiousLink(base, vid), !out.contains(u) { out.append(u) }
+        }
+        for base in searchHosts {
+            if let u = await pipedLink(base, vid), !out.contains(u) { out.append(u) }
+        }
+        return out
+    }
+
+    /// An instance answers with an address on itself, not on the video host, so the file is fetched from the instance
+    /// rather than from a host that only answers the machine that asked for the link. Without that the phone is refused.
+    private static func invidiousLink(_ base: String, _ vid: String) async -> URL? {
+        guard let url = URL(string: base + "/api/v1/videos/" + vid + "?local=true") else { return nil }
+        let (d, code) = await request(url)
+        guard code == 200, let d,
+              let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let formats = root["adaptiveFormats"] as? [[String: Any]]
+        else { return nil }
+        return bestAudio(formats)
+    }
+
+    private static func pipedLink(_ base: String, _ vid: String) async -> URL? {
+        guard let url = URL(string: base + "/streams/" + vid) else { return nil }
+        let (d, code) = await request(url)
+        guard code == 200, let d,
+              let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let list = root["audioStreams"] as? [[String: Any]]
+        else { return nil }
+        return bestAudio(list)
     }
 
     private static func piped(_ q: String) async -> ([MusicHit], String?) {
@@ -27640,42 +27673,6 @@ enum MusicSearch {
             why = tx("Nothing found")
         }
         return ([], why ?? tx("Instance is not answering"))
-    }
-
-    private static func invidiousAudio(_ vid: String) async -> (URL?, String?) {
-        var why: String? = nil
-        for base in audioHosts {
-            guard let url = URL(string: base + "/api/v1/videos/" + vid) else { continue }
-            let (d, code) = await request(url)
-            guard code == 200, let d,
-                  let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-                  let formats = root["adaptiveFormats"] as? [[String: Any]]
-            else {
-                why = failed(code)
-                continue
-            }
-            if let u = bestAudio(formats) { return (u, nil) }
-            why = tx("No audio for this song")
-        }
-        return (nil, why ?? tx("No audio for this song"))
-    }
-
-    private static func pipedAudio(_ vid: String) async -> (URL?, String?) {
-        var why: String? = nil
-        for base in searchHosts {
-            guard let url = URL(string: base + "/streams/" + vid) else { continue }
-            let (d, code) = await request(url)
-            guard code == 200, let d,
-                  let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-                  let list = root["audioStreams"] as? [[String: Any]]
-            else {
-                why = failed(code)
-                continue
-            }
-            if let u = bestAudio(list) { return (u, nil) }
-            why = tx("No audio for this song")
-        }
-        return (nil, why ?? tx("No audio for this song"))
     }
 }
 
@@ -27775,17 +27772,25 @@ extension AppState {
                 && $0.artist.caseInsensitiveCompare(h.artist) == .orderedSame
         }
         if same { return tx("Already in the library") }
-        let (u, why) = await MusicSearch.audio(h.id)
-        guard let u else { return why ?? tx("No audio for this song") }
+        let links = await MusicSearch.audioLinks(h.id)
+        guard !links.isEmpty else { return tx("No audio for this song") }
         let id = UUID()
         let file = "trk_" + id.uuidString + ".m4a"
-        do {
-            let (tmp, resp) = try await URLSession.shared.download(from: u)
-            guard (resp as? HTTPURLResponse)?.statusCode == 200 else { return tx("Service error") }
-            try FileManager.default.moveItem(at: tmp, to: Disk.url(file))
-        } catch {
-            return tx("No network")
+        var why = tx("Service error")
+        var got = false
+        for u in links {
+            do {
+                let (tmp, resp) = try await URLSession.shared.download(from: u)
+                guard (resp as? HTTPURLResponse)?.statusCode == 200 else { continue }
+                try FileManager.default.moveItem(at: tmp, to: Disk.url(file))
+                got = true
+                break
+            } catch {
+                why = tx("No network")
+                continue
+            }
         }
+        guard got else { return why }
         if !h.art.isEmpty, let a = URL(string: h.art),
            let (d, resp) = try? await URLSession.shared.data(from: a),
            (resp as? HTTPURLResponse)?.statusCode == 200,
