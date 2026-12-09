@@ -2557,6 +2557,8 @@ final class Player: NSObject, ObservableObject {
     }
 
     func play(_ t: Track, reshuffle: Bool = true) {
+        // One song plays at a time: a song of the library takes the sound from a song being previewed.
+        StreamPreview.shared.stop()
         halt()
         guard let f = try? AVAudioFile(forReading: Disk.url(t.file)) else { return }
         let s = AVAudioSession.sharedInstance()
@@ -27560,48 +27562,73 @@ enum MusicSearch {
         return ([], invidiousWhy ?? pipedWhy ?? tx("Nothing found"))
     }
 
-    /// The audio of one song. The link a service answers with stops working after a few hours, so it is asked for again
-    /// for every song rather than kept, and the file itself is downloaded at once.
-    static func audio(_ vid: String) async -> (URL?, String?) {
-        let links = await audioLinks(vid)
-        guard let first = links.first else { return (nil, tx("No audio for this song")) }
-        return (first, nil)
+    /// A song's audio, fetched once into a file of the cache: the preview plays that file and a download copies it, so
+    /// the bytes are fetched once, a song already fetched plays at once, and the player never streams from the network.
+    /// What went wrong comes back as a line to show, the reason an instance gave when it is known.
+    static func audioFile(_ vid: String) async -> (URL?, String?) {
+        guard !vid.isEmpty else { return (nil, tx("No audio for this song")) }
+        if let kept = MusicStream.cached(vid) { return (kept, nil) }
+        let (links, why) = await audioLinks(vid)
+        guard !links.isEmpty else { return (nil, why ?? tx("No audio for this song")) }
+        var last = why ?? tx("Service error")
+        for u in links {
+            do {
+                let (tmp, resp) = try await URLSession.shared.download(from: u)
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                guard code == 200 else {
+                    last = tx("Service error") + " · HTTP " + String(code)
+                    continue
+                }
+                if let kept = MusicStream.keep(tmp, vid) { return (kept, nil) }
+                last = tx("Service error")
+            } catch {
+                last = (error as NSError).localizedDescription
+            }
+        }
+        return (nil, last)
     }
 
     /// Every address a song's audio is offered at, the instances in turn: one can hand out an address that has already
     /// run out, or one its own machine has used up, and the next answers with another one.
-    static func audioLinks(_ vid: String) async -> [URL] {
-        guard !vid.isEmpty else { return [] }
+    static func audioLinks(_ vid: String) async -> ([URL], String?) {
+        guard !vid.isEmpty else { return ([], tx("No audio for this song")) }
         var out: [URL] = []
+        var why: String? = nil
         for base in audioHosts {
-            if let u = await invidiousLink(base, vid), !out.contains(u) { out.append(u) }
+            let (u, e) = await invidiousLink(base, vid)
+            if let u, !out.contains(u) { out.append(u) }
+            if why == nil, let e { why = e }
         }
         for base in searchHosts {
-            if let u = await pipedLink(base, vid), !out.contains(u) { out.append(u) }
+            let (u, e) = await pipedLink(base, vid)
+            if let u, !out.contains(u) { out.append(u) }
+            if why == nil, let e { why = e }
         }
-        return out
+        return (out, why)
     }
 
     /// An instance answers with an address on itself, not on the video host, so the file is fetched from the instance
     /// rather than from a host that only answers the machine that asked for the link. Without that the phone is refused.
-    private static func invidiousLink(_ base: String, _ vid: String) async -> URL? {
-        guard let url = URL(string: base + "/api/v1/videos/" + vid + "?local=true") else { return nil }
+    private static func invidiousLink(_ base: String, _ vid: String) async -> (URL?, String?) {
+        guard let url = URL(string: base + "/api/v1/videos/" + vid + "?local=true") else { return (nil, nil) }
         let (d, code) = await request(url)
         guard code == 200, let d,
               let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let formats = root["adaptiveFormats"] as? [[String: Any]]
-        else { return nil }
-        return bestAudio(formats)
+        else { return (nil, failed(code)) }
+        guard let u = bestAudio(formats) else { return (nil, tx("No audio for this song")) }
+        return (u, nil)
     }
 
-    private static func pipedLink(_ base: String, _ vid: String) async -> URL? {
-        guard let url = URL(string: base + "/streams/" + vid) else { return nil }
+    private static func pipedLink(_ base: String, _ vid: String) async -> (URL?, String?) {
+        guard let url = URL(string: base + "/streams/" + vid) else { return (nil, nil) }
         let (d, code) = await request(url)
         guard code == 200, let d,
               let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let list = root["audioStreams"] as? [[String: Any]]
-        else { return nil }
-        return bestAudio(list)
+        else { return (nil, failed(code)) }
+        guard let u = bestAudio(list) else { return (nil, tx("No audio for this song")) }
+        return (u, nil)
     }
 
     private static func piped(_ q: String) async -> ([MusicHit], String?) {
@@ -27676,8 +27703,60 @@ enum MusicSearch {
     }
 }
 
-/// A song found on YouTube Music is listened to straight from the address the front-end answers with: the link stops
-/// working after a few hours, so it is never kept. A song the user keeps is downloaded instead, and plays from the library.
+/// The audio of a song found on YouTube Music, kept as a file of the cache. A link an instance hands out lives for a few
+/// hours and is tied to the machine that asked for it; a file is not, and the player opens it the way it opens a song of
+/// the library. A download copies this file, so nothing is fetched twice.
+enum MusicStream {
+    /// How many songs are kept: a file each a few megabytes, and the ones that are downloaded are in the library anyway.
+    private static let limit = 12
+
+    static var dir: URL {
+        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("streams")
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    static func file(_ vid: String) -> URL { dir.appendingPathComponent(vid + ".m4a") }
+
+    /// The file of a song that was already fetched, when it holds audio rather than an empty or cut short answer.
+    static func cached(_ vid: String) -> URL? {
+        guard !vid.isEmpty else { return nil }
+        let f = file(vid)
+        let size = (try? FileManager.default.attributesOfItem(atPath: f.path)[.size] as? Int) ?? 0
+        return size > 1000 ? f : nil
+    }
+
+    /// Puts a fetched file where a song is played from. Once the cache is full the oldest ones go, since a song that was
+    /// listened to a week ago is fetched again when it is needed.
+    static func keep(_ tmp: URL, _ vid: String) -> URL? {
+        guard !vid.isEmpty else { return nil }
+        let f = file(vid)
+        try? FileManager.default.removeItem(at: f)
+        do {
+            try FileManager.default.moveItem(at: tmp, to: f)
+        } catch {
+            return nil
+        }
+        trim()
+        return f
+    }
+
+    private static func trim() {
+        let fm = FileManager.default
+        guard let list = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey]),
+              list.count > limit
+        else { return }
+        let sorted = list.sorted { a, b in
+            let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            return da < db
+        }
+        for f in sorted.prefix(list.count - limit) { try? fm.removeItem(at: f) }
+    }
+}
+
+/// A song found on YouTube Music is fetched once into a file of the cache and played from there, so the sound does not
+/// depend on the instance handing it out live. A song the user keeps is downloaded, and plays from the library.
 final class StreamPreview: ObservableObject {
     static let shared = StreamPreview()
     @Published var id: String? = nil
@@ -27687,14 +27766,19 @@ final class StreamPreview: ObservableObject {
     private var obs: Any? = nil
     private var end: NSObjectProtocol? = nil
 
-    /// Asks for the audio of the song, then plays it. What went wrong comes back as a line to show, or nil.
+    /// Fetches the audio of the song when it is not in the cache yet, then plays it. What went wrong comes back as a line
+    /// to show, or nil.
     func play(_ h: MusicHit) async -> String? {
         stop()
-        let (u, e) = await MusicSearch.audio(h.id)
-        guard let u else { return e ?? tx("No audio for this song") }
-        try? AVAudioSession.sharedInstance().setCategory(.playback)
-        try? AVAudioSession.sharedInstance().setActive(true)
-        let item = AVPlayerItem(url: u)
+        let (f, e) = await MusicSearch.audioFile(h.id)
+        guard let f else { return e ?? tx("No audio for this song") }
+        // The engine of the library holds the audio session from the launch on, so it lets go before this one plays.
+        Player.shared.pause()
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default)
+        try? session.setActive(true)
+        let item = AVPlayerItem(url: f)
+        player.automaticallyWaitsToMinimizeStalling = false
         player.replaceCurrentItem(with: item)
         id = h.id
         progress = 0
@@ -27772,25 +27856,16 @@ extension AppState {
                 && $0.artist.caseInsensitiveCompare(h.artist) == .orderedSame
         }
         if same { return tx("Already in the library") }
-        let links = await MusicSearch.audioLinks(h.id)
-        guard !links.isEmpty else { return tx("No audio for this song") }
+        let (src, why) = await MusicSearch.audioFile(h.id)
+        guard let src else { return why ?? tx("No audio for this song") }
         let id = UUID()
         let file = "trk_" + id.uuidString + ".m4a"
-        var why = tx("Service error")
-        var got = false
-        for u in links {
-            do {
-                let (tmp, resp) = try await URLSession.shared.download(from: u)
-                guard (resp as? HTTPURLResponse)?.statusCode == 200 else { continue }
-                try FileManager.default.moveItem(at: tmp, to: Disk.url(file))
-                got = true
-                break
-            } catch {
-                why = tx("No network")
-                continue
-            }
+        do {
+            try FileManager.default.copyItem(at: src, to: Disk.url(file))
+        } catch {
+            Disk.remove(file)
+            return tx("Service error")
         }
-        guard got else { return why }
         if !h.art.isEmpty, let a = URL(string: h.art),
            let (d, resp) = try? await URLSession.shared.data(from: a),
            (resp as? HTTPURLResponse)?.statusCode == 200,
