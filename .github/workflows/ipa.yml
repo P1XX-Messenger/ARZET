@@ -6,6 +6,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# macOS runners are handed out slowly, so a run that is waiting for one is dropped as soon as the next push comes
+# in: otherwise the queue fills with runs of code that is already out of date, and each of them waits 15 minutes.
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ipa:
     # Xcode 26 is needed for the iOS 26 SDK this app targets.
@@ -20,6 +26,7 @@ jobs:
       - name: Archive without signing
         run: |
           xcodebuild archive \
+            -quiet \
             -project ARZET.xcodeproj \
             -scheme ARZET \
             -configuration Release \
@@ -28,7 +35,8 @@ jobs:
             -archivePath "$RUNNER_TEMP/ARZET.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGN_IDENTITY="" \
+            COMPILER_INDEX_STORE_ENABLE=NO
 
       - name: Package the .app into an unsigned .ipa
         run: |
