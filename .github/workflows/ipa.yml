@@ -38,6 +38,9 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             COMPILER_INDEX_STORE_ENABLE=NO
 
+      - name: Show the size of the archive
+        run: du -sh "$RUNNER_TEMP/ARZET.xcarchive"
+
       - name: Package the .app into an unsigned .ipa
         run: |
           APP="$RUNNER_TEMP/ARZET.xcarchive/Products/Applications/ARZET.app"
