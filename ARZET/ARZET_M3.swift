@@ -5984,15 +5984,23 @@ struct MsgBody: View {
         .onTapGesture { act.jump(r.id) }
     }
 
+    /// The shape of a picture in a bubble is the shape it really has, so a panorama stays wide and a tall shot stays
+    /// tall. Only what is past the limits of a bubble is trimmed, and there the picture's own colours, blurred, fill in.
     func ratio(_ a: Att) -> CGFloat {
         guard !a.thumb.isEmpty, let im = Disk.cached(a.thumb), im.size.width > 0 else { return 0.75 }
-        return min(max(im.size.height / im.size.width, 0.6), 1.3)
+        return min(max(im.size.height / im.size.width, 0.45), 2.0)
     }
 
     @ViewBuilder func tile(_ a: Att, _ w: CGFloat, _ h: CGFloat) -> some View {
         ZStack {
             if !a.thumb.isEmpty, let im = Disk.cached(a.thumb) {
-                Image(uiImage: im).resizable().scaledToFill().frame(width: w, height: h).clipped()
+                Image(uiImage: im).resizable().scaledToFill()
+                    .frame(width: w, height: h)
+                    .scaleEffect(1.15)
+                    .blur(radius: 18)
+                    .clipped()
+                Image(uiImage: im).resizable().scaledToFit()
+                    .frame(width: w, height: h)
             } else {
                 Rectangle().fill(c.surfaceHighest).frame(width: w, height: h)
             }
@@ -6588,23 +6596,45 @@ struct SheetFrame<Content: View>: View {
     @Environment(\.m3) var c
     let title: String
     let content: Content
+    /// How tall the inside of the sheet wants to be. It is measured rather than guessed, so a sheet of tiles that is
+    /// taller than the screen scrolls instead of having its last row cut off by the edge.
+    @State var need: CGFloat = 0
     init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title
         self.content = content()
     }
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer()
-            VStack(spacing: 16) {
-                Capsule().fill(c.outline).frame(width: 32, height: 4).padding(.top, 10)
-                Text(title).font(F(22)).foregroundColor(c.onSurface).frame(maxWidth: .infinity, alignment: .leading)
-                content
+        GeometryReader { g in
+            let room = max(140, g.size.height - 130)
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                VStack(spacing: 16) {
+                    Capsule().fill(c.outline).frame(width: 32, height: 4).padding(.top, 10)
+                    Text(title).font(F(22)).foregroundColor(c.onSurface).frame(maxWidth: .infinity, alignment: .leading)
+                    ScrollView(.vertical, showsIndicators: false) {
+                        content
+                            .background(GeometryReader { inner in
+                                Color.clear.preference(key: SheetNeed.self, value: inner.size.height)
+                            })
+                    }
+                    .frame(height: need > 0 ? min(need, room) : room)
+                    .scrollDisabled(need <= room)
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
+                .background(CornerShape(tl: 28, tr: 28, bl: 0, br: 0).fill(c.surfaceLow).ignoresSafeArea(edges: .bottom))
+                .onPreferenceChange(SheetNeed.self) { v in
+                    if abs(v - need) > 0.5 { need = v }
+                }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
-            .background(CornerShape(tl: 28, tr: 28, bl: 0, br: 0).fill(c.surfaceLow).ignoresSafeArea(edges: .bottom))
+            .frame(width: g.size.width, height: g.size.height)
         }
     }
+}
+
+private struct SheetNeed: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
 /// A Material 3 confirmation sheet: it replaces the system alert and confirmation dialog. Each action is a button
@@ -9496,7 +9526,6 @@ struct ProfileView: View {
                 .padding(.trailing, 20)
                 .padding(.bottom, 12)
             }
-            .frame(maxHeight: BannerSpec.maxHeight, alignment: .bottom)
             .clipped()
             .overlay(alignment: .bottomTrailing) {
                 if canBanner {
@@ -9517,6 +9546,9 @@ struct ProfileView: View {
                 .offset(x: 20, y: 56)
             }
             .zIndex(1)
+            /// The avatar hangs 56 below the banner, and this holds exactly that much room: the row under it starts
+            /// past the ring whatever the height of the banner came out as, so the buttons are never under the photo.
+            Color.clear.frame(height: 56)
             HStack(alignment: .top, spacing: 0) {
                 Color.clear.frame(width: lead, height: 1)
                 VStack(alignment: .leading, spacing: 3) {
@@ -9527,8 +9559,7 @@ struct ProfileView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.top, 8)
-            .frame(minHeight: 64, alignment: .top)
+            .frame(minHeight: 40, alignment: .top)
         }
     }
 
@@ -21766,13 +21797,13 @@ enum QuoteCard {
         let para = NSMutableParagraphStyle()
         para.lineSpacing = 8
         var size: CGFloat = 92
-        while size > 36 {
+        while size > 26 {
             let f = UIFont.systemFont(ofSize: size, weight: .bold)
             let r = (s as NSString).boundingRect(with: CGSize(width: w, height: 10000), options: [.usesLineFragmentOrigin], attributes: [.font: f, .paragraphStyle: para], context: nil)
             if r.height <= maxH { return (f, r) }
-            size -= 6
+            size -= 4
         }
-        let f = UIFont.systemFont(ofSize: 36, weight: .bold)
+        let f = UIFont.systemFont(ofSize: 26, weight: .bold)
         let r = (s as NSString).boundingRect(with: CGSize(width: w, height: 10000), options: [.usesLineFragmentOrigin], attributes: [.font: f, .paragraphStyle: para], context: nil)
         return (f, r)
     }
@@ -21785,6 +21816,9 @@ enum QuoteCard {
         let fmt = UIGraphicsImageRendererFormat.default()
         fmt.scale = 1
         let body = lines.joined(separator: "\n")
+        /// The words live between the quote mark and the credits, and never run into either: they are sized to this
+        /// band, and what still does not fit is trimmed rather than drawn over the cover and the name of the song.
+        let band: CGFloat = 740
         return UIGraphicsImageRenderer(size: CGSize(width: w, height: h), format: fmt).image { g in
             let ctx = g.cgContext
             let cs = CGColorSpaceCreateDeviceRGB()
@@ -21796,9 +21830,14 @@ enum QuoteCard {
             quote.draw(at: CGPoint(x: pad - 10, y: pad - 40))
             let para = NSMutableParagraphStyle()
             para.lineSpacing = 8
-            let (font, rect) = fit(body, w - pad * 2, 620)
-            let top = 330 + max(0, (620 - rect.height) / 2)
-            (body as NSString).draw(in: CGRect(x: pad, y: top, width: w - pad * 2, height: rect.height + 20), withAttributes: [.font: font, .foregroundColor: UIColor(m.onSurface), .paragraphStyle: para])
+            let (font, rect) = fit(body, w - pad * 2, band)
+            let top = 330 + max(0, (band - min(rect.height, band)) / 2)
+            let box = CGRect(x: pad, y: top, width: w - pad * 2, height: band)
+            let words = NSAttributedString(string: body, attributes: [.font: font, .foregroundColor: UIColor(m.onSurface), .paragraphStyle: para])
+            ctx.saveGState()
+            ctx.clip(to: box)
+            words.draw(with: box, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], context: nil)
+            ctx.restoreGState()
             let by: CGFloat = h - pad - 150
             let cover = Disk.cached("trk_" + t.id.uuidString + ".jpg") ?? Player.placeholder(t.hue, 300)
             let cr = CGRect(x: pad, y: by, width: 150, height: 150)
@@ -22179,12 +22218,15 @@ final class LoopBox {
 /// Muted, endlessly looping video that fills its frame.
 struct LoopVideo: UIViewRepresentable {
     let url: URL
+    /// A banner fills its frame; a frame of a story keeps the whole picture and lets the blurred copy behind it show,
+    /// so the clip is asked to fit rather than to fill.
+    var fill: Bool = true
 
     func makeCoordinator() -> LoopBox { LoopBox() }
 
     func makeUIView(context: Context) -> PlayerUIView {
         let v = PlayerUIView()
-        v.pl.videoGravity = .resizeAspectFill
+        v.pl.videoGravity = fill ? .resizeAspectFill : .resizeAspect
         v.backgroundColor = UIColor.clear
         load(v, context.coordinator)
         return v
@@ -25509,6 +25551,9 @@ struct Frame: Identifiable, Codable {
     var authorKey: String
     var chatID: UUID? = nil
     var file = ""
+    /// The clip a frame was made from, when it was made from a video; `file` is its first still, shown while the clip
+    /// loads and, blurred, behind it. Optional, so frames saved by an older build still decode.
+    var video: String? = nil
     var hue: Double = 295
     var strokes: [FrameStroke] = []
     var labels: [FrameLabel] = []
@@ -25534,6 +25579,7 @@ struct Frame: Identifiable, Codable {
 struct FrameDraft: Identifiable {
     let id = UUID()
     var file = ""
+    var video: String? = nil
     var hue: Double = 295
     var strokes: [FrameStroke] = []
     var labels: [FrameLabel] = []
@@ -25680,6 +25726,7 @@ extension AppState {
     func publishFrame(_ d: FrameDraft) {
         var f = Frame(authorKey: Identity.id)
         f.file = d.file
+        f.video = d.video
         f.hue = d.hue
         f.strokes = d.strokes
         f.labels = d.labels
@@ -25696,8 +25743,10 @@ extension AppState {
     func deleteFrame(_ id: UUID) {
         guard let i = frames.firstIndex(where: { $0.id == id }) else { return }
         let file = frames[i].file
+        let clip = frames[i].video
         withAnimation(Anim.soft) { _ = frames.remove(at: i) }
         if !file.isEmpty { Disk.remove(file) }
+        if let clip, !clip.isEmpty { Disk.remove(clip) }
         Haptic.tap()
         toast("Frame deleted")
     }
@@ -25868,16 +25917,43 @@ struct FramesRail: View {
 struct FrameArt: View {
     @Environment(\.m3) var c
     let file: String
+    /// The clip of a frame made from a video; the picture in `file` is its first still.
+    var video: String? = nil
     let hue: Double
     let strokes: [FrameStroke]
     let labels: [FrameLabel]
+    /// A list of frames shows the still of a clip rather than playing every clip there is.
+    var plays: Bool = true
+
+    /// The still of the frame, if it is still on disk.
+    var still: UIImage? { file.isEmpty ? nil : Disk.cached(file) }
+
+    /// The clip of the frame, when it has one and it is still on disk.
+    var clip: URL? {
+        guard let v = video, !v.isEmpty, Disk.exists(v) else { return nil }
+        return Disk.url(v)
+    }
 
     var body: some View {
         GeometryReader { g in
+            let soft = max(10, min(g.size.width, g.size.height) * 0.09)
             ZStack {
                 FramePaint.backdrop(c, hue)
-                if !file.isEmpty, let im = Disk.cached(file) {
+                // Whatever the shape of the picture or the clip, it is shown whole: the same media, stretched over the
+                // frame and blurred, is what fills the sides, as a story in Telegram does it.
+                if let im = still {
                     Image(uiImage: im).resizable().scaledToFill()
+                        .frame(width: g.size.width, height: g.size.height)
+                        .scaleEffect(1.15)
+                        .blur(radius: soft)
+                        .clipped()
+                }
+                if let u = clip, plays {
+                    LoopVideo(url: u, fill: false)
+                        .frame(width: g.size.width, height: g.size.height)
+                } else if let im = still {
+                    Image(uiImage: im).resizable().scaledToFit()
+                        .frame(width: g.size.width, height: g.size.height)
                 }
                 Canvas { ctx, size in
                     FramePaint.strokes(ctx, size, strokes)
@@ -25898,6 +25974,8 @@ struct FrameEditSheet: View {
     let d: FrameDraft
 
     @State var file = ""
+    /// The clip the frame is made from, when one was picked; `file` then holds its first still.
+    @State var video: String? = nil
     @State var hue: Double = 295
     @State var strokes: [FrameStroke] = []
     @State var labels: [FrameLabel] = []
@@ -26022,10 +26100,24 @@ struct FrameEditSheet: View {
 
     var canvas: some View {
         GeometryReader { g in
+            let soft = max(12, min(g.size.width, g.size.height) * 0.09)
             ZStack {
                 FramePaint.backdrop(c, hue)
-                if !file.isEmpty, let im = Disk.cached(file) {
+                // The picture or the clip of the frame keeps its own shape here too: it is fitted, and the blurred copy
+                // of it fills the rest of the frame, so nothing is cut away.
+                if let im = pickedStill {
                     Image(uiImage: im).resizable().scaledToFill()
+                        .frame(width: g.size.width, height: g.size.height)
+                        .scaleEffect(1.15)
+                        .blur(radius: soft)
+                        .clipped()
+                }
+                if let u = pickedClip {
+                    LoopVideo(url: u, fill: false)
+                        .frame(width: g.size.width, height: g.size.height)
+                } else if let im = pickedStill {
+                    Image(uiImage: im).resizable().scaledToFit()
+                        .frame(width: g.size.width, height: g.size.height)
                 }
                 Canvas { ctx, size in
                     FramePaint.strokes(ctx, size, strokes)
@@ -26039,6 +26131,14 @@ struct FrameEditSheet: View {
             .gesture(paint(g.size))
         }
         .ignoresSafeArea()
+    }
+
+    /// The still of the frame being made, and its clip when it is being made from a video.
+    var pickedStill: UIImage? { file.isEmpty ? nil : Disk.cached(file) }
+
+    var pickedClip: URL? {
+        guard let v = video, !v.isEmpty, Disk.exists(v) else { return nil }
+        return Disk.url(v)
     }
 
     func paint(_ size: CGSize) -> some Gesture {
@@ -26303,24 +26403,42 @@ struct FrameEditSheet: View {
 
     func useGradient(_ h: Double) {
         hue = h
-        if !file.isEmpty {
-            Disk.remove(file)
-            file = ""
-        }
+        clearMedia()
         Haptic.select()
     }
 
-    /// The app's own browser hands back pictures and clips directly.
+    /// The app's own browser hands back pictures and clips directly. A clip is kept whole, with its first still as the
+    /// picture of the frame, so the list has something to show before the clip is played.
     func pickFromLibrary() {
-        st.pickMedia(max: 1, videos: false) { items in
-            guard case .image(let im)? = items.first else { return }
-            usePicked(im)
+        st.pickMedia(max: 1, videos: true) { items in
+            switch items.first {
+            case .image(let im):
+                usePicked(im)
+            case .video(let u):
+                Task { @MainActor in
+                    guard let a = await Attach.video(u) else { return }
+                    clearMedia()
+                    file = a.thumb.isEmpty ? a.file : a.thumb
+                    video = a.file
+                    withAnimation(Anim.soft) { stage = 1 }
+                }
+            default:
+                break
+            }
         }
+    }
+
+    /// Drops whatever the frame was made from, so a picture and a clip never end up on the frame together.
+    func clearMedia() {
+        if !file.isEmpty { Disk.remove(file) }
+        if let v = video, !v.isEmpty { Disk.remove(v) }
+        video = nil
+        file = ""
     }
 
     func usePicked(_ im: UIImage) {
         guard let a = Attach.photo(im) else { return }
-        if !file.isEmpty { Disk.remove(file) }
+        clearMedia()
         file = a.file
         withAnimation(Anim.soft) { stage = 1 }
     }
@@ -26328,7 +26446,7 @@ struct FrameEditSheet: View {
     /// A picture taken with the camera becomes the frame, exactly as one picked from the library.
     func gotCamera(_ im: UIImage?) {
         guard let im, let a = Attach.photo(im) else { return }
-        if !file.isEmpty { Disk.remove(file) }
+        clearMedia()
         file = a.file
         withAnimation(Anim.soft) { stage = 1 }
     }
@@ -26346,6 +26464,7 @@ struct FrameEditSheet: View {
         placePendingText()
         var out = FrameDraft(hue: hue)
         out.file = file
+        out.video = video
         out.strokes = strokes
         out.labels = labels
         out.caption = caption
@@ -26389,7 +26508,7 @@ struct FrameViewer: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let f = cur {
-                FrameArt(file: f.file, hue: f.hue, strokes: f.strokes, labels: f.labels)
+                FrameArt(file: f.file, video: f.video, hue: f.hue, strokes: f.strokes, labels: f.labels)
                     .ignoresSafeArea()
                 zones
                 VStack(spacing: 0) {
@@ -26706,7 +26825,7 @@ struct MyFramesView: View {
 
     func row(_ f: Frame) -> some View {
         HStack(spacing: 14) {
-            FrameArt(file: f.file, hue: f.hue, strokes: f.strokes, labels: f.labels)
+            FrameArt(file: f.file, video: f.video, hue: f.hue, strokes: f.strokes, labels: f.labels, plays: false)
                 .frame(width: 66, height: 92)
                 .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             VStack(alignment: .leading, spacing: 5) {
