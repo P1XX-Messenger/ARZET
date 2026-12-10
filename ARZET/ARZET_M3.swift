@@ -500,6 +500,17 @@ enum Tr {
         "typing...": "печатает...",
         "online": "в сети",
         "last seen recently": "был(а) недавно",
+        // Трях-Тряха
+        "Shake-shake": "Трях-Тряха",
+        "Shake two phones next to each other": "Потрясите два телефона рядом",
+        "Shake to find people next to you": "Тряхните, чтобы найти людей рядом",
+        "Your phones meet, profiles open, and you can write": "Телефоны встречаются, профили открываются, и можно написать",
+        "Demo account: tap to see how it works": "Демо-аккаунт: нажмите, чтобы посмотреть, как это работает",
+        "Shake": "Тряхнуть",
+        "Preview feature": "Предпросмотр",
+        "Searching nearby…": "Ищем рядом…",
+        "Write a message": "Написать",
+        "Chat created": "Чат создан",
         "Message": "Сообщение",
         "Write a post": "Написать пост",
         "Unmute": "Включить звук",
@@ -1419,6 +1430,35 @@ func F(_ s: CGFloat, _ w: Font.Weight = .regular) -> Font {
     return Font.custom("Roboto-Regular", size: s).weight(w)
 }
 
+extension Text {
+    /// The title of a top-level screen: one size, one weight, one optical tracking. Chats, Notes, Settings and the pages
+    /// that open from them all start at the same height and in the same voice, instead of each picking its own.
+    func screenTitle() -> Text { self.font(F(32, .semibold)).kerning(-0.4) }
+
+    /// A number that is read under motion or next to another number: tabular figures, so a counter never jitters as it
+    /// grows and a clock never shuffles its digits sideways.
+    func tabular() -> Text { self.font(F(13, .medium)).monospacedDigit() }
+}
+
+/// The spacing rhythm of the app. Every gap on a screen is one of these, so pages line up with one another and a padding
+/// is picked from the scale rather than by feel.
+enum Sp {
+    static let xs: CGFloat = 4
+    static let s: CGFloat = 8
+    static let m: CGFloat = 12
+    static let l: CGFloat = 16
+    static let xl: CGFloat = 24
+    static let xxl: CGFloat = 32
+}
+
+/// The corner scale: a chip, a row, a card, a sheet. A radius off this list is a radius nobody chose.
+enum Rad {
+    static let s: CGFloat = 12
+    static let m: CGFloat = 16
+    static let l: CGFloat = 24
+    static let xl: CGFloat = 28
+}
+
 func kf(_ n: Int) -> String {
     guard n >= 1000 else { return "\(n)" }
     let v = String(format: "%.1f", Double(n) / 1000)
@@ -2075,7 +2115,7 @@ struct AvatarCfg: Codable {
     }
 }
 
-enum Dest { case chat(UUID), info(UUID), note(UUID), avatar, player, eq, myProfile, music, qr, scan, search, wallpaper(UUID?), gifLibrary, security, folders, archive, comments(UUID, UUID), sessions, blocked, privacy, deleteAccount, members(UUID), invites(UUID), rights(UUID), modQueue(UUID), myReports, stickerShop, verify(UUID?), terms, templates, chatSound(UUID), rulesEdit(UUID), bubbleStyle, navSettings, settingsCat(Int), saved, myFrames, findMusic }
+enum Dest { case chat(UUID), info(UUID), note(UUID), avatar, player, eq, myProfile, music, qr, scan, search, wallpaper(UUID?), gifLibrary, security, folders, archive, comments(UUID, UUID), sessions, blocked, privacy, deleteAccount, members(UUID), invites(UUID), rights(UUID), modQueue(UUID), myReports, stickerShop, verify(UUID?), terms, templates, chatSound(UUID), rulesEdit(UUID), bubbleStyle, navSettings, settingsCat(Int), saved, myFrames, findMusic, shake }
 
 struct Route: Identifiable {
     let id = UUID()
@@ -4216,11 +4256,11 @@ struct M3Field: View {
                 IconView(ic: show ? .eyeOff : .eye, size: 22, color: c.onSurfaceVariant).onTapGesture { show.toggle() }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Sp.l)
         .padding(.vertical, 10)
-        .frame(minHeight: 62)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.surfaceHighest))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(f ? c.primary : Color.clear, lineWidth: 2))
+        .frame(minHeight: 64)
+        .background(RoundedRectangle(cornerRadius: Rad.m + 2, style: .continuous).fill(f ? c.surfaceHigh : c.surfaceHighest))
+        .overlay(RoundedRectangle(cornerRadius: Rad.m + 2, style: .continuous).stroke(f ? c.primary : c.outlineVariant.opacity(0.7), lineWidth: f ? 2 : 1))
         .animation(Anim.fade, value: f)
         .contentShape(Rectangle())
         .onTapGesture { f = true }
@@ -4246,14 +4286,33 @@ struct SearchBar: View {
     @Binding var text: String
     let hint: String
     var body: some View {
-        HStack(spacing: 12) {
-            IconView(ic: .search, color: c.onSurfaceVariant)
-            TextField("", text: $text, prompt: Text(hint).foregroundColor(c.onSurfaceVariant)).font(F(16)).foregroundColor(c.onSurface).tint(c.primary)
-            if !text.isEmpty { IconView(ic: .close, size: 20, color: c.onSurfaceVariant).onTapGesture { text = "" } }
+        HStack(spacing: Sp.m) {
+            IconView(ic: .search, size: 22, color: text.isEmpty ? c.onSurfaceVariant : c.primary)
+            TextField("", text: $text, prompt: Text(hint).foregroundColor(c.onSurfaceVariant))
+                .font(F(16))
+                .foregroundColor(c.onSurface)
+                .tint(c.primary)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+            if !text.isEmpty {
+                Button {
+                    Haptic.light()
+                    text = ""
+                } label: {
+                    IconView(ic: .close, size: 18, color: c.onSurfaceVariant)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(c.surfaceHighest))
+                }
+                .buttonStyle(Press())
+                .transition(Trans.pop(0.5))
+            }
         }
-        .padding(.horizontal, 18)
-        .frame(height: 54)
+        .padding(.leading, Sp.l)
+        .padding(.trailing, text.isEmpty ? Sp.l : Sp.m)
+        .frame(height: 56)
         .background(Capsule().fill(c.surfaceHigh))
+        .overlay(Capsule().stroke(c.outlineVariant.opacity(0.55), lineWidth: 1))
+        .animation(Anim.micro, value: text.isEmpty)
     }
 }
 
@@ -4589,7 +4648,7 @@ struct NavBar: View {
                         if on {
                             Capsule().fill(c.secondaryContainer).frame(maxWidth: compact ? 58 : 64).frame(height: compact ? 38 : 32).matchedGeometryEffect(id: "pill", in: ns)
                         }
-                        IconView(ic: TabMeta.icon(t), size: 24, color: on ? c.onSecondaryContainer : c.onSurfaceVariant, w: on ? 2.4 : 2)
+                        IconView(ic: TabMeta.icon(t), size: 24, color: on ? c.onSecondaryContainer : c.onSurfaceVariant, w: on ? 2.3 : 2, solid: on)
                             .scaleEffect(on ? 1 : 0.94)
                         if t == 0 && unread > 0 {
                             Text(unread > 99 ? "99+" : "\(unread)")
@@ -4607,7 +4666,7 @@ struct NavBar: View {
                     .frame(height: compact ? 38 : 32)
                     .animation(Anim.bouncy, value: unread)
                     if !compact {
-                        Text(tx(TabMeta.title(t))).font(F(12, on ? .semibold : .medium)).foregroundColor(on ? c.onSurface : c.onSurfaceVariant).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(tx(TabMeta.title(t))).font(F(11, on ? .semibold : .medium)).foregroundColor(on ? c.onSurface : c.onSurfaceVariant).lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -4615,12 +4674,13 @@ struct NavBar: View {
                 .onTapGesture { st.selectTab(t) }
             }
         }
-        .padding(.vertical, compact ? 8 : 12)
-        .padding(.horizontal, 8)
-        .background(RoundedRectangle(cornerRadius: compact ? 28 : 32, style: .continuous).fill(c.surfaceHigh))
-        .shadow(color: Color.black.opacity(c.dark ? 0.45 : 0.16), radius: 16, x: 0, y: 6)
+        .padding(.vertical, compact ? 8 : 10)
+        .padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: compact ? Rad.xl : 32, style: .continuous).fill(c.surfaceHigh))
+        .cardEdge(compact ? Rad.xl : 32)
+        .shadow(color: Color.black.opacity(c.dark ? 0.4 : 0.1), radius: 14, x: 0, y: 4)
         .padding(.horizontal, compact ? 28 : 16)
-        .padding(.bottom, 8)
+        .padding(.bottom, Sp.s)
         .animation(Anim.expressive, value: compact)
         .animation(Anim.expressive, value: st.tabOrder)
     }
@@ -4794,13 +4854,40 @@ struct ChatsView: View {
         let a = st.activeChats.filter { match($0) }
         return a.filter { $0.pinned } + a.filter { !$0.pinned }
     }
+    /// The way in to Трях-Тряха: one row above the frames, since it is the same kind of thing — people met by chance
+    /// rather than conversations that already exist.
+    var shakeRail: some View {
+        HStack(spacing: 12) {
+            IconView(ic: .shuffle, size: 20, color: c.onTertiaryContainer, w: 2.2)
+                .frame(width: 44, height: 44)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(c.tertiaryContainer))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tx("Shake-shake")).font(F(15, .semibold)).foregroundColor(c.onSurface)
+                Text(tx("Shake two phones next to each other")).font(F(12)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(c.surfaceLow))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(c.outlineVariant.opacity(0.55), lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .onTapGesture {
+            Haptic.select()
+            st.push(.shake)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+    }
+
     var body: some View {
         let _ = CrashMark.set("screen.chats")
         ZStack(alignment: .bottomTrailing) {
             ScrollView {
                 LazyVStack(spacing: 4) {
                     HStack(spacing: 10) {
-                        Text(tx("Chats")).font(F(30, .semibold)).foregroundColor(c.onSurface).fixedSize()
+                        Text(tx("Chats")).screenTitle().foregroundColor(c.onSurface).fixedSize()
                         Spacer(minLength: 4)
                         HStack(spacing: 8) {
                             IconView(ic: .search, size: 18, color: c.onSurfaceVariant)
@@ -4825,6 +4912,7 @@ struct ChatsView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 16)
                     .padding(.bottom, 8)
+                    shakeRail
                     FramesRail()
                     if st.hiddenOn {
                         HStack(spacing: 10) {
@@ -9121,25 +9209,82 @@ struct ProfileView: View {
         .onAppear { draft = st.username }
     }
 
-    @ViewBuilder func stat(_ v: String, _ l: String) -> some View {
-        VStack(spacing: 2) {
-            Text(v).font(F(26, .semibold))
-            Text(l).font(F(12, .medium))
+    /// The account in one card: a column of numbers each, split by a hairline, the way a list of numbers reads in MD3.
+    var numbers: some View {
+        HStack(spacing: 0) {
+            column("\(st.visibleChats.filter { $0.kind == .direct }.count)", tx("Chats"))
+            hairline
+            column("\(st.visibleChats.filter { $0.kind == .group }.count)", tx("Groups"))
+            hairline
+            column("\(st.visibleChats.filter { $0.kind == .channel }.count)", tx("Channels"))
         }
-        .foregroundColor(c.onTertiaryContainer)
+        .padding(.vertical, Sp.m)
+        .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
+    }
+
+    var hairline: some View {
+        Rectangle().fill(c.outlineVariant.opacity(0.6)).frame(width: 1, height: 30)
+    }
+
+    @ViewBuilder func column(_ v: String, _ l: String) -> some View {
+        VStack(spacing: 2) {
+            Text(v).font(F(22, .semibold)).monospacedDigit().foregroundColor(c.primary)
+            Text(l).font(F(12, .medium)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+        }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(c.tertiaryContainer))
+    }
+
+    /// The saved messages and the frames of this account, in one card with a hairline between them.
+    @ViewBuilder var rows: some View {
+        VStack(spacing: 0) {
+            row(.bookmark, tx("Saved messages"), "\(st.savedMsgs.count)") { st.push(.saved) }
+            Rectangle().fill(c.outlineVariant.opacity(0.6)).frame(height: 1).padding(.leading, 68)
+            row(.circleVideo, tx("My frames"), "\(st.framesFor(Identity.id).count)") { st.push(.myFrames) }
+        }
+        .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
+    }
+
+    @ViewBuilder func row(_ ic: Ic, _ t: String, _ v: String, _ a: @escaping () -> Void) -> some View {
+        HStack(spacing: 16) {
+            IconView(ic: ic, size: 22, color: c.onSecondaryContainer, w: 2)
+                .frame(width: 40, height: 40)
+                .background(Circle().fill(c.secondaryContainer))
+            Text(t).font(F(16, .medium)).foregroundColor(c.onSurface).lineLimit(1)
+            Spacer(minLength: Sp.s)
+            Text(v).font(F(15, .medium)).monospacedDigit().foregroundColor(c.onSurfaceVariant)
+            IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant.opacity(0.7))
+        }
+        .padding(.horizontal, Sp.l)
+        .frame(height: 64)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            Haptic.select()
+            a()
+        }
+    }
+
+    @ViewBuilder var fields: some View {
+        VStack(spacing: Sp.m) {
+            M3Field(label: tx("Name"), text: $st.name, icon: .person)
+            usernameField
+            M3Field(label: tx("About"), text: $st.about, icon: .info)
+        }
     }
 
     @ViewBuilder func tile(_ ic: Ic, _ t: String, _ a: @escaping () -> Void) -> some View {
-        VStack(spacing: 8) {
-            IconView(ic: ic, size: 24, color: c.onSecondaryContainer)
+        VStack(spacing: Sp.s) {
+            IconView(ic: ic, size: 24, color: c.onSecondaryContainer, w: 2)
                 .frame(maxWidth: .infinity)
-                .frame(height: 58)
-                .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(c.secondaryContainer))
-            Text(t).font(F(12, .medium)).foregroundColor(c.onSurface)
-        }.onTapGesture(perform: a)
+                .frame(height: 56)
+                .background(RoundedRectangle(cornerRadius: Rad.m, style: .continuous).fill(c.secondaryContainer.opacity(0.75)))
+            Text(t).font(F(12, .medium)).foregroundColor(c.onSurface).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            Haptic.select()
+            a()
+        }
     }
 
     @ViewBuilder func info(_ t: String, _ v: String) -> some View {
@@ -9378,30 +9523,32 @@ struct ProfileView: View {
                             .padding(.trailing, 20)
                             .padding(.bottom, 12)
                         }
-                        .frame(maxHeight: BannerSpec.maxHeight, alignment: .bottom)
                         .clipped()
                         .overlay(alignment: .bottomTrailing) {
                             bannerChips(st.banner != nil, { st.setBanner(nil) })
-                                .padding(.trailing, 16)
+                                .padding(.trailing, Sp.l)
                                 .padding(.bottom, 56)
                         }
-                            .overlay(alignment: .bottomLeading) {
-                                BlobRing(shape: Blob(rawValue: st.avatar.shape) ?? .cookie12,
-                                         size: 100, gap: 3, band: 3,
-                                         color: c.surface) {
-                                    OwnAvatar(size: 100, live: true)
-                                }
-                                .overlay(alignment: .bottomTrailing) {
-                                    IconView(ic: .edit, size: 16, color: c.onPrimaryContainer)
-                                        .frame(width: 34, height: 34)
-                                        .background(Circle().fill(c.primaryContainer))
-                                        .overlay(Circle().stroke(c.surface, lineWidth: 3))
-                                        .offset(x: 2, y: 2)
-                                }
-                                .offset(x: 20, y: 56)
-                                .onTapGesture { st.push(.avatar) }
+                        .overlay(alignment: .bottomLeading) {
+                            BlobRing(shape: Blob(rawValue: st.avatar.shape) ?? .cookie12,
+                                     size: 100, gap: 3, band: 3,
+                                     color: c.surface) {
+                                OwnAvatar(size: 100, live: true)
                             }
+                            .overlay(alignment: .bottomTrailing) {
+                                IconView(ic: .edit, size: 15, color: c.onPrimaryContainer, w: 2.4)
+                                    .frame(width: 32, height: 32)
+                                    .background(Circle().fill(c.primaryContainer))
+                                    .overlay(Circle().stroke(c.surface, lineWidth: 3))
+                                    .offset(x: 3, y: 1)
+                            }
+                            .offset(x: 20, y: 56)
+                            .onTapGesture { st.push(.avatar) }
+                        }
                         .zIndex(1)
+                        // The avatar hangs 56 below the banner, and this holds that room, so the handle under it
+                        // never lands on the ring.
+                        Color.clear.frame(height: 56)
                         HStack(alignment: .top, spacing: 0) {
                             Color.clear.frame(width: lead, height: 1)
                             Text(st.username.isEmpty ? st.email : "@" + st.username)
@@ -9410,58 +9557,23 @@ struct ProfileView: View {
                                 .lineLimit(1)
                             Spacer(minLength: 0)
                         }
-                        .padding(.top, 8)
-                        .frame(minHeight: 64, alignment: .top)
+                        .padding(.trailing, Sp.l)
+                        .frame(minHeight: 34, alignment: .top)
                     }
-                    VStack(spacing: 20) {
-                        HStack(spacing: 12) {
-                            stat("\(st.visibleChats.filter { $0.kind == .direct }.count)", tx("Chats"))
-                            stat("\(st.visibleChats.filter { $0.kind == .group }.count)", tx("Groups"))
-                            stat("\(st.visibleChats.filter { $0.kind == .channel }.count)", tx("Channels"))
-                        }
-                        HStack(spacing: 12) {
+                    VStack(spacing: Sp.l) {
+                        numbers
+                        HStack(spacing: Sp.m) {
                             tile(.qr, tx("My QR code")) { st.push(.qr) }
                             tile(.scan, tx("Scan QR code")) { st.push(.scan) }
                             tile(.music, tx("Music")) { st.push(.music) }
                         }
-                        HStack(spacing: 14) {
-                            IconView(ic: .bookmark, size: 22, color: c.onSecondaryContainer)
-                                .frame(width: 44, height: 44)
-                                .background(Circle().fill(c.secondaryContainer))
-                            Text(tx("Saved messages")).font(F(16, .medium)).foregroundColor(c.onSurface).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text("\(st.savedMsgs.count)").font(F(15, .medium)).foregroundColor(c.onSurfaceVariant)
-                            IconView(ic: .chevron, size: 16, color: c.onSurfaceVariant)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(height: 68)
-                        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(c.surfaceLow))
-                        .contentShape(Rectangle())
-                        .onTapGesture { st.push(.saved) }
-                        HStack(spacing: 14) {
-                            IconView(ic: .circleVideo, size: 22, color: c.onSecondaryContainer)
-                                .frame(width: 44, height: 44)
-                                .background(Circle().fill(c.secondaryContainer))
-                            Text(tx("My frames")).font(F(16, .medium)).foregroundColor(c.onSurface).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text("\(st.framesFor(Identity.id).count)").font(F(15, .medium)).foregroundColor(c.onSurfaceVariant)
-                            IconView(ic: .chevron, size: 16, color: c.onSurfaceVariant)
-                        }
-                        .padding(.horizontal, 16)
-                        .frame(height: 68)
-                        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(c.surfaceLow))
-                        .contentShape(Rectangle())
-                        .onTapGesture { st.push(.myFrames) }
-                        VStack(spacing: 12) {
-                            M3Field(label: tx("Name"), text: $st.name, icon: .person)
-                            usernameField
-                            M3Field(label: tx("About"), text: $st.about, icon: .info)
-                        }
-                        MusicSection().padding(.horizontal, -16)
+                        rows
+                        fields
+                        MusicSection()
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 14)
-                    .padding(.bottom, tab ? 130 : 40)
+                    .padding(.horizontal, Sp.l)
+                    .padding(.top, Sp.m)
+                    .padding(.bottom, tab ? 150 : 40)
                 }
             }
             .ignoresSafeArea(edges: .top)
@@ -9478,14 +9590,14 @@ struct ProfileView: View {
         .onAppear { bannerCid = nil }
     }
 
+    /// One action of a profile: the first is the filled button of the screen, the rest are tonal, as MD3 orders them.
     func sq(_ ic: Ic, _ kind: Int, _ a: @escaping () -> Void) -> some View {
-        let fill: Color = kind == 0 ? c.primary : (kind == 2 ? c.primaryContainer : c.surfaceHigh)
-        let ink: Color = kind == 0 ? c.onPrimary : (kind == 2 ? c.onPrimaryContainer : c.onSurface)
+        let fill: Color = kind == 0 ? c.primary : (kind == 2 ? c.primaryContainer : c.secondaryContainer)
+        let ink: Color = kind == 0 ? c.onPrimary : (kind == 2 ? c.onPrimaryContainer : c.onSecondaryContainer)
         return IconView(ic: ic, size: 24, color: ink, w: 2)
             .frame(maxWidth: .infinity)
-            .frame(height: 60)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(fill))
-            .shadow(color: kind == 0 ? c.primary.opacity(0.45) : Color.clear, radius: 12, x: 0, y: 4)
+            .frame(height: 56)
+            .background(RoundedRectangle(cornerRadius: Rad.m, style: .continuous).fill(fill))
             .contentShape(Rectangle())
             .onTapGesture {
                 Haptic.select()
@@ -9719,7 +9831,7 @@ struct NotesView: View {
         ZStack(alignment: .bottomTrailing) {
             ScrollView {
                 VStack(spacing: 16) {
-                    Text(tx("Notes")).font(F(32, .semibold)).foregroundColor(c.onSurface).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 4).padding(.top, 16)
+                    Text(tx("Notes")).screenTitle().foregroundColor(c.onSurface).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Sp.xs).padding(.top, Sp.l)
                     SearchBar(text: $q, hint: tx("Search notes"))
                     filters
                     if list.isEmpty { Text(tx("No notes")).font(F(15)).foregroundColor(c.onSurfaceVariant).padding(.top, 40) }
@@ -11096,6 +11208,7 @@ struct RouteView: View {
         case .saved: SavedMessagesView()
         case .myFrames: MyFramesView()
         case .findMusic: FindMusicView()
+        case .shake: ShakeScreen()
         }
     }
 }
@@ -12851,7 +12964,7 @@ struct SecurityView: View {
             .padding(.vertical, 8)
             ScrollView {
                 VStack(spacing: 20) {
-                    Text(tx("Security")).font(F(32, .semibold)).foregroundColor(c.onSurface).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
+                    Text(tx("Security")).screenTitle().foregroundColor(c.onSurface).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 24)
                     appPanel
                     hiddenPanel
                 }
@@ -19292,7 +19405,7 @@ struct ArzetPage<Content: View>: View {
             ScrollView {
                 VStack(spacing: 20) {
                     Text(title)
-                        .font(F(32, .semibold))
+                        .screenTitle()
                         .foregroundColor(c.onSurface)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 24)
@@ -23536,8 +23649,8 @@ struct SettingsProfileCard: View {
     @EnvironmentObject var st: AppState
     @ObservedObject var pl = Player.shared
     @Environment(\.m3) var c
-    let bannerH: CGFloat = 150
-    let lead: CGFloat = 15 + 104 + 12
+    /// The name starts past the avatar, which hangs over the banner from the left corner.
+    let lead: CGFloat = 16 + 98 + 12
 
     var track: Track? {
         if let id = pl.current ?? pl.last, let t = st.tracks.first(where: { $0.id == id }) { return t }
@@ -23555,26 +23668,27 @@ struct SettingsProfileCard: View {
     }
 
     var pill: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: Sp.m) {
             ZStack {
                 if let t = track {
-                    TrackCover(t: t, size: 48)
+                    TrackCover(t: t, size: 44)
                 } else {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(c.primaryContainer).frame(width: 48, height: 48)
-                    IconView(ic: .music, size: 22, color: c.onPrimaryContainer, w: 2.2)
+                    RoundedRectangle(cornerRadius: Rad.s, style: .continuous).fill(c.primaryContainer).frame(width: 44, height: 44)
+                    IconView(ic: .music, size: 20, color: c.onPrimaryContainer, w: 2.2)
                 }
             }
-            .frame(width: 48, height: 48)
+            .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(trackTitle).font(F(17, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
-                Text(st.tracks.isEmpty ? tx("Tap to add songs") : tx("Playlist in profile")).font(F(14)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                Text(trackTitle).font(F(15, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                Text(st.tracks.isEmpty ? tx("Tap to add songs") : tx("Playlist in profile")).font(F(13)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
             }
-            Spacer(minLength: 8)
-            IconView(ic: .chevron, size: 20, color: c.onSurfaceVariant)
+            Spacer(minLength: Sp.s)
+            IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant.opacity(0.7))
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(c.primaryContainer.opacity(0.55)))
+        .padding(.leading, Sp.m)
+        .padding(.trailing, Sp.l)
+        .padding(.vertical, Sp.s)
+        .background(RoundedRectangle(cornerRadius: Rad.l, style: .continuous).fill(c.secondaryContainer.opacity(0.5)))
         .contentShape(Rectangle())
         .onTapGesture { st.push(.music) }
     }
@@ -23583,51 +23697,51 @@ struct SettingsProfileCard: View {
         VStack(spacing: 0) {
             ZStack(alignment: .bottomLeading) {
                 ProfileBanner(image: st.banner, video: st.bannerVideo, hue: st.hue)
-                LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.55)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.5)], startPoint: .top, endPoint: .bottom)
                     .frame(height: 90)
                 HStack(spacing: 6) {
                     Text(st.name.isEmpty ? tx("Your name") : st.name)
-                        .font(F(24, .bold))
+                        .font(F(22, .semibold))
+                        .kerning(-0.2)
                         .foregroundColor(Color.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    if st.meVerified { VerifiedBadge(size: 20) }
+                    if st.meVerified { VerifiedBadge(size: 18) }
                 }
                 .padding(.leading, lead)
-                .padding(.trailing, 16)
-                .padding(.bottom, 10)
+                .padding(.trailing, Sp.l)
+                .padding(.bottom, Sp.m)
             }
-            .frame(maxHeight: 220, alignment: .bottom)
             .clipped()
             .contentShape(Rectangle())
             .onTapGesture { st.push(.myProfile) }
             .overlay(alignment: .bottomLeading) {
                 BlobRing(shape: Blob(rawValue: st.avatar.shape) ?? .cookie12,
-                         size: 94, gap: 3, band: 3,
+                         size: 92, gap: 3, band: 3,
                          color: c.surfaceLow) {
-                    OwnAvatar(size: 94, live: true)
+                    OwnAvatar(size: 92, live: true)
                 }
-                .offset(x: 10, y: 50)
+                .offset(x: Sp.l, y: 46)
                 .onTapGesture { st.push(.myProfile) }
             }
             .zIndex(1)
+            // The avatar hangs 46 below the banner, and this holds that room exactly.
+            Color.clear.frame(height: 46)
             HStack(alignment: .top, spacing: 0) {
                 Color.clear.frame(width: lead, height: 1)
-                Text(handleLine).font(F(15)).foregroundColor(c.onSurfaceVariant).lineLimit(2)
+                Text(handleLine).font(F(14)).foregroundColor(c.onSurfaceVariant).lineLimit(2)
                 Spacer(minLength: 0)
             }
-            .padding(.top, 8)
-            .padding(.trailing, 16)
-            .frame(minHeight: 54, alignment: .top)
+            .padding(.trailing, Sp.l)
             pill
-                .padding(.horizontal, 12)
-                .padding(.top, 6)
-                .padding(.bottom, 12)
+                .padding(.horizontal, Sp.m)
+                .padding(.top, Sp.m)
+                .padding(.bottom, Sp.m)
         }
-        .background(RoundedRectangle(cornerRadius: 32, style: .continuous).fill(c.surfaceLow))
-        .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-        .cardEdge(32)
-        .padding(.horizontal, 16)
+        .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
+        .clipShape(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).stroke(c.outlineVariant.opacity(0.55), lineWidth: 1))
+        .padding(.horizontal, Sp.l)
     }
 }
 
@@ -23696,36 +23810,36 @@ struct SettingsView: View {
         Button(action: a) {
             content()
                 .frame(width: 44, height: 44)
-                .background(Circle().fill(c.surfaceHigh))
+                .background(Circle().fill(c.secondaryContainer))
         }
         .buttonStyle(Press())
     }
 
     var header: some View {
-        HStack(spacing: 8) {
-            Text(tx("Settings")).font(F(30, .semibold)).foregroundColor(c.onSurface)
+        HStack(spacing: Sp.s) {
+            Text(tx("Settings")).screenTitle().foregroundColor(c.onSurface)
             Spacer()
-            round({ toggleTheme() }) { ThemeGlyph(dark: c.dark, color: c.onSurface, size: 22) }
-            round({ st.push(.qr) }) { IconView(ic: .qr, size: 22, color: c.onSurface) }
+            round({ toggleTheme() }) { ThemeGlyph(dark: c.dark, color: c.onSecondaryContainer, size: 22) }
+            round({ st.push(.qr) }) { IconView(ic: .qr, size: 22, color: c.onSecondaryContainer) }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 14)
+        .padding(.horizontal, Sp.xl)
+        .padding(.top, Sp.l)
     }
 
     func row(_ k: SettingsCat) -> some View {
-        HStack(spacing: 16) {
+        HStack(spacing: Sp.l) {
             IconView(ic: k.ic, size: 22, color: c.onSecondaryContainer, w: 2)
                 .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(c.secondaryContainer))
+                .background(RoundedRectangle(cornerRadius: Rad.m, style: .continuous).fill(c.secondaryContainer.opacity(0.75)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(tx(k.title)).font(F(16, .medium)).foregroundColor(c.onSurface).lineLimit(1)
                 Text(summary(k.id)).font(F(13)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
             }
-            Spacer(minLength: 8)
-            IconView(ic: .chevron, size: 20, color: c.onSurfaceVariant)
+            Spacer(minLength: Sp.s)
+            IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant.opacity(0.7))
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.horizontal, Sp.l)
+        .frame(height: 68)
         .contentShape(Rectangle())
         .onTapGesture {
             Haptic.select()
@@ -23738,19 +23852,19 @@ struct SettingsView: View {
             ForEach(Array(ids.enumerated()), id: \.element) { n, i in
                 row(SettingsView.cats[i])
                 if n < ids.count - 1 {
-                    Rectangle().fill(c.outlineVariant.opacity(0.5)).frame(height: 1).padding(.leading, 76)
+                    Rectangle().fill(c.outlineVariant.opacity(0.6)).frame(height: 1).padding(.leading, 76)
                 }
             }
         }
-        .padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(c.surfaceLow))
-        .cardEdge(28)
-        .padding(.horizontal, 16)
+        .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
+        .overlay(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).stroke(c.outlineVariant.opacity(0.55), lineWidth: 1))
+        .padding(.horizontal, Sp.l)
     }
 
+    /// A section of settings, as MD3 lists them: a name over the card it introduces, in the colour of the accent.
     @ViewBuilder func section(_ title: String, _ ids: [Int]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(tx(title)).font(F(14, .semibold)).foregroundColor(c.primary).padding(.horizontal, 24)
+        VStack(alignment: .leading, spacing: Sp.s) {
+            Text(tx(title)).font(F(13, .semibold)).kerning(0.3).foregroundColor(c.primary).padding(.horizontal, Sp.xl)
             card(ids)
         }
     }
@@ -28414,5 +28528,331 @@ struct TrackLyricsLookup: View {
                 busy = false
             }
         }
+    }
+}
+
+
+
+// MARK: - Трях-Тряха: two phones shaken together find each other
+
+/// A person the shake can find. There is no server that answers a query like this in the build, so a shake walks down
+/// this list and opens the profile it lands on: that is what a demo account needs to see how the feature goes.
+struct ShakePartner {
+    let id = UUID()
+    let name: String
+    let handle: String
+    let about: String
+    let hue: Double
+    let online: Bool
+}
+
+enum ShakePartners {
+    static let all: [ShakePartner] = [
+        ShakePartner(name: "Артём", handle: "@artem", about: "iOS-разработчик, живёт на другом конце города", hue: 260, online: true),
+        ShakePartner(name: "Ксения", handle: "@ksenia", about: "Кино, книги, поездки на выходные", hue: 320, online: false),
+        ShakePartner(name: "Dan", handle: "@dan", about: "Битсы и кофе", hue: 150, online: false)
+    ]
+
+    private static var turn = 0
+
+    /// The next person to be found, in turn, so the first preview always opens on the same one.
+    static func next() -> ShakePartner {
+        let p = all[turn % all.count]
+        turn += 1
+        return p
+    }
+}
+
+extension AppState {
+    /// Opens the conversation with a partner the shake found, making it when it is not in the list yet.
+    func writeTo(_ p: ShakePartner) {
+        let known = chats.first { ch in
+            ch.kind == .direct && (ch.handle.lowercased() == p.handle.lowercased() || ch.name == p.name)
+        }
+        if let known {
+            showChat(known.id)
+            return
+        }
+        let ch = Chat(name: p.name, kind: .direct, hue: p.hue, about: p.about,
+                      handle: p.handle, members: 2, online: p.online)
+        withAnimation(Anim.soft) { chats.insert(ch, at: 0) }
+        toast(tx("Chat created"))
+        showChat(ch.id)
+    }
+}
+
+/// The accelerometer, read for a shake. A phone lying still reads about one g; a shake is a run of hard jolts well past
+/// that, and only the third one in a row counts, so knocking the phone on a table does not open a stranger's profile.
+final class ShakeWatcher: ObservableObject {
+    static let shared = ShakeWatcher()
+    /// Set the moment a shake is caught, then cleared, so a screen can watch it as an event.
+    @Published var matched = false
+    private let mgr = CMMotionManager()
+    private var users = 0
+    private var jolts = 0
+    private var last: TimeInterval = 0
+
+    func start() {
+        users += 1
+        guard users == 1 else { return }
+        jolts = 0
+        guard mgr.isAccelerometerAvailable else { return }
+        mgr.accelerometerUpdateInterval = 1.0 / 60.0
+        mgr.startAccelerometerUpdates(to: OperationQueue.main) { [weak self] d, _ in
+            guard let self = self, let d = d else { return }
+            let a = d.acceleration
+            let m = sqrt(a.x * a.x + a.y * a.y + a.z * a.z)
+            let now = CACurrentMediaTime()
+            if m > 2.1, now - self.last > 0.15 {
+                self.jolts += 1
+                self.last = now
+                if self.jolts >= 3 {
+                    self.jolts = 0
+                    self.stop()
+                    self.matched = true
+                }
+            }
+        }
+    }
+
+    func stop() {
+        users = max(0, users - 1)
+        guard users == 0 else { return }
+        mgr.stopAccelerometerUpdates()
+    }
+}
+
+struct ShakeScreen: View {
+    @EnvironmentObject var st: AppState
+    @Environment(\.m3) var c
+    @ObservedObject var watch = ShakeWatcher.shared
+    /// 0 — two phones are waiting; 1 — a shake was caught and the phones come together; 2 — the person is found.
+    @State var phase = 0
+    @State var partner: ShakePartner? = nil
+    @State var glow = false
+    @State var bob = false
+    @State var near = false
+    @State var job: Task<Void, Never>? = nil
+
+    var demo: Bool { st.email == DemoAccount.email }
+
+    var body: some View {
+        ZStack {
+            back
+            if let p = partner {
+                found(p)
+            } else {
+                waiting
+            }
+        }
+        .onAppear {
+            bob = true
+            watch.matched = false
+            watch.start()
+        }
+        .onChange(of: watch.matched) { v in
+            guard v else { return }
+            watch.matched = false
+            go()
+        }
+        .onDisappear {
+            job?.cancel()
+            watch.stop()
+        }
+    }
+
+    /// The room the phones meet in: the surface of the app, with the brand colour's light behind it breathing.
+    var back: some View {
+        ZStack {
+            c.surface.ignoresSafeArea()
+            RadialGradient(colors: [c.primary.opacity(0.30), Color.clear],
+                           center: UnitPoint(x: 0.5, y: 0.4), startRadius: 20, endRadius: 380)
+                .ignoresSafeArea()
+                .scaleEffect(glow ? 1.22 : 0.82)
+                .animation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true), value: glow)
+        }
+    }
+
+    var waiting: some View {
+        VStack(spacing: 0) {
+            header
+            Spacer(minLength: 0)
+            stage
+            Spacer(minLength: 0)
+            texts
+            actions
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 28)
+    }
+
+    var header: some View {
+        HStack(spacing: 4) {
+            IconBtn(ic: .back) { st.pop() }
+            Spacer()
+            Text(tx("Shake-shake")).font(F(18, .semibold)).foregroundColor(c.onSurface)
+            Spacer()
+            Color.clear.frame(width: 44, height: 44)
+        }
+    }
+
+    var stage: some View {
+        ZStack {
+            if phase == 1 {
+                ForEach(0..<3, id: \.self) { i in
+                    Circle()
+                        .stroke(c.primary.opacity(0.42), lineWidth: 2)
+                        .frame(width: 160, height: 160)
+                        .scaleEffect(glow ? 2 : 0.35)
+                        .opacity(glow ? 0 : 0.9)
+                        .animation(.easeOut(duration: 1.5).repeatForever(autoreverses: false).delay(Double(i) * 0.5), value: glow)
+                }
+            }
+            HStack(spacing: near ? 46 : 104) {
+                phone(c.primaryContainer, lean: near ? 0 : -8)
+                phone(c.tertiaryContainer, lean: near ? 0 : 8)
+            }
+        }
+        .frame(height: 260)
+    }
+
+    /// One phone, drawn rather than photographed: a body with a lit screen is all a shake needs to say "phone".
+    func phone(_ col: Color, lean: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 13, style: .continuous)
+            .fill(col)
+            .frame(width: 58, height: 100)
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color.white.opacity(0.24))
+                    .padding(6)
+            )
+            .overlay(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(Color.white.opacity(0.34))
+                    .frame(width: 16, height: 2.5)
+                    .padding(.bottom, 7)
+            }
+            .rotationEffect(.degrees(lean))
+            .offset(y: bob ? -5 : 5)
+            .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: bob)
+            .shadow(color: Color.black.opacity(0.28), radius: 14, y: 8)
+    }
+
+    var texts: some View {
+        VStack(spacing: 8) {
+            Text(phase == 1 ? tx("Searching nearby…") : tx("Shake two phones next to each other"))
+                .font(F(24, .semibold))
+                .foregroundColor(c.onSurface)
+                .multilineTextAlignment(.center)
+            Text(tx("Your phones meet, profiles open, and you can write"))
+                .font(F(14))
+                .foregroundColor(c.onSurfaceVariant)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 330)
+        }
+    }
+
+    @ViewBuilder var actions: some View {
+        VStack(spacing: 10) {
+            if phase == 0 {
+                M3Button(title: demo ? tx("Preview feature") : tx("Shake"), icon: .shuffle, full: true) { go() }
+                if demo {
+                    Text(tx("Demo account: tap to see how it works"))
+                        .font(F(12))
+                        .foregroundColor(c.onSurfaceVariant)
+                        .multilineTextAlignment(.center)
+                }
+            } else {
+                HStack(spacing: 10) {
+                    M3Spinner(size: 22)
+                    Text(tx("Searching nearby…")).font(F(15, .medium)).foregroundColor(c.onPrimaryContainer)
+                }
+                .padding(.horizontal, 22)
+                .frame(height: 56)
+                .background(Capsule().fill(c.primaryContainer.opacity(0.6)))
+            }
+        }
+        .padding(.top, 22)
+    }
+
+    /// A shake and a tap of the button come here: the phones come together, a light goes out from between them, and a
+    /// moment later the profile of the person the shake found rises from the bottom.
+    func go() {
+        guard phase == 0 else { return }
+        phase = 1
+        glow = true
+        Haptic.light()
+        withAnimation(Anim.bouncy) { near = true }
+        job = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_250_000_000)
+            guard !Task.isCancelled else { return }
+            Haptic.select()
+            withAnimation(Anim.sheet) { partner = ShakePartners.next() }
+            phase = 2
+        }
+    }
+
+    func found(_ p: ShakePartner) -> some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            card(p)
+        }
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    func card(_ p: ShakePartner) -> some View {
+        VStack(spacing: 16) {
+            Capsule().fill(c.outline).frame(width: 36, height: 4)
+            Avatar(name: p.name, hue: p.hue, kind: .direct, size: 96)
+            VStack(spacing: 5) {
+                Text(p.name).font(F(24, .semibold)).foregroundColor(c.onSurface)
+                HStack(spacing: 6) {
+                    Text(p.handle).font(F(13, .medium)).foregroundColor(c.primary)
+                    if p.online {
+                        Circle().fill(c.primary).frame(width: 7, height: 7)
+                        Text(tx("online")).font(F(12)).foregroundColor(c.onSurfaceVariant)
+                    }
+                }
+            }
+            Text(p.about)
+                .font(F(14))
+                .foregroundColor(c.onSurfaceVariant)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 320)
+            VStack(spacing: 8) {
+                M3Button(title: tx("Write a message"), icon: .comment, full: true) {
+                    withAnimation(Anim.nav) { partner = nil }
+                    st.pop()
+                    st.writeTo(p)
+                }
+                Button {
+                    Haptic.tap()
+                    withAnimation(Anim.soft) {
+                        partner = nil
+                        phase = 0
+                        near = false
+                        glow = false
+                    }
+                } label: {
+                    Text(tx("Close"))
+                        .font(F(14, .medium))
+                        .foregroundColor(c.onSurfaceVariant)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 44)
+                }
+                .buttonStyle(Press())
+            }
+            .padding(.top, 4)
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 20)
+        .padding(.bottom, 34)
+        .frame(maxWidth: .infinity)
+        .background(
+            CornerShape(tl: 28, tr: 28, bl: 0, br: 0)
+                .fill(c.surfaceLow)
+                .ignoresSafeArea(edges: .bottom)
+        )
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
