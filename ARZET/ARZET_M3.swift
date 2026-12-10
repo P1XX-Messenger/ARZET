@@ -27750,15 +27750,42 @@ enum MusicSearch {
 
     /// A song's audio, fetched once into a file of the cache: the preview plays that file and a download copies it, so
     /// the bytes are fetched once, a song already fetched plays at once, and the player never streams from the network.
-    /// The player is asked as the app of a phone, which answers with the address of the file on the video host, tied to
-    /// the machine that asked — this phone — so it fetches it itself, with no middle machine in between.
+    /// Several ways of asking stand one after another, since YouTube sometimes refuses its own app client on an IP it has
+    /// marked for a while, while the same song is still offered by a headset client or through a front-end of the site.
+    /// A refuse from the player carries its reason, which is what comes back if every way has failed.
+    static let mirrorSearch: [String] = [
+        "https://pipedapi.ducks.party",
+        "https://api.piped.private.coffee"
+    ]
+    static let mirrorAudio: [String] = [
+        "https://yt.chocolatemoo53.com",
+        "https://invidious.f5.si",
+        "https://invidious.nerdvpn.de"
+    ]
+
     static func audioFile(_ vid: String) async -> (URL?, String?) {
         guard !vid.isEmpty else { return (nil, tx("No audio for this song")) }
         if let kept = MusicStream.cached(vid) { return (kept, nil) }
-        var last = tx("No audio for this song")
-        for client in [phoneClient, headsetClient] {
-            let (link, why) = await audioLink(vid, client)
-            guard let link else { last = why ?? last; continue }
+        var last: String? = nil
+        var asked = 0
+        // Order matters: phone app on this IP, then a headset client on the same IP, then mirrors. Each of these is
+        // refused differently by YouTube, so a refusal of the first one says nothing about the others.
+        var paths: [(String, [String: Any]?)] = [("direct", phoneClient), ("direct", headsetClient)]
+        for base in mirrorAudio { paths.append((base + "/api/v1/videos/" + vid + "?local=true", nil)) }
+        for base in mirrorSearch { paths.append((base + "/streams/" + vid, nil)) }
+        for (path, client) in paths {
+            let link: URL?
+            let why: String?
+            if let client {
+                (link, why) = await audioLink(vid, client)
+            } else {
+                (link, why) = await mirrorLink(path)
+            }
+            asked += 1
+            guard let link else {
+                if let why { last = why }
+                continue
+            }
             do {
                 let (tmp, resp) = try await URLSession.shared.download(from: link)
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -27772,11 +27799,12 @@ enum MusicSearch {
                 last = (error as NSError).localizedDescription
             }
         }
-        return (nil, last)
+        if let last, !last.isEmpty { return (nil, last + tx("\nTry a different network or wait an hour.")) }
+        return (nil, asked == 0 ? tx("No audio for this song") : tx("Every source is blocked. Try a different network."))
     }
 
-    /// The address of a song's audio, as one of the players above asks for it. An answer that refuses the song says so,
-    /// and that line is what comes back.
+    /// The address of a song's audio, as one of the players above asks for it. The reason the player gives for refusing
+    /// is passed through as-is, so "sign in to confirm you're not a bot" reaches the screen, not a generic error.
     private static func audioLink(_ vid: String, _ client: [String: Any]) async -> (URL?, String?) {
         let (d, code) = await ask(api + "/youtubei/v1/player?prettyPrint=false", client,
                                  ["videoId": vid, "contentCheckOk": true, "racyCheckOk": true],
@@ -27792,6 +27820,19 @@ enum MusicSearch {
               let formats = streaming["adaptiveFormats"] as? [[String: Any]],
               let u = bestAudio(formats)
         else { return (nil, tx("No audio for this song")) }
+        return (u, nil)
+    }
+
+    /// The same song through a public front-end of YouTube: a different IP answers, which sometimes passes when the
+    /// player's own IP is refused. Both Piped and Invidious give the file on a different address; pick the mp4 audio.
+    private static func mirrorLink(_ url: String) async -> (URL?, String?) {
+        guard let u = URL(string: url) else { return (nil, nil) }
+        let (d, code) = await request(u, ["User-Agent": agent])
+        guard code == 200, let d,
+              let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        else { return (nil, failed(code)) }
+        let formats = (root["adaptiveFormats"] as? [[String: Any]]) ?? (root["audioStreams"] as? [[String: Any]]) ?? []
+        guard let u = bestAudio(formats) else { return (nil, tx("No audio for this song")) }
         return (u, nil)
     }
 }
