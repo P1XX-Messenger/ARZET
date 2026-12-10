@@ -27494,18 +27494,55 @@ struct LyricsHit: Identifiable {
 }
 
 enum MusicSearch {
-    /// YouTube hands out neither its search results nor a song's audio to an app like this one, so both go through open
-    /// front-ends of the site, which are run by volunteers: a few addresses are tried in turn, because one goes down or
-    /// starts asking for a sign-in without any notice. Songs are searched in the music catalog, and the audio is asked for
-    /// as an m4a file, which is what the player of the library decodes.
-    static let searchHosts: [String] = [
-        "https://api.piped.private.coffee",
-        "https://pipedapi.ducks.party"
+    /// YouTube hands out neither its search results nor a song's audio to a link opened in a browser, but the same
+    /// interface its own clients speak to answers a signed request: the music catalog is asked the way the web player of
+    /// YouTube Music asks it, and a song's audio is asked the way the app of a phone asks for it, whose answer is the
+    /// address of the file on the video host itself, tied to this machine. Audio is asked for as an m4a, which is what the
+    /// player of the library decodes.
+    /// The address of the interface the players of the service themselves speak, and the one of the music catalog.
+    private static let api = "https://www.youtube.com"
+    private static let musicAPI = "https://music.youtube.com"
+
+    /// The client an answer is asked as. The app of a phone answers a song with a direct address of its audio, which the
+    /// phone then fetches itself, so no address of a third machine is involved and nothing is tied to a machine that is
+    /// not this one. The client of a headset stands in when the phone's is refused, since it answers the same way.
+    private static let phoneClient: [String: Any] = [
+        "clientName": "IOS",
+        "clientVersion": "20.10.4",
+        "deviceModel": "iPhone16,3",
+        "osName": "iPhone",
+        "osVersion": "18.3.2.22D82",
+        "hl": "en",
+        "gl": "US"
     ]
-    static let audioHosts: [String] = [
-        "https://yt.chocolatemoo53.com",
-        "https://invidious.tiekoetter.com"
+    private static let headsetClient: [String: Any] = [
+        "clientName": "ANDROID_VR",
+        "clientVersion": "1.60.19",
+        "androidSdkVersion": 32,
+        "deviceModel": "Quest 3",
+        "osName": "Android",
+        "osVersion": "11",
+        "hl": "en",
+        "gl": "US"
     ]
+    /// The web player of the site, whose search answers videos: the stand-in of the music catalog one.
+    private static let webClient: [String: Any] = [
+        "clientName": "WEB",
+        "clientVersion": "2.20241201.01.00",
+        "hl": "en",
+        "gl": "US"
+    ]
+    /// The web player of YouTube Music, which searches the catalog itself rather than the site.
+    private static let musicClient: [String: Any] = [
+        "clientName": "WEB_REMIX",
+        "clientVersion": "1.20241201.01.00",
+        "hl": "en",
+        "gl": "US"
+    ]
+    /// The user agent the client of a phone announces itself with, which the player checks before it answers.
+    static let agent = "com.google.ios.youtube/20.10.4 (iPhone16,3; U; CPU iOS 18_3_2 like Mac OS X)"
+    /// The filter of a music search that asks for songs rather than for albums, lists or artists.
+    private static let songsFilter = "EgWKAQIIAWoKEAkQChAJEA8QEA%3D%3D"
 
     static func request(_ url: URL, _ headers: [String: String] = [:]) async -> (Data?, Int) {
         var r = URLRequest(url: url)
@@ -27519,24 +27556,120 @@ enum MusicSearch {
         }
     }
 
+    /// A question asked of one of the interfaces above: the body always carries the client, since the answer is shaped by
+    /// which one is asking, and the whole thing goes over POST, as the players of the service do it.
+    private static func ask(_ url: String, _ client: [String: Any], _ body: [String: Any],
+                            _ headers: [String: String] = [:]) async -> (Data?, Int) {
+        guard let u = URL(string: url) else { return (nil, -1) }
+        var r = URLRequest(url: u)
+        r.httpMethod = "POST"
+        r.timeoutInterval = 20
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
+        var b = body
+        b["context"] = ["client": client]
+        guard let data = try? JSONSerialization.data(withJSONObject: b) else { return (nil, -1) }
+        r.httpBody = data
+        do {
+            let (d, resp) = try await URLSession.shared.data(for: r)
+            return (d, (resp as? HTTPURLResponse)?.statusCode ?? 0)
+        } catch {
+            return (nil, -1)
+        }
+    }
+
     /// What an attempt is reported as when it did not answer with a list.
     private static func failed(_ code: Int) -> String {
         if code == -1 { return tx("No network") }
         if code == 200 { return tx("Nothing found") }
-        return tx("Instance is not answering")
+        return tx("Service error") + " · HTTP " + String(code)
     }
 
     /// The song address the service itself opens.
     static func link(_ vid: String) -> String { "https://music.youtube.com/watch?v=" + vid }
 
-    /// Piped and Invidious answer a song address in their own shape: the video is in the query, or in its own field.
-    private static func watchID(_ rel: String) -> String? {
-        let full = rel.hasPrefix("http") ? rel : "https://www.youtube.com" + rel
-        guard let c = URLComponents(string: full),
-              let v = c.queryItems?.first(where: { $0.name == "v" })?.value,
-              !v.isEmpty
+    /// Every answer of a kind, in the order it lists them: a result list sits in an array, and an array is walked as it
+    /// comes, unlike the keys of a dictionary.
+    private static func renderers(_ key: String, _ node: Any) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        if let d = node as? [String: Any] {
+            if let r = d[key] as? [String: Any] { out.append(r) }
+            if let list = d["contents"] as? [Any] {
+                for v in list { out += renderers(key, v) }
+            } else if let list = d["items"] as? [Any] {
+                for v in list { out += renderers(key, v) }
+            } else {
+                for (_, v) in d { out += renderers(key, v) }
+            }
+        } else if let list = node as? [Any] {
+            for v in list { out += renderers(key, v) }
+        }
+        return out
+    }
+
+    private static func firstString(_ key: String, _ node: Any) -> String? {
+        if let d = node as? [String: Any] {
+            if let s = d[key] as? String, !s.isEmpty { return s }
+            for (_, v) in d { if let f = firstString(key, v) { return f } }
+        } else if let list = node as? [Any] {
+            for v in list { if let f = firstString(key, v) { return f } }
+        }
+        return nil
+    }
+
+    /// The text of a run of words, in either shape an answer gives it.
+    private static func runs(_ node: Any?) -> String? {
+        guard let d = node as? [String: Any] else { return nil }
+        if let s = d["simpleText"] as? String, !s.isEmpty { return s }
+        guard let list = d["runs"] as? [[String: Any]] else { return nil }
+        let s = list.compactMap { $0["text"] as? String }.joined()
+        return s.isEmpty ? nil : s
+    }
+
+    /// The columns of a row of the music catalog: the title, then the artist and the length.
+    private static func columns(_ r: [String: Any]) -> [String] {
+        let list = r["flexColumns"] as? [[String: Any]] ?? []
+        return list.compactMap { c in
+            guard let f = c["musicResponsiveListItemFlexColumnRenderer"] as? [String: Any],
+                  let t = f["text"] as? [String: Any],
+                  let runs = t["runs"] as? [[String: Any]]
+            else { return nil }
+            let s = runs.compactMap { $0["text"] as? String }.joined()
+            return s.isEmpty ? nil : s
+        }
+    }
+
+    /// The cover of a row of the music catalog, the largest of the sizes it is offered in.
+    private static func cover(_ r: [String: Any]) -> String {
+        guard let t = r["thumbnail"] as? [String: Any],
+              let m = t["musicThumbnailRenderer"] as? [String: Any],
+              let th = m["thumbnail"] as? [String: Any],
+              let list = th["thumbnails"] as? [[String: Any]]
+        else { return "" }
+        return list.last?["url"] as? String ?? ""
+    }
+
+    /// A length written as minutes and seconds, as the catalog writes it.
+    private static func mmss(_ s: String) -> Double? {
+        let p = s.split(separator: ":")
+        guard p.count == 2 || p.count == 3, p.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) })
         else { return nil }
-        return v
+        var t = 0.0
+        for x in p { t = t * 60 + (Double(x) ?? 0) }
+        return t
+    }
+
+    /// The length of a row, taken from the first field of it that is written as minutes and seconds.
+    private static func seconds(_ node: Any) -> Double {
+        if let d = node as? [String: Any] {
+            for k in ["text", "simpleText"] {
+                if let s = d[k] as? String, let v = mmss(s) { return v }
+            }
+            for (_, v) in d { let s = seconds(v); if s > 0 { return s } }
+        } else if let list = node as? [Any] {
+            for v in list { let s = seconds(v); if s > 0 { return s } }
+        }
+        return 0
     }
 
     /// The best audio an answer holds, by bitrate, and only one the library can decode: a song is listened to, so the
@@ -27552,30 +27685,84 @@ enum MusicSearch {
         return URL(string: top.1)
     }
 
-    /// The songs of the catalog. Piped answers a music search with what is a song and little else, so it comes first,
-    /// and an Invidious search stands in when every Piped address is down.
+    /// The songs of the catalog, asked for as the web player of YouTube Music asks: its answer holds the video, the artist,
+    /// the cover and the length of every song, so nothing else is looked up for a row. A search of the site stands in when
+    /// the catalog answers nothing.
     static func search(_ q: String) async -> ([MusicHit], String?) {
-        let (found, pipedWhy) = await piped(q)
-        if !found.isEmpty { return (found, nil) }
-        let (other, invidiousWhy) = await invidious(q)
-        if !other.isEmpty { return (other, nil) }
-        return ([], invidiousWhy ?? pipedWhy ?? tx("Nothing found"))
+        let (songs, why) = await catalog(q)
+        if !songs.isEmpty { return (songs, nil) }
+        let (videos, other) = await site(q)
+        if !videos.isEmpty { return (videos, nil) }
+        return ([], other ?? why ?? tx("Nothing found"))
+    }
+
+    /// The second column of a row of the catalog holds the artist, the album and the length together; the artist is what
+    /// comes before the rest, since a row shows the length by the title already.
+    private static func artist(_ cols: [String]) -> String {
+        guard cols.count > 1 else { return "" }
+        return cols[1].split(separator: "•").first.map(String.init)?
+            .trimmingCharacters(in: .whitespaces) ?? cols[1]
+    }
+
+    /// The catalog of YouTube Music itself, asked for songs only.
+    private static func catalog(_ q: String) async -> ([MusicHit], String?) {
+        let (d, code) = await ask(musicAPI + "/youtubei/v1/search?prettyPrint=false", musicClient,
+                                 ["query": q, "params": songsFilter])
+        guard code == 200, let d,
+              let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        else { return ([], failed(code)) }
+        var out: [MusicHit] = []
+        for r in renderers("musicResponsiveListItemRenderer", root) {
+            let cols = columns(r)
+            guard let title = cols.first, let vid = firstString("videoId", r), !vid.isEmpty
+            else { continue }
+            out.append(MusicHit(id: vid, title: title,
+                                artist: artist(cols),
+                                art: cover(r),
+                                link: link(vid),
+                                duration: seconds(r)))
+        }
+        return (out, out.isEmpty ? tx("Nothing found") : nil)
+    }
+
+    /// The site itself, which answers anything it has and not only songs.
+    private static func site(_ q: String) async -> ([MusicHit], String?) {
+        let (d, code) = await ask(api + "/youtubei/v1/search?prettyPrint=false", webClient, ["query": q])
+        guard code == 200, let d,
+              let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        else { return ([], failed(code)) }
+        var out: [MusicHit] = []
+        for r in renderers("videoRenderer", root) {
+            guard let vid = r["videoId"] as? String, !vid.isEmpty,
+                  let title = runs(r["title"])
+            else { continue }
+            let len = (r["lengthText"] as? [String: Any])?["simpleText"] as? String ?? ""
+            let thumb = ((r["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]])
+                .flatMap { $0.last?["url"] as? String? } ?? ""
+            out.append(MusicHit(id: vid, title: title,
+                                artist: runs(r["ownerText"]) ?? "",
+                                art: thumb ?? "",
+                                link: link(vid),
+                                duration: mmss(len) ?? 0))
+        }
+        return (out, out.isEmpty ? tx("Nothing found") : nil)
     }
 
     /// A song's audio, fetched once into a file of the cache: the preview plays that file and a download copies it, so
     /// the bytes are fetched once, a song already fetched plays at once, and the player never streams from the network.
-    /// What went wrong comes back as a line to show, the reason an instance gave when it is known.
+    /// The player is asked as the app of a phone, which answers with the address of the file on the video host, tied to
+    /// the machine that asked — this phone — so it fetches it itself, with no middle machine in between.
     static func audioFile(_ vid: String) async -> (URL?, String?) {
         guard !vid.isEmpty else { return (nil, tx("No audio for this song")) }
         if let kept = MusicStream.cached(vid) { return (kept, nil) }
-        let (links, why) = await audioLinks(vid)
-        guard !links.isEmpty else { return (nil, why ?? tx("No audio for this song")) }
-        var last = why ?? tx("Service error")
-        for u in links {
+        var last = tx("No audio for this song")
+        for client in [phoneClient, headsetClient] {
+            let (link, why) = await audioLink(vid, client)
+            guard let link else { last = why ?? last; continue }
             do {
-                let (tmp, resp) = try await URLSession.shared.download(from: u)
+                let (tmp, resp) = try await URLSession.shared.download(from: link)
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                guard code == 200 else {
+                guard code / 100 == 2 else {
                     last = tx("Service error") + " · HTTP " + String(code)
                     continue
                 }
@@ -27588,122 +27775,28 @@ enum MusicSearch {
         return (nil, last)
     }
 
-    /// Every address a song's audio is offered at, the instances in turn: one can hand out an address that has already
-    /// run out, or one its own machine has used up, and the next answers with another one.
-    static func audioLinks(_ vid: String) async -> ([URL], String?) {
-        guard !vid.isEmpty else { return ([], tx("No audio for this song")) }
-        var out: [URL] = []
-        var why: String? = nil
-        for base in audioHosts {
-            let (u, e) = await invidiousLink(base, vid)
-            if let u, !out.contains(u) { out.append(u) }
-            if why == nil, let e { why = e }
-        }
-        for base in searchHosts {
-            let (u, e) = await pipedLink(base, vid)
-            if let u, !out.contains(u) { out.append(u) }
-            if why == nil, let e { why = e }
-        }
-        return (out, why)
-    }
-
-    /// An instance answers with an address on itself, not on the video host, so the file is fetched from the instance
-    /// rather than from a host that only answers the machine that asked for the link. Without that the phone is refused.
-    private static func invidiousLink(_ base: String, _ vid: String) async -> (URL?, String?) {
-        guard let url = URL(string: base + "/api/v1/videos/" + vid + "?local=true") else { return (nil, nil) }
-        let (d, code) = await request(url)
+    /// The address of a song's audio, as one of the players above asks for it. An answer that refuses the song says so,
+    /// and that line is what comes back.
+    private static func audioLink(_ vid: String, _ client: [String: Any]) async -> (URL?, String?) {
+        let (d, code) = await ask(api + "/youtubei/v1/player?prettyPrint=false", client,
+                                 ["videoId": vid, "contentCheckOk": true, "racyCheckOk": true],
+                                 ["User-Agent": agent])
         guard code == 200, let d,
-              let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-              let formats = root["adaptiveFormats"] as? [[String: Any]]
+              let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
         else { return (nil, failed(code)) }
-        guard let u = bestAudio(formats) else { return (nil, tx("No audio for this song")) }
-        return (u, nil)
-    }
-
-    private static func pipedLink(_ base: String, _ vid: String) async -> (URL?, String?) {
-        guard let url = URL(string: base + "/streams/" + vid) else { return (nil, nil) }
-        let (d, code) = await request(url)
-        guard code == 200, let d,
-              let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-              let list = root["audioStreams"] as? [[String: Any]]
-        else { return (nil, failed(code)) }
-        guard let u = bestAudio(list) else { return (nil, tx("No audio for this song")) }
-        return (u, nil)
-    }
-
-    private static func piped(_ q: String) async -> ([MusicHit], String?) {
-        var why: String? = nil
-        for base in searchHosts {
-            guard var comp = URLComponents(string: base + "/search") else { continue }
-            comp.queryItems = [
-                URLQueryItem(name: "q", value: q),
-                URLQueryItem(name: "filter", value: "music_songs")
-            ]
-            guard let url = comp.url else { continue }
-            let (d, code) = await request(url)
-            guard code == 200, let d,
-                  let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
-                  let items = root["items"] as? [[String: Any]]
-            else {
-                why = failed(code)
-                continue
-            }
-            var out: [MusicHit] = []
-            for o in items {
-                guard let rel = o["url"] as? String, let vid = watchID(rel),
-                      let title = o["title"] as? String, !title.isEmpty
-                else { continue }
-                out.append(MusicHit(id: vid, title: title,
-                                    artist: o["uploaderName"] as? String ?? "",
-                                    art: o["thumbnail"] as? String ?? "",
-                                    link: link(vid),
-                                    duration: (o["duration"] as? NSNumber)?.doubleValue ?? 0))
-            }
-            if !out.isEmpty { return (out, nil) }
-            why = tx("Nothing found")
+        if let state = root["playabilityStatus"] as? [String: Any],
+           let status = state["status"] as? String, status != "OK" {
+            return (nil, (state["reason"] as? String) ?? tx("No audio for this song"))
         }
-        return ([], why ?? tx("Instance is not answering"))
-    }
-
-    private static func invidious(_ q: String) async -> ([MusicHit], String?) {
-        var why: String? = nil
-        for base in audioHosts {
-            guard var comp = URLComponents(string: base + "/api/v1/search") else { continue }
-            comp.queryItems = [
-                URLQueryItem(name: "q", value: q),
-                URLQueryItem(name: "type", value: "video")
-            ]
-            guard let url = comp.url else { continue }
-            let (d, code) = await request(url)
-            guard code == 200, let d,
-                  let items = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]]
-            else {
-                why = failed(code)
-                continue
-            }
-            var out: [MusicHit] = []
-            for o in items {
-                guard (o["type"] as? String) == "video",
-                      let vid = o["videoId"] as? String, !vid.isEmpty,
-                      let title = o["title"] as? String, !title.isEmpty
-                else { continue }
-                let thumbs = o["videoThumbnails"] as? [[String: Any]]
-                let art = thumbs?.first { ($0["quality"] as? String) == "medium" }?["url"] as? String
-                    ?? thumbs?.first?["url"] as? String ?? ""
-                out.append(MusicHit(id: vid, title: title,
-                                    artist: o["author"] as? String ?? "",
-                                    art: art,
-                                    link: link(vid),
-                                    duration: (o["lengthSeconds"] as? NSNumber)?.doubleValue ?? 0))
-            }
-            if !out.isEmpty { return (out, nil) }
-            why = tx("Nothing found")
-        }
-        return ([], why ?? tx("Instance is not answering"))
+        guard let streaming = root["streamingData"] as? [String: Any],
+              let formats = streaming["adaptiveFormats"] as? [[String: Any]],
+              let u = bestAudio(formats)
+        else { return (nil, tx("No audio for this song")) }
+        return (u, nil)
     }
 }
 
-/// The audio of a song found on YouTube Music, kept as a file of the cache. A link an instance hands out lives for a few
+/// The audio of a song found on YouTube Music, kept as a file of the cache. An address of the video host lives for a few
 /// hours and is tied to the machine that asked for it; a file is not, and the player opens it the way it opens a song of
 /// the library. A download copies this file, so nothing is fetched twice.
 enum MusicStream {
