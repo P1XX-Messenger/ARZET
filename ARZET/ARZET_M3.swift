@@ -4311,7 +4311,6 @@ struct SearchBar: View {
         .padding(.trailing, text.isEmpty ? Sp.l : Sp.m)
         .frame(height: 56)
         .background(Capsule().fill(c.surfaceHigh))
-        .overlay(Capsule().stroke(c.outlineVariant.opacity(0.55), lineWidth: 1))
         .animation(Anim.micro, value: text.isEmpty)
     }
 }
@@ -4331,7 +4330,6 @@ struct Panel<Content: View>: View {
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity)
                 .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(c.surfaceLow))
-                .cardEdge(28)
                 .padding(.horizontal, 16)
         }
     }
@@ -4643,13 +4641,13 @@ struct NavBar: View {
         HStack(spacing: 0) {
             ForEach(st.tabOrder, id: \.self) { t in
                 let on = st.tab == t
-                VStack(spacing: compact ? 0 : 4) {
+                VStack(spacing: compact ? 0 : 3) {
                     ZStack {
                         if on {
-                            Capsule().fill(c.secondaryContainer).frame(maxWidth: compact ? 58 : 64).frame(height: compact ? 38 : 32).matchedGeometryEffect(id: "pill", in: ns)
+                            Capsule().fill(c.secondaryContainer).frame(maxWidth: compact ? 52 : 58).frame(height: compact ? 34 : 32).matchedGeometryEffect(id: "pill", in: ns)
                         }
-                        IconView(ic: TabMeta.icon(t), size: 24, color: on ? c.onSecondaryContainer : c.onSurfaceVariant, w: on ? 2.3 : 2, solid: on)
-                            .scaleEffect(on ? 1 : 0.94)
+                        IconView(ic: TabMeta.icon(t), size: on ? 23 : 22, color: on ? c.onSecondaryContainer : c.onSurfaceVariant, w: on ? 2.6 : 1.9)
+                            .scaleEffect(on ? 1 : 0.96)
                         if t == 0 && unread > 0 {
                             Text(unread > 99 ? "99+" : "\(unread)")
                                 .font(F(10, .bold))
@@ -4658,15 +4656,15 @@ struct NavBar: View {
                                 .padding(.horizontal, 5)
                                 .frame(minWidth: 16, minHeight: 16)
                                 .background(Capsule().fill(c.error))
-                                .offset(x: 17, y: -10)
+                                .offset(x: 15, y: -9)
                                 .transition(Trans.pop(0.4))
                         }
                     }
-                    .frame(maxWidth: 64)
-                    .frame(height: compact ? 38 : 32)
+                    .frame(maxWidth: 60)
+                    .frame(height: compact ? 34 : 32)
                     .animation(Anim.bouncy, value: unread)
                     if !compact {
-                        Text(tx(TabMeta.title(t))).font(F(11, on ? .semibold : .medium)).foregroundColor(on ? c.onSurface : c.onSurfaceVariant).lineLimit(1).minimumScaleFactor(0.8)
+                        Text(tx(TabMeta.title(t))).font(F(10.5, on ? .semibold : .medium)).foregroundColor(on ? c.onSurface : c.onSurfaceVariant).lineLimit(1).minimumScaleFactor(0.8)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -4674,11 +4672,10 @@ struct NavBar: View {
                 .onTapGesture { st.selectTab(t) }
             }
         }
-        .padding(.vertical, compact ? 8 : 10)
+        .padding(.vertical, compact ? 7 : 8)
         .padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: compact ? Rad.xl : 32, style: .continuous).fill(c.surfaceHigh))
-        .cardEdge(compact ? Rad.xl : 32)
-        .shadow(color: Color.black.opacity(c.dark ? 0.4 : 0.1), radius: 14, x: 0, y: 4)
+        .background(RoundedRectangle(cornerRadius: compact ? Rad.xl : 30, style: .continuous).fill(c.surfaceHigh))
+        .shadow(color: Color.black.opacity(c.dark ? 0.4 : 0.12), radius: 14, x: 0, y: 4)
         .padding(.horizontal, compact ? 28 : 16)
         .padding(.bottom, Sp.s)
         .animation(Anim.expressive, value: compact)
@@ -4854,54 +4851,27 @@ struct ChatsView: View {
         let a = st.activeChats.filter { match($0) }
         return a.filter { $0.pinned } + a.filter { !$0.pinned }
     }
-    /// The way in to Трях-Тряха: one row above the frames, since it is the same kind of thing — people met by chance
-    /// rather than conversations that already exist.
-    var shakeRail: some View {
-        HStack(spacing: 12) {
-            IconView(ic: .shuffle, size: 20, color: c.onTertiaryContainer, w: 2.2)
-                .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(c.tertiaryContainer))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tx("Shake-shake")).font(F(15, .semibold)).foregroundColor(c.onSurface)
-                Text(tx("Shake two phones next to each other")).font(F(12)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(c.surfaceLow))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(c.outlineVariant.opacity(0.55), lineWidth: 1))
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .onTapGesture {
-            Haptic.select()
-            st.push(.shake)
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 4)
-    }
-
     var body: some View {
         let _ = CrashMark.set("screen.chats")
         ZStack(alignment: .bottomTrailing) {
             ScrollView {
                 LazyVStack(spacing: 4) {
                     HStack(spacing: 10) {
-                        Text(tx("Chats")).screenTitle().foregroundColor(c.onSurface).fixedSize()
+                        Text(tx("Chats")).font(F(28, .semibold)).kerning(-0.3).foregroundColor(c.onSurface).fixedSize()
                         Spacer(minLength: 4)
-                        HStack(spacing: 8) {
-                            IconView(ic: .search, size: 18, color: c.onSurfaceVariant)
-                            Text(tx("Search")).font(F(15)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                        HStack(spacing: 7) {
+                            IconView(ic: .search, size: 17, color: c.onSurfaceVariant)
+                            Text(tx("Search")).font(F(14)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
                             Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 14)
-                        .frame(maxWidth: 210)
-                        .frame(height: 42)
+                        .padding(.horizontal, 13)
+                        .frame(maxWidth: 186)
+                        .frame(height: 38)
                         .background(Capsule().fill(c.surfaceHigh))
                         .contentShape(Capsule())
                         .onTapGesture { st.push(.search) }
-                        IconView(ic: .more, size: 24, color: c.onSurfaceVariant)
-                            .frame(width: 38, height: 42)
+                        IconView(ic: .more, size: 22, color: c.onSurfaceVariant)
+                            .frame(width: 32, height: 38)
                             .contentShape(Rectangle())
                             .onTapGesture {
                                 let any = st.chats.contains { $0.unread > 0 }
@@ -4910,9 +4880,8 @@ struct ChatsView: View {
                             .accessibilityLabel(tx("Read all"))
                     }
                     .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                    .padding(.bottom, 8)
-                    shakeRail
+                    .padding(.top, 10)
+                    .padding(.bottom, 6)
                     FramesRail()
                     if st.hiddenOn {
                         HStack(spacing: 10) {
@@ -4941,7 +4910,7 @@ struct ChatsView: View {
                             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(c.primary, lineWidth: 1))
                             .onTapGesture { st.push(.folders) }
                         }.padding(.horizontal, 16)
-                    }.padding(.vertical, 8)
+                    }.padding(.vertical, 6)
                     MiniBar()
                     if !st.archivedChats.isEmpty && folder == nil && q.isEmpty { ArchiveRow() }
                     ForEach(list) { ch in
@@ -6036,7 +6005,6 @@ struct MsgBody: View {
             FrameArt(file: fr.file, hue: fr.hue, strokes: [], labels: [])
                 .frame(width: 46, height: 62)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(c.outlineVariant.opacity(0.55), lineWidth: 1))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
                     IconView(ic: .circleVideo, size: 13, color: c.primary, w: 2)
@@ -6334,7 +6302,6 @@ struct PostCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(c.surfaceHigh))
-        .cardEdge(24)
         .modifier(ProbeMod(box: box))
         .modifier(dustFX)
         .padding(.vertical, 4)
@@ -6490,10 +6457,10 @@ struct MsgMenu: View {
     let op: (MsgOp) -> Void
     var saved = false
     static let emojis = ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥"]
-    static let cell: CGFloat = 44
-    static let barPad: CGFloat = 8
-    static let cardW: CGFloat = 250
-    static let rowH: CGFloat = 48
+    static let cell: CGFloat = 42
+    static let barPad: CGFloat = 6
+    static let cardW: CGFloat = 228
+    static let rowH: CGFloat = 34
     @State var shown = false
 
     struct Item: Identifiable {
@@ -6534,7 +6501,7 @@ struct MsgMenu: View {
 
     var barW: CGFloat { CGFloat(MsgMenu.emojis.count) * MsgMenu.cell + MsgMenu.barPad * 2 }
     var barH: CGFloat { MsgMenu.cell + MsgMenu.barPad * 2 }
-    var cardH: CGFloat { CGFloat(items.count) * MsgMenu.rowH + 16 }
+    var cardH: CGFloat { CGFloat(items.count) * MsgMenu.rowH + 8 + (plain.isEmpty || sharp.isEmpty ? 0 : 9) }
 
     func clampX(_ x: CGFloat, _ w: CGFloat, _ total: CGFloat) -> CGFloat {
         max(12, min(x, total - 12 - w))
@@ -6613,7 +6580,7 @@ struct MsgMenu: View {
     var bar: some View {
         HStack(spacing: 0) {
             ForEach(Array(MsgMenu.emojis.enumerated()), id: \.element) { i, e in
-                EmojiView(e: e, size: 30)
+                EmojiView(e: e, size: 26)
                     .scaleEffect(shown ? 1 : 0.4)
                     .animation(Anim.bouncy.delay(0.02 * Double(i)), value: shown)
                     .frame(width: MsgMenu.cell, height: MsgMenu.cell)
@@ -6627,29 +6594,37 @@ struct MsgMenu: View {
         }
         .padding(MsgMenu.barPad)
         .background(Capsule().fill(c.surfaceHigh))
-        .shadow(color: Color.black.opacity(0.25), radius: 14, x: 0, y: 6)
+        .shadow(color: Color.black.opacity(0.25), radius: 12, x: 0, y: 5)
         .frame(width: barW, height: barH)
     }
 
+    /// The menu itself: one tight column of actions, the ones that do something irreversible set apart at the bottom,
+    /// so it stays a context menu beside the message instead of a sheet over the whole screen.
     var card: some View {
         VStack(spacing: 0) {
-            ForEach(items) { it in
-                row(it)
+            ForEach(plain) { it in row(it) }
+            if !plain.isEmpty && !sharp.isEmpty {
+                Rectangle()
+                    .fill(c.outlineVariant.opacity(0.4))
+                    .frame(height: 1)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
             }
+            ForEach(sharp) { it in row(it) }
         }
         .frame(width: MsgMenu.cardW)
-        .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(c.surfaceHigh))
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceHigh))
         .shadow(color: Color.black.opacity(0.25), radius: 14, x: 0, y: 6)
     }
 
     func row(_ it: Item) -> some View {
-        HStack(spacing: 14) {
-            IconView(ic: it.ic, size: 22, color: it.col ?? c.onSurfaceVariant)
-            Text(it.title).font(F(16)).foregroundColor(it.col ?? c.onSurface)
-            Spacer()
+        HStack(spacing: 10) {
+            IconView(ic: it.ic, size: 16, color: it.col ?? c.onSurfaceVariant, w: 1.9)
+            Text(it.title).font(F(13.5, .medium)).foregroundColor(it.col ?? c.onSurface).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 12)
         .frame(height: MsgMenu.rowH)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -6657,6 +6632,13 @@ struct MsgMenu: View {
             op(it.op)
         }
     }
+
+    /// What the card holds first: everything but the rows that do something irreversible, which sit on their own at
+    /// the bottom and are coloured, so they cannot be pressed by aiming at an ordinary one.
+    var plain: [Item] { items.filter { $0.col == nil } }
+
+    /// The irreversible rows, one under the other under the grid.
+    var sharp: [Item] { items.filter { $0.col != nil } }
 }
 
 enum ChatSheet: Identifiable {
@@ -6693,12 +6675,12 @@ struct SheetFrame<Content: View>: View {
     }
     var body: some View {
         GeometryReader { g in
-            let room = max(140, g.size.height - 130)
+            let room = max(140, g.size.height - 150)
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                VStack(spacing: 16) {
-                    Capsule().fill(c.outline).frame(width: 32, height: 4).padding(.top, 10)
-                    Text(title).font(F(22)).foregroundColor(c.onSurface).frame(maxWidth: .infinity, alignment: .leading)
+                VStack(spacing: 12) {
+                    Capsule().fill(c.outline).frame(width: 32, height: 4).padding(.top, 8)
+                    Text(title).font(F(20, .semibold)).foregroundColor(c.onSurface).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                     ScrollView(.vertical, showsIndicators: false) {
                         content
                             .background(GeometryReader { inner in
@@ -6707,9 +6689,10 @@ struct SheetFrame<Content: View>: View {
                     }
                     .frame(height: need > 0 ? min(need, room) : room)
                     .scrollDisabled(need <= room)
+                    .clipped()
                 }
                 .padding(.horizontal, 20)
-                .padding(.bottom, 20)
+                .padding(.bottom, 18)
                 .background(CornerShape(tl: 28, tr: 28, bl: 0, br: 0).fill(c.surfaceLow).ignoresSafeArea(edges: .bottom))
                 .onPreferenceChange(SheetNeed.self) { v in
                     if abs(v - need) > 0.5 { need = v }
@@ -8011,7 +7994,6 @@ struct ChatView: View {
             .background(
                 RoundedRectangle(cornerRadius: 23, style: .continuous)
                     .fill(c.surfaceHigh)
-                    .overlay(RoundedRectangle(cornerRadius: 23, style: .continuous).stroke(c.outlineVariant.opacity(0.45), lineWidth: 1))
             )
             .overlay {
                 if rec { RecInline().transition(.opacity) }
@@ -9973,7 +9955,6 @@ struct NotesView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(bg))
-        .cardEdge(24)
         .transition(.scale(scale: 0.9).combined(with: .opacity))
         .onTapGesture { st.push(.note(n.id)) }
         .onLongPressGesture { st.togglePinNote(n.id) }
@@ -10357,7 +10338,6 @@ struct ProfileCard: View {
             RoundedRectangle(cornerRadius: 32, style: .continuous).fill(c.surface)
             RoundedRectangle(cornerRadius: 32, style: .continuous).fill(c.primaryContainer.opacity(0.24))
         })
-        .cardEdge(32)
         .padding(.horizontal, 16)
     }
 }
@@ -13466,18 +13446,51 @@ struct MusicScreen: View {
                 .ignoresSafeArea()
                 .onTapGesture { close() }
                 .transition(.opacity)
-            sheetBody(s).transition(Trans.sheet)
+            sheetBody(s).id(s.id).transition(Trans.sheet)
         }
+    }
+ 
+    /// A row of the song's menu: the action's own circle, the way Material 3 lists an item, then the name. The row is
+    /// 42 tall, so a menu of six actions is the height of three rows in a list, not six.
+    @ViewBuilder func mRow(_ ic: Ic, _ t: String, _ col: Color? = nil, _ a: @escaping () -> Void) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle().fill((col ?? c.primary).opacity(col == nil ? 0.14 : 0.16))
+                IconView(ic: ic, size: 16, color: col ?? c.primary, w: 2.1)
+            }
+            .frame(width: 30, height: 30)
+            Text(t).font(F(14.5)).foregroundColor(col ?? c.onSurface).lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 42)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: a)
+    }
+
+    /// The head of the song's menu: the cover and the name, so it is known which song is being acted on without the
+    /// sheet's title having to carry a long name over two lines.
+    @ViewBuilder func trackHead(_ t: Track) -> some View {
+        HStack(spacing: 12) {
+            TrackCover(t: t, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.title).font(F(15, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                Text(clock(t.duration)).font(F(12)).foregroundColor(c.onSurfaceVariant)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 4)
+        .padding(.bottom, 6)
     }
 
     @ViewBuilder func act(_ ic: Ic, _ t: String, _ col: Color? = nil, _ a: @escaping () -> Void) -> some View {
-        HStack(spacing: 14) {
-            IconView(ic: ic, size: 22, color: col ?? c.onSurfaceVariant)
-            Text(t).font(F(16)).foregroundColor(col ?? c.onSurface)
+        HStack(spacing: 12) {
+            IconView(ic: ic, size: 20, color: col ?? c.onSurfaceVariant)
+            Text(t).font(F(15)).foregroundColor(col ?? c.onSurface)
             Spacer()
         }
-        .padding(.horizontal, 6)
-        .frame(height: 50)
+        .padding(.horizontal, 4)
+        .frame(height: 44)
         .contentShape(Rectangle())
         .onTapGesture(perform: a)
     }
@@ -13486,27 +13499,36 @@ struct MusicScreen: View {
         switch s {
         case .track(let id):
             if let t = st.tracks.first(where: { $0.id == id }) {
-                SheetFrame(t.title) {
-                    act(.edit, tx("Edit song")) {
-                        close()
-                        st.editTrack(t)
-                    }
-                    act(.doc, tx("Find lyrics")) {
-                        withAnimation(Anim.sheet) { sheet = .lyrics(t.id) }
-                    }
-                    act(.playlist, tx("Add to playlist")) {
-                        pending = t.id
-                        withAnimation(Anim.sheet) { sheet = .addTo(t.id) }
-                    }
-                    if let l = list {
-                        act(.close, tx("Remove from this playlist")) {
-                            st.toggleInPlaylist(l.id, t.id)
+                SheetFrame(tx("Track")) {
+                    VStack(spacing: 0) {
+                        trackHead(t)
+                        Rectangle().fill(c.outlineVariant.opacity(0.4)).frame(height: 1).padding(.leading, 46).padding(.bottom, 4)
+                        mRow(.play, tx("Play")) {
+                            st.playTrack(t, in: list?.id)
+                            st.push(.player)
                             close()
                         }
-                    }
-                    act(.trash, tx("Delete"), c.error) {
-                        close()
-                        st.removeTrack(t)
+                        mRow(.edit, tx("Edit song")) {
+                            close()
+                            st.editTrack(t)
+                        }
+                        mRow(.doc, tx("Find lyrics")) {
+                            withAnimation(Anim.sheet) { sheet = .lyrics(t.id) }
+                        }
+                        mRow(.playlist, tx("Add to playlist")) {
+                            pending = t.id
+                            withAnimation(Anim.sheet) { sheet = .addTo(t.id) }
+                        }
+                        if let l = list {
+                            mRow(.close, tx("Remove from this playlist")) {
+                                st.toggleInPlaylist(l.id, t.id)
+                                close()
+                            }
+                        }
+                        mRow(.trash, tx("Delete"), c.error) {
+                            close()
+                            st.removeTrack(t)
+                        }
                     }
                 }
             }
@@ -13516,28 +13538,25 @@ struct MusicScreen: View {
             }
         case .addTo(let id):
             SheetFrame(tx("Add to playlist")) {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(st.playlists) { p in
-                            HStack(spacing: 14) {
-                                IconView(ic: .playlist, size: 22, color: c.onSurfaceVariant)
-                                Text(p.name).font(F(16)).foregroundColor(c.onSurface).lineLimit(1)
-                                Spacer()
-                                if st.inPlaylist(p.id, id) { IconView(ic: .check, size: 22, color: c.primary, w: 2.6) }
-                            }
-                            .padding(.horizontal, 6)
-                            .frame(height: 50)
-                            .contentShape(Rectangle())
-                            .onTapGesture { st.toggleInPlaylist(p.id, id) }
+                VStack(spacing: 0) {
+                    ForEach(st.playlists) { p in
+                        HStack(spacing: 12) {
+                            IconView(ic: .playlist, size: 20, color: c.onSurfaceVariant)
+                            Text(p.name).font(F(15)).foregroundColor(c.onSurface).lineLimit(1)
+                            Spacer()
+                            if st.inPlaylist(p.id, id) { IconView(ic: .check, size: 20, color: c.primary, w: 2.6) }
                         }
-                        act(.plus, tx("New playlist"), c.primary) {
-                            name = ""
-                            pending = id
-                            withAnimation(Anim.sheet) { sheet = .newList }
-                        }
+                        .padding(.horizontal, 4)
+                        .frame(height: 44)
+                        .contentShape(Rectangle())
+                        .onTapGesture { st.toggleInPlaylist(p.id, id) }
+                    }
+                    act(.plus, tx("New playlist"), c.primary) {
+                        name = ""
+                        pending = id
+                        withAnimation(Anim.sheet) { sheet = .newList }
                     }
                 }
-                .frame(maxHeight: 320)
                 M3Button(title: tx("Done"), full: true) { close() }
             }
         case .newList:
@@ -14540,7 +14559,6 @@ struct WallpaperScreen: View {
         }
         .padding(20)
         .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(c.surfaceLow))
-        .cardEdge(28)
         .padding(.horizontal, 16)
     }
 
@@ -17264,22 +17282,6 @@ func hexColor(_ s: String) -> Color {
     let g: Double = Double((v >> 8) & 255) / 255
     let b: Double = Double(v & 255) / 255
     return Color(red: r, green: g, blue: b)
-}
-
-struct CardEdge: ViewModifier {
-    @Environment(\.m3) var c
-    let r: CGFloat
-    func body(content: Content) -> some View {
-        content.overlay(
-            RoundedRectangle(cornerRadius: r, style: .continuous)
-                .stroke(c.edge, lineWidth: c.black ? 1.2 : 0)
-                .allowsHitTesting(false)
-        )
-    }
-}
-
-extension View {
-    func cardEdge(_ r: CGFloat) -> some View { modifier(CardEdge(r: r)) }
 }
 
 extension UIImage {
@@ -22298,7 +22300,6 @@ struct PlaylistCard: View {
         .padding(14)
         .frame(maxWidth: .infinity)
         .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(c.surfaceLow))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(c.outlineVariant.opacity(0.5), lineWidth: 1))
     }
 }
 
@@ -23740,7 +23741,6 @@ struct SettingsProfileCard: View {
         }
         .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
         .clipShape(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).stroke(c.outlineVariant.opacity(0.55), lineWidth: 1))
         .padding(.horizontal, Sp.l)
     }
 }
@@ -23857,7 +23857,6 @@ struct SettingsView: View {
             }
         }
         .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
-        .overlay(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).stroke(c.outlineVariant.opacity(0.55), lineWidth: 1))
         .padding(.horizontal, Sp.l)
     }
 
@@ -25277,7 +25276,6 @@ struct SavedMessagesView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(c.surfaceLow))
-        .cardEdge(28)
         .contentShape(Rectangle())
         .onTapGesture { open(it) }
     }
@@ -25946,24 +25944,46 @@ struct FramesRail: View {
 
     var others: [String] { st.frameAuthors.filter { $0 != Identity.id } }
     /// The gap between a face and its ring, and the ring's width: the same for every circle in the rail.
-    let face: CGFloat = 58
-    let band: CGFloat = 2
+    let face: CGFloat = 44
+    let band: CGFloat = 1.8
+
+    /// The way in to Трях-Тряха: the first circle of the rail, the same size as a frame's face, since it is the same
+    /// kind of thing — people met by chance rather than conversations that already exist.
+    var shakeCircle: some View {
+        VStack(spacing: 3) {
+            ZStack {
+                Circle().stroke(c.tertiaryContainer.opacity(0.9), lineWidth: 1.8).frame(width: face + 7, height: face + 7)
+                ZStack {
+                    Circle().fill(c.tertiaryContainer)
+                    IconView(ic: .shuffle, size: 20, color: c.onTertiaryContainer, w: 2)
+                }
+                .frame(width: face, height: face)
+            }
+            Text(tx("Shake-shake")).font(F(11, .medium)).foregroundColor(c.onSurface).lineLimit(1)
+        }
+        .frame(width: 58)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            Haptic.select()
+            st.push(.shake)
+        }
+    }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: 8) {
+                shakeCircle
                 yourFrame
                 ForEach(others, id: \.self) { key in tile(key) }
                 if others.isEmpty {
                     Text(tx("Frames from chats appear here"))
-                        .font(F(12))
+                        .font(F(11.5))
                         .foregroundColor(c.onSurfaceVariant)
                         .multilineTextAlignment(.leading)
-                        .frame(width: 170, height: 66, alignment: .leading)
+                        .frame(width: 132, height: 52, alignment: .leading)
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 6)
         }
     }
 
@@ -25972,11 +25992,11 @@ struct FramesRail: View {
     func ring(_ shape: Blob, _ color: Color, _ w: CGFloat) -> some View {
         BlobShape(kind: shape)
             .stroke(color, lineWidth: w)
-            .frame(width: face + 8, height: face + 8)
+            .frame(width: face + 7, height: face + 7)
     }
 
     var yourFrame: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 3) {
             ZStack(alignment: .bottomTrailing) {
                 ZStack {
                     ring(Blob(rawValue: st.avatar.shape) ?? .cookie12, c.outlineVariant.opacity(0.6), band)
@@ -25984,8 +26004,8 @@ struct FramesRail: View {
                         .contentShape(BlobShape(kind: Blob(rawValue: st.avatar.shape) ?? .cookie12))
                         .onTapGesture { st.openFrames(Identity.id) }
                 }
-                IconView(ic: .plus, size: 12, color: c.onPrimary, w: 3.2)
-                    .frame(width: 22, height: 22)
+                IconView(ic: .plus, size: 11, color: c.onPrimary, w: 3.2)
+                    .frame(width: 20, height: 20)
                     .background(Circle().fill(c.primary))
                     .overlay(Circle().stroke(c.surface, lineWidth: 2))
                     .contentShape(Circle())
@@ -25993,34 +26013,34 @@ struct FramesRail: View {
                     .accessibilityLabel(tx("New frame"))
             }
             Text(tx("Your frame"))
-                .font(F(12, .medium))
+                .font(F(11, .medium))
                 .foregroundColor(c.onSurface)
                 .lineLimit(1)
         }
-        .frame(width: 72)
+        .frame(width: 58)
     }
 
     func tile(_ key: String) -> some View {
         let unseen = st.frameUnseen(key)
         let hue = st.frameAuthorHue(key)
         let shape = Blob(rawValue: (Int(hue) / 10) % 5) ?? .cookie12
-        return VStack(spacing: 5) {
+        return VStack(spacing: 3) {
             ZStack {
                 ring(shape, unseen ? c.primary : c.outlineVariant.opacity(0.6), unseen ? band + 0.5 : band)
                 Avatar(name: st.frameAuthorName(key), hue: hue, kind: st.frameAuthorKind(key), size: face)
             }
-            .frame(width: face + 8, height: face + 8)
+            .frame(width: face + 7, height: face + 7)
             .contentShape(Rectangle())
             .onTapGesture {
                 Haptic.select()
                 st.openFrames(key)
             }
             Text(st.frameAuthorName(key))
-                .font(F(12, .medium))
+                .font(F(11, .medium))
                 .foregroundColor(unseen ? c.onSurface : c.onSurfaceVariant)
                 .lineLimit(1)
         }
-        .frame(width: 72)
+        .frame(width: 58)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(st.frameAuthorName(key))
     }
@@ -27294,7 +27314,6 @@ struct MenuLayer: View {
             .padding(.vertical, 4)
             .frame(maxWidth: 320)
             .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(c.surfaceHigh))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(c.outlineVariant.opacity(0.4), lineWidth: 1))
             .shadow(color: Color.black.opacity(c.dark ? 0.5 : 0.2), radius: 28, x: 0, y: 14)
             .padding(.horizontal, 28)
             .transition(.opacity.combined(with: .scale(scale: 0.94)))
@@ -27792,11 +27811,11 @@ enum MusicSearch {
     /// A question asked of one of the interfaces above: the body always carries the client, since the answer is shaped by
     /// which one is asking, and the whole thing goes over POST, as the players of the service do it.
     private static func ask(_ url: String, _ client: [String: Any], _ body: [String: Any],
-                            _ headers: [String: String] = [:]) async -> (Data?, Int) {
+                            _ headers: [String: String] = [:], _ timeout: TimeInterval = 20) async -> (Data?, Int) {
         guard let u = URL(string: url) else { return (nil, -1) }
         var r = URLRequest(url: u)
         r.httpMethod = "POST"
-        r.timeoutInterval = 20
+        r.timeoutInterval = timeout
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         var b = body
@@ -27872,14 +27891,60 @@ enum MusicSearch {
         }
     }
 
-    /// The cover of a row of the music catalog, the largest of the sizes it is offered in.
+    /// The cover of a row of the music catalog: the catalog writes a small size into the file name of its thumbnails
+    /// ("-w120-h120"), and the same file name with a bigger size gives the picture at the size a card shows it at.
     private static func cover(_ r: [String: Any]) -> String {
         guard let t = r["thumbnail"] as? [String: Any],
               let m = t["musicThumbnailRenderer"] as? [String: Any],
               let th = m["thumbnail"] as? [String: Any],
               let list = th["thumbnails"] as? [[String: Any]]
         else { return "" }
-        return list.last?["url"] as? String ?? ""
+        return bigCover(list.last?["url"] as? String ?? "")
+    }
+
+    /// A thumbnail address with the size written as big as a cover is ever shown.
+    static func bigCover(_ u: String) -> String {
+        guard let r = u.range(of: "-w[0-9]+-h[0-9]+", options: .regularExpression) else { return u }
+        return u.replacingCharacters(in: r, with: "-w544-h544")
+    }
+
+    /// Every address of one cover, best first: the picture at the largest size the service answers with, then the
+    /// smaller ones it certainly has. A download keeps the first one that answers, so a song a user keeps has its
+    /// cover at the size a full screen shows it at rather than the small one a search row was given.
+    static func coverSources(_ u: String) -> [String] {
+        guard !u.isEmpty else { return [] }
+        var out: [String] = []
+        if let r = u.range(of: "-w[0-9]+-h[0-9]+", options: .regularExpression) {
+            out.append(u.replacingCharacters(in: r, with: "-w1000-h1000"))
+        }
+        if let r = u.range(of: "/vi/[A-Za-z0-9_-]+/[^/?]+\\.jpg", options: .regularExpression) {
+            let parts = String(u[r]).split(separator: "/")
+            let host = URLComponents(string: u)?.host ?? "i.ytimg.com"
+            if parts.count > 2 {
+                let vid = String(parts[2])
+                for q in ["maxresdefault", "sddefault", "hqdefault"] {
+                    out.append("https://" + host + "/vi/" + vid + "/" + q + ".jpg")
+                }
+            }
+        }
+        let big = bigCover(u)
+        if !out.contains(big) { out.append(big) }
+        if !out.contains(u) { out.append(u) }
+        return out
+    }
+
+    /// The bytes of a cover, best size first: the small placeholder a service answers instead of a size it does
+    /// not have is skipped, so the fallbacks are tried until the picture itself answers.
+    static func coverData(_ u: String) async -> Data? {
+        for a in coverSources(u) {
+            guard let url = URL(string: a) else { continue }
+            let (d, resp) = await request(url, ["User-Agent": "ARZET/1.0 (iOS)"])
+            guard let d, (resp as? HTTPURLResponse)?.statusCode == 200,
+                  let im = UIImage(data: d), im.size.width >= 480
+            else { continue }
+            return d
+        }
+        return nil
     }
 
     /// A length written as minutes and seconds, as the catalog writes it.
@@ -27974,7 +28039,7 @@ enum MusicSearch {
                 .flatMap { $0.last?["url"] as? String? } ?? ""
             out.append(MusicHit(id: vid, title: title,
                                 artist: runs(r["ownerText"]) ?? "",
-                                art: thumb ?? "",
+                                art: bigCover(thumb ?? ""),
                                 link: link(vid),
                                 duration: mmss(len) ?? 0))
         }
@@ -27996,44 +28061,54 @@ enum MusicSearch {
         "https://invidious.nerdvpn.de"
     ]
 
-    static func audioFile(_ vid: String) async -> (URL?, String?) {
+    /// The address of a song's audio, asked for in every way there is, in the order they are worth trying: the phone
+    /// app on this IP, then the headset client on the same IP, then the front-ends. The preview streams straight from
+    /// this address, so a song starts while its first bytes are still coming in.
+    static func audioAddr(_ vid: String) async -> (URL?, String?) {
         guard !vid.isEmpty else { return (nil, tx("No audio for this song")) }
-        if let kept = MusicStream.cached(vid) { return (kept, nil) }
-        var last: String? = nil
-        var asked = 0
-        // Order matters: phone app on this IP, then a headset client on the same IP, then mirrors. Each of these is
-        // refused differently by YouTube, so a refusal of the first one says nothing about the others.
         var paths: [(String, [String: Any]?)] = [("direct", phoneClient), ("direct", headsetClient)]
         for base in mirrorAudio { paths.append((base + "/api/v1/videos/" + vid + "?local=true", nil)) }
         for base in mirrorSearch { paths.append((base + "/streams/" + vid, nil)) }
+        var why: String? = nil
         for (path, client) in paths {
             let link: URL?
-            let why: String?
+            let e: String?
             if let client {
-                (link, why) = await audioLink(vid, client)
+                (link, e) = await audioLink(vid, client)
             } else {
-                (link, why) = await mirrorLink(path)
+                (link, e) = await mirrorLink(path)
             }
-            asked += 1
-            guard let link else {
-                if let why { last = why }
-                continue
-            }
-            do {
-                let (tmp, resp) = try await URLSession.shared.download(from: link)
-                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                guard code / 100 == 2 else {
-                    last = tx("Service error") + " · HTTP " + String(code)
-                    continue
-                }
-                if let kept = MusicStream.keep(tmp, vid) { return (kept, nil) }
-                last = tx("Service error")
-            } catch {
-                last = (error as NSError).localizedDescription
-            }
+            if let link { return (link, nil) }
+            why = why ?? e
         }
-        if let last, !last.isEmpty { return (nil, last + tx("\nTry a different network or wait an hour.")) }
-        return (nil, asked == 0 ? tx("No audio for this song") : tx("Every source is blocked. Try a different network."))
+        return (nil, why)
+    }
+
+    static func audioFile(_ vid: String) async -> (URL?, String?) {
+        guard !vid.isEmpty else { return (nil, tx("No audio for this song")) }
+        if let kept = MusicStream.cached(vid) { return (kept, nil) }
+        let (link, why) = await audioAddr(vid)
+        guard let link else {
+            return (nil, (why ?? tx("No audio for this song")) + tx("\nTry a different network or wait an hour."))
+        }
+        return await fetch(link, vid)
+    }
+
+    /// A fetched song, moved into the cache: the address it came from is tied to this machine and lives for hours,
+    /// while the file is opened the way a song of the library is, so the bytes are fetched once. Used both by the
+    /// download of a song and by the keep that a preview starts in the background.
+    static func fetch(_ link: URL, _ vid: String) async -> (URL?, String?) {
+        do {
+            let (tmp, resp) = try await URLSession.shared.download(from: link)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            guard code / 100 == 2 else {
+                return (nil, tx("Service error") + " · HTTP " + String(code))
+            }
+            if let kept = MusicStream.keep(tmp, vid) { return (kept, nil) }
+            return (nil, tx("Service error"))
+        } catch {
+            return (nil, (error as NSError).localizedDescription)
+        }
     }
 
     /// The address of a song's audio, as one of the players above asks for it. The reason the player gives for refusing
@@ -28041,7 +28116,7 @@ enum MusicSearch {
     private static func audioLink(_ vid: String, _ client: [String: Any]) async -> (URL?, String?) {
         let (d, code) = await ask(api + "/youtubei/v1/player?prettyPrint=false", client,
                                  ["videoId": vid, "contentCheckOk": true, "racyCheckOk": true],
-                                 ["User-Agent": agent])
+                                 ["User-Agent": agent], 10)
         guard code == 200, let d,
               let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
         else { return (nil, failed(code)) }
@@ -28133,18 +28208,30 @@ final class StreamPreview: ObservableObject {
     private var obs: Any? = nil
     private var end: NSObjectProtocol? = nil
 
-    /// Fetches the audio of the song when it is not in the cache yet, then plays it. What went wrong comes back as a line
-    /// to show, or nil.
+    /// Asks for the address of the song's audio and streams it from there, the way the players of the service do: a song
+    /// starts while its first bytes are still coming in, instead of waiting for the whole file. What went wrong comes
+    /// back as a line to show, or nil.
     func play(_ h: MusicHit) async -> String? {
         stop()
-        let (f, e) = await MusicSearch.audioFile(h.id)
-        guard let f else { return e ?? tx("No audio for this song") }
+        // A song that was already fetched plays straight from its file, so nothing is asked of the service again.
+        let item: AVPlayerItem
+        if let kept = MusicStream.cached(h.id) {
+            item = AVPlayerItem(url: kept)
+        } else {
+            let (u, e) = await MusicSearch.audioAddr(h.id)
+            guard let u else { return e ?? tx("No audio for this song") }
+            item = AVPlayerItem(url: u)
+            // The bytes are kept while the song plays, so the next play and a download of it start at once.
+            Task { _ = await MusicSearch.fetch(u, h.id) }
+        }
         // The engine of the library holds the audio session from the launch on, so it lets go before this one plays.
         Player.shared.pause()
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default)
         try? session.setActive(true)
-        let item = AVPlayerItem(url: f)
+        // The stream is a song, not a film: a second of buffer is enough to go, so it starts while the rest is
+        // still coming in, rather than filling a buffer first or waiting to have enough to never stall.
+        item.preferredForwardBufferDuration = 1
         player.automaticallyWaitsToMinimizeStalling = false
         player.replaceCurrentItem(with: item)
         id = h.id
@@ -28233,10 +28320,8 @@ extension AppState {
             Disk.remove(file)
             return tx("Service error")
         }
-        if !h.art.isEmpty, let a = URL(string: h.art),
-           let (d, resp) = try? await URLSession.shared.data(from: a),
-           (resp as? HTTPURLResponse)?.statusCode == 200,
-           let im = UIImage(data: d), let j = im.fit(600).jpegData(compressionQuality: 0.85) {
+        if !h.art.isEmpty, let d = await MusicSearch.coverData(h.art),
+           let im = UIImage(data: d), let j = im.fit(800).jpegData(compressionQuality: 0.9) {
             Disk.write(j, "trk_" + id.uuidString + ".jpg")
         }
         let meta = await Meta.read(Disk.url(file), h.title)
@@ -28587,15 +28672,21 @@ final class ShakeWatcher: ObservableObject {
     static let shared = ShakeWatcher()
     /// Set the moment a shake is caught, then cleared, so a screen can watch it as an event.
     @Published var matched = false
+    /// Goes up with every jolt of the hand, so the phones on the screen lean with the shake that is being made. It also
+    /// says whether the device reads its own motion at all: a simulator has no accelerometer, and a tap on the button is the
+    /// only way in there.
+    @Published var jolt = 0
+    @Published var available = false
     private let mgr = CMMotionManager()
     private var users = 0
-    private var jolts = 0
+    private var hits = 0
     private var last: TimeInterval = 0
 
     func start() {
         users += 1
         guard users == 1 else { return }
-        jolts = 0
+        hits = 0
+        available = mgr.isAccelerometerAvailable
         guard mgr.isAccelerometerAvailable else { return }
         mgr.accelerometerUpdateInterval = 1.0 / 60.0
         mgr.startAccelerometerUpdates(to: OperationQueue.main) { [weak self] d, _ in
@@ -28604,10 +28695,11 @@ final class ShakeWatcher: ObservableObject {
             let m = sqrt(a.x * a.x + a.y * a.y + a.z * a.z)
             let now = CACurrentMediaTime()
             if m > 2.1, now - self.last > 0.15 {
-                self.jolts += 1
+                self.hits += 1
+                self.jolt += 1
                 self.last = now
-                if self.jolts >= 3 {
-                    self.jolts = 0
+                if self.hits >= 3 {
+                    self.hits = 0
                     self.stop()
                     self.matched = true
                 }
@@ -28676,9 +28768,7 @@ struct ShakeScreen: View {
     var waiting: some View {
         VStack(spacing: 0) {
             header
-            Spacer(minLength: 0)
             stage
-            Spacer(minLength: 0)
             texts
             actions
         }
@@ -28694,62 +28784,99 @@ struct ShakeScreen: View {
             Spacer()
             Color.clear.frame(width: 44, height: 44)
         }
+        .padding(.top, 6)
     }
 
+    /// The two phones, the light between them and the rings a shake throws out: it takes the whole room it can get,
+    /// so the screen is a place the phones meet in rather than a dark field with two small shapes on it.
     var stage: some View {
         ZStack {
+            Circle()
+                .fill(RadialGradient(colors: [c.primary.opacity(0.26), Color.clear],
+                                     center: .center, startRadius: 8, endRadius: 190))
+                .frame(width: 420, height: 420)
+                .scaleEffect(glow ? 1.08 : 0.92)
+                .animation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true), value: glow)
+            Circle()
+                .stroke(c.primary.opacity(0.2), style: StrokeStyle(lineWidth: 1, dash: [3, 9]))
+                .frame(width: 282, height: 282)
+                .rotationEffect(.degrees(glow ? 360 : 0))
+                .animation(.linear(duration: 28).repeatForever(autoreverses: false), value: glow)
+            Circle()
+                .fill(c.surface.opacity(0.55))
+                .frame(width: 236, height: 236)
             if phase == 1 {
+                ForEach(0..<3, id: \.self) { i in ripple(i) }
+            } else {
+                Circle()
+                    .stroke(c.primary.opacity(0.18), lineWidth: 1.5)
+                    .frame(width: 236, height: 236)
+            }
+            HStack(spacing: 7) {
                 ForEach(0..<3, id: \.self) { i in
                     Circle()
-                        .stroke(c.primary.opacity(0.42), lineWidth: 2)
-                        .frame(width: 160, height: 160)
-                        .scaleEffect(glow ? 2 : 0.35)
-                        .opacity(glow ? 0 : 0.9)
-                        .animation(.easeOut(duration: 1.5).repeatForever(autoreverses: false).delay(Double(i) * 0.5), value: glow)
+                        .fill(c.primary.opacity(near ? 0.95 : 0.3))
+                        .frame(width: 6, height: 6)
+                        .scaleEffect(near ? 1 : 0.7)
+                        .animation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true).delay(Double(i) * 0.18), value: near)
                 }
             }
-            HStack(spacing: near ? 46 : 104) {
-                phone(c.primaryContainer, lean: near ? 0 : -8)
-                phone(c.tertiaryContainer, lean: near ? 0 : 8)
+            .opacity(phase == 1 ? 0 : 1)
+            HStack(spacing: near ? 40 : 96) {
+                phone(c.primaryContainer, lean: near ? 0 : -8, side: 1)
+                phone(c.tertiaryContainer, lean: near ? 0 : 8, side: -1)
             }
         }
-        .frame(height: 260)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// One phone, drawn rather than photographed: a body with a lit screen is all a shake needs to say "phone".
-    func phone(_ col: Color, lean: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 13, style: .continuous)
-            .fill(col)
-            .frame(width: 58, height: 100)
+    func ripple(_ i: Int) -> some View {
+        Circle()
+            .stroke(c.primary.opacity(0.42), lineWidth: 2)
+            .frame(width: 160, height: 160)
+            .scaleEffect(glow ? 2.2 : 0.3)
+            .opacity(glow ? 0 : 0.9)
+            .animation(.easeOut(duration: 1.6).repeatForever(autoreverses: false).delay(Double(i) * 0.52), value: glow)
+    }
+
+    /// One phone, drawn rather than photographed: a body with a lit screen is all a shake needs to say "phone". A jolt of
+    /// the hand leans it a little, so the screen answers the hand that shakes it.
+    func phone(_ col: Color, lean: CGFloat, side: Double) -> some View {
+        let kick: Double = Double(watch.jolt % 2 == 0 ? 1 : -1) * side
+        return RoundedRectangle(cornerRadius: 18, style: .continuous)
+            .fill(LinearGradient(colors: [col, col.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .frame(width: 84, height: 146)
             .overlay(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .fill(Color.white.opacity(0.24))
-                    .padding(6)
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .fill(Color.white.opacity(0.26))
+                    .padding(8)
             )
             .overlay(alignment: .bottom) {
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(Color.white.opacity(0.34))
-                    .frame(width: 16, height: 2.5)
-                    .padding(.bottom, 7)
+                    .fill(Color.white.opacity(0.4))
+                    .frame(width: 22, height: 3)
+                    .padding(.bottom, 10)
             }
-            .rotationEffect(.degrees(lean))
-            .offset(y: bob ? -5 : 5)
-            .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: bob)
-            .shadow(color: Color.black.opacity(0.28), radius: 14, y: 8)
+            .rotationEffect(.degrees(lean + kick * 2))
+            .offset(y: bob ? -7 : 7)
+            .animation(.spring(response: 0.45, dampingFraction: 0.55), value: watch.jolt)
+            .animation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true), value: bob)
+            .shadow(color: Color.black.opacity(0.3), radius: 18, y: 10)
     }
 
     var texts: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 7) {
             Text(phase == 1 ? tx("Searching nearby…") : tx("Shake two phones next to each other"))
-                .font(F(24, .semibold))
+                .font(F(22, .semibold))
                 .foregroundColor(c.onSurface)
                 .multilineTextAlignment(.center)
             Text(tx("Your phones meet, profiles open, and you can write"))
-                .font(F(14))
+                .font(F(13.5))
                 .foregroundColor(c.onSurfaceVariant)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 330)
+                .frame(maxWidth: 310)
         }
+        .padding(.top, 18)
     }
 
     @ViewBuilder var actions: some View {
