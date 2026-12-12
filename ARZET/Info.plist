@@ -29,6 +29,10 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>ARZET uses the camera so you can take photos and videos, record video messages and scan QR codes.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
 	<key>NSContactsUsageDescription</key>
 	<string>ARZET uses your contacts to send and save contact cards in chats.</string>
 	<key>NSFaceIDUsageDescription</key>

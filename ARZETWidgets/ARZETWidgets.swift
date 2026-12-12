@@ -1,5 +1,6 @@
 import SwiftUI
 import WidgetKit
+import ActivityKit
 
 // MARK: - Shared glance snapshot
 
@@ -735,6 +736,145 @@ struct NoteWidget: Widget {
     }
 }
 
+// MARK: - Live Activity for the Dynamic Island
+
+/// Mirrors `SongActivity` in the app target: what the app writes into the island while a song is coming into the library,
+/// while a voice message is played or while one is turned into words. The island is what says that the phone is still
+/// working while the app is behind another one or in the pocket, so nothing of it needs to be opened to be seen.
+struct SongActivity: ActivityAttributes {
+    struct ContentState: Codable, Hashable {
+        /// How far the work has come, from 0 to 1: the share of a file, or the share of a voice message played.
+        var part: Double
+        /// The line under the title: "Downloading 42%", "Playing a voice message", "Turning a voice message into words".
+        var line: String
+        /// The two times of a voice message or a song, as "00:12" and "00:48".
+        var time: String
+        var whole: String
+        var playing: Bool
+    }
+
+    /// What is being worked on: a song of the service, or a voice message of a chat.
+    var title: String
+    var artist: String
+    /// "song", "voice" or "text": the kind of work, which is what the glyph of the compact view shows.
+    var kind: String
+}
+
+struct SongActivityWidget: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: SongActivity.self) { context in
+            // The lock screen and the banner: the same card as the widget, with the share and the line.
+            HStack(spacing: 14) {
+                ShareRing(part: part(context.state))
+                    .frame(width: 54, height: 54)
+                    .overlay(
+                        Image(systemName: glyph(context.attributes.kind, context.state.playing))
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                    )
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(context.attributes.title)
+                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                    Text(context.attributes.artist)
+                        .font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.62)).lineLimit(1)
+                    Spacer(minLength: 2)
+                    Text(context.state.line)
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.white.opacity(0.8)).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Text(context.state.time)
+                        Spacer(minLength: 4)
+                        Text(context.state.whole)
+                    }
+                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Color.white.opacity(0.62))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(16)
+            .activityBackgroundTint(Color(hue: 295.0 / 360, saturation: 0.32, brightness: 0.11))
+            .activitySystemActionForegroundColor(.white)
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    ShareRing(part: part(context.state))
+                        .frame(width: 44, height: 44)
+                        .overlay(
+                            Image(systemName: glyph(context.attributes.kind, context.state.playing))
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(.white)
+                        )
+                        .padding(.leading, 4)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(context.attributes.title)
+                            .font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                        Text(context.attributes.artist)
+                            .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    Text("\(Int((part(context.state) * 100).rounded()))%")
+                        .font(.system(size: 15, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.trailing, 6)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(spacing: 6) {
+                        ProgressView(value: part(context.state))
+                            .tint(.white)
+                        HStack {
+                            Text(context.state.line)
+                                .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                            Spacer(minLength: 6)
+                            Text(context.state.time + " / " + context.state.whole)
+                                .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 2)
+                }
+            } compactLeading: {
+                // The compact view keeps the ring, which is the share, and nothing else: the island is small there.
+                ShareRing(part: part(context.state))
+                    .frame(width: 22, height: 22)
+                    .padding(.leading, 2)
+            } compactTrailing: {
+                Text("\(Int((part(context.state) * 100).rounded()))")
+                    .font(.system(size: 12, weight: .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.trailing, 2)
+            } minimal: {
+                ShareRing(part: part(context.state))
+                    .frame(width: 22, height: 22)
+                    .overlay(
+                        Image(systemName: glyph(context.attributes.kind, context.state.playing))
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                    )
+            }
+            .keylineTint(.white)
+        }
+        .configurationDisplayName("ARZET · In the island")
+        .description("A song that is coming into the library, a voice message played or one turned into words. · Загрузка песни и голосовые сообщения.")
+    }
+
+    private func part(_ s: SongActivity.ContentState) -> Double {
+        guard s.part.isFinite else { return 0 }
+        return min(max(s.part, 0), 1)
+    }
+
+    private func glyph(_ kind: String, _ playing: Bool) -> String {
+        switch kind {
+        case "voice": return playing ? "waveform" : "pause.fill"
+        case "text": return "text.bubble"
+        default: return "arrow.down"
+        }
+    }
+}
+
 @main
 struct ARZETWidgetsBundle: WidgetBundle {
     var body: some Widget {
@@ -743,5 +883,6 @@ struct ARZETWidgetsBundle: WidgetBundle {
         TasksWidget()
         SongWidget()
         NoteWidget()
+        SongActivityWidget()
     }
 }
