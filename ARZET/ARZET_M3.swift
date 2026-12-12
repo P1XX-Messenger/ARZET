@@ -1378,6 +1378,8 @@ enum Tr {
         "Vocal": "Вокал",
         "Night": "Ночь",
         "Crop banner": "Обрезка баннера",
+        "This song cannot be played here": "Эту песню нельзя воспроизвести",
+        "Someone else's banner can't be changed": "Чужой баннер изменить нельзя",
         "Drag and pinch to frame the banner": "Двигайте и масштабируйте, чтобы выбрать кадр",
         "Looping clip, up to 8 seconds, no sound": "Зацикленный фрагмент до 8 секунд, без звука",
         "Clip start": "Начало фрагмента",
@@ -2357,6 +2359,7 @@ final class Player: NSObject, ObservableObject {
     private var avObs: Any? = nil
     private var avEnd: NSObjectProtocol? = nil
     private var avFail: NSObjectProtocol? = nil
+    private var avStatus: NSKeyValueObservation? = nil
     @Published var playing = false
     @Published var progress: Double = 0
     @Published var duration: Double = 0
@@ -2624,7 +2627,7 @@ final class Player: NSObject, ObservableObject {
         // A file the engine cannot read is played by the player of the system rather than left silent: the audio of the
         // video host is a live stream, which the engine of the library opens as no audio at all while the player of the
         // system decodes it as it comes. A song whose file neither can open says why on the page of the player.
-        guard let f = try? AVAudioFile(forReading: Disk.url(t.file)) else {
+        guard let f = Audio.open(Disk.url(t.file)) else {
             directPlay(t)
             return
         }
@@ -2746,6 +2749,15 @@ final class Player: NSObject, ObservableObject {
             self.stop()
             self.why = tx("This song cannot be played here")
         }
+        // A file the system cannot open never reaches its end, so it never says it failed to: its status says it.
+        avStatus = item.observe(\.status, options: [.new]) { [weak self] it, _ in
+            guard it.status == .failed else { return }
+            DispatchQueue.main.async {
+                guard let self, self.direct else { return }
+                self.stop()
+                self.why = tx("This song cannot be played here")
+            }
+        }
         let s = AVAudioSession.sharedInstance()
         try? s.setCategory(.playback)
         try? s.setActive(true)
@@ -2766,6 +2778,8 @@ final class Player: NSObject, ObservableObject {
         for e in [avEnd, avFail] { if let e { NotificationCenter.default.removeObserver(e) } }
         avEnd = nil
         avFail = nil
+        avStatus?.invalidate()
+        avStatus = nil
         av.replaceCurrentItem(with: nil)
         direct = false
     }
@@ -2878,7 +2892,7 @@ final class Player: NSObject, ObservableObject {
 
     /// Starts the next track on the idle player node while the current one fades out (equal-power curves).
     private func beginCrossfade(_ t: Track, reshuffle: Bool) -> Bool {
-        guard !fading, engine.isRunning, let f2 = try? AVAudioFile(forReading: Disk.url(t.file)) else { return false }
+        guard !fading, engine.isRunning, let f2 = Audio.open(Disk.url(t.file)) else { return false }
         let old = node
         let fresh = xnode
         let fmt2 = f2.processingFormat
@@ -2964,9 +2978,43 @@ enum Meta {
 /// whose index the engine reads as no audio at all, so the index of such a song is played by the player of the system
 /// rather than by the engine, and the two say the same thing of it.
 enum Audio {
-    /// Whether the engine of the library opens a file at all.
-    static func readable(_ u: URL) -> Bool {
-        (try? AVAudioFile(forReading: u)) != nil
+    /// The file as the engine of the library reads it, or nil. A file that opens but holds no frames is no file for the
+    /// engine: it would be scheduled, "played" and heard as silence, so it goes to the player of the system instead.
+    static func open(_ u: URL) -> AVAudioFile? {
+        guard let f = try? AVAudioFile(forReading: u), f.length > 0, f.processingFormat.sampleRate > 0 else { return nil }
+        return f
+    }
+
+    /// Whether the engine of the library reads a file.
+    static func readable(_ u: URL) -> Bool { open(u) != nil }
+
+    /// Whether either player the app has can play the file.
+    static func playable(_ u: URL) async -> Bool {
+        if readable(u) { return true }
+        return (try? await AVURLAsset(url: u).load(.isPlayable)) ?? false
+    }
+
+    /// Rewrites a song the engine cannot read — the audio of the video host comes as an mp4 written in fragments — as
+    /// a plain m4a, which every part of the player (the equalizer, the speed, the crossfade, the bars of the bass)
+    /// reads. Nothing is lost: the audio is copied as it is when it can be, and encoded again as AAC when it cannot. A
+    /// file that stays as it was is still played by the player of the system.
+    static func settle(_ u: URL) async {
+        if readable(u) { return }
+        for preset in [AVAssetExportPresetPassthrough, AVAssetExportPresetAppleM4A] {
+            let out = FileManager.default.temporaryDirectory.appendingPathComponent("fix_" + UUID().uuidString + ".m4a")
+            try? FileManager.default.removeItem(at: out)
+            guard let ex = AVAssetExportSession(asset: AVURLAsset(url: u), presetName: preset) else { continue }
+            ex.outputURL = out
+            ex.outputFileType = .m4a
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                ex.exportAsynchronously { c.resume() }
+            }
+            if ex.status == .completed, readable(out) {
+                try? FileManager.default.removeItem(at: u)
+                if (try? FileManager.default.moveItem(at: out, to: u)) != nil { return }
+            }
+            try? FileManager.default.removeItem(at: out)
+        }
     }
 }
 
@@ -5063,7 +5111,7 @@ struct ChatsView: View {
 
     /// How far the row of frames is out of the bar: it follows the finger while the list is pulled, and once the pull has
     /// opened it, it is 1. It is the one number the circles of the row and their twins in the bar are drawn from.
-    var railT: CGFloat { railOpen ? 1 : min(pull / 70, 1) }
+    var railT: CGFloat { railOpen ? 1 : min(pull / FramesRail.height, 1) }
 
     func openRail() {
         guard !railOpen else { return }
@@ -5160,7 +5208,9 @@ struct ChatsView: View {
             // Closed, it takes no room and does not answer touches; the circles of the bar do.
             FramesRail(t: railT, miniX: miniX, miniCount: miniCount)
                 .frame(height: FramesRail.height)
-                .frame(height: railOpen ? FramesRail.height : 0, alignment: .top)
+                // Open, the row takes what the pull does not already give: the list is held at one height while the
+                // pull gives way to the row, so it never dips under the circles on its way there.
+                .frame(height: railOpen ? max(FramesRail.height - pull, 0) : 0, alignment: .top)
                 .allowsHitTesting(railOpen)
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 14)
@@ -5220,7 +5270,7 @@ struct ChatsView: View {
                 } action: { _, y in
                     let n = max(-y, 0)
                     if abs(n - pull) > 0.5 { pull = n }
-                    if n > 70, !railOpen {
+                    if n > FramesRail.height * 0.9, !railOpen {
                         openRail()
                     } else if railOpen, y > 10 {
                         closeRail()
@@ -9768,6 +9818,10 @@ struct ProfileView: View {
 
     /// The banner may be a still or a clip, and both come from the app's own gallery.
     func pickBanner() {
+        if let cid = bannerCid, let ch = st.chats.first(where: { $0.id == cid }), !ch.canEditBanner {
+            st.toast("Someone else's banner can't be changed")
+            return
+        }
         st.pickMedia(max: 1, videos: true) { items in
             guard let first = items.first else { return }
             switch first {
@@ -10043,7 +10097,7 @@ struct ProfileView: View {
     }
 
     @ViewBuilder func other(_ ch: Chat) -> some View {
-        let canBanner: Bool = ch.kind == .direct || ch.can(.info)
+        let canBanner: Bool = ch.canEditBanner
         ZStack(alignment: .top) {
             ScrollView {
                 VStack(spacing: 0) {
@@ -11468,25 +11522,37 @@ struct AvatarEditor: View {
 /// Both ends are measured from the real views — the small avatar in the chat's top bar, the big one in the profile's
 /// banner — instead of being guessed at fixed coordinates. A guess is what made the avatar jump: it started a little
 /// away from where the avatar actually was, and landed a little away from where the profile's one really sits.
+///
+/// What is measured is where a view is in the window, but this layer is not drawn from the top of the window: it sits
+/// inside the safe area, so its own top is the height of the status bar lower. Every end is moved by where the layer
+/// itself starts, which is what keeps the avatar exactly over the one it is leaving and over the one it lands on —
+/// otherwise it landed a status bar too low and was then replaced by the real one, a jump.
 struct FlyAvatar: View {
     let f: Fly
     let w: CGFloat
     @State var t: CGFloat = 0
     var body: some View {
-        // Where each end would be if it could not be measured: the small avatar sits in the chat's top bar, the big
-        // one in the profile's banner. Only the end that is not on screen falls back to these.
-        let guessSmall = CGRect(x: 56, y: 10, width: 40, height: 40)
-        let guessBig = CGRect(x: 26, y: min(w / BannerSpec.ratio, BannerSpec.maxHeight) - 50, width: 100, height: 100)
-        let a = (f.reverse ? f.big : f.small) ?? (f.reverse ? guessBig : guessSmall)
-        let b = (f.reverse ? f.small : f.big) ?? (f.reverse ? guessSmall : guessBig)
-        let k = (a.width + (b.width - a.width) * t) / 112
-        let x = a.minX + (b.minX - a.minX) * t
-        let y = a.minY + (b.minY - a.minY) * t
-        Avatar(name: f.name, hue: f.hue, kind: f.kind, size: 112)
-            .scaleEffect(k, anchor: .topLeading)
-            .offset(x: x, y: y)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .onAppear { withAnimation(Anim.nav) { t = 1 } }
+        GeometryReader { g in
+            let o: CGPoint = g.frame(in: .global).origin
+            // Where each end would be if it could not be measured: the small avatar sits in the chat's top bar (in the
+            // coordinates of this layer), the big one in the profile's banner, which is drawn from the top of the
+            // window (in the coordinates of the window, so it is moved like a measured one).
+            let guessSmall = CGRect(x: 56, y: 10, width: 40, height: 40)
+            let guessBig = CGRect(x: 26, y: min(w / BannerSpec.ratio, BannerSpec.maxHeight) - 50, width: 100, height: 100)
+                .offsetBy(dx: -o.x, dy: -o.y)
+            let small: CGRect? = f.small?.offsetBy(dx: -o.x, dy: -o.y)
+            let big: CGRect? = f.big?.offsetBy(dx: -o.x, dy: -o.y)
+            let a: CGRect = (f.reverse ? big : small) ?? (f.reverse ? guessBig : guessSmall)
+            let b: CGRect = (f.reverse ? small : big) ?? (f.reverse ? guessSmall : guessBig)
+            let k: CGFloat = (a.width + (b.width - a.width) * t) / 112
+            let x: CGFloat = a.minX + (b.minX - a.minX) * t
+            let y: CGFloat = a.minY + (b.minY - a.minY) * t
+            Avatar(name: f.name, hue: f.hue, kind: f.kind, size: 112)
+                .scaleEffect(k, anchor: .topLeading)
+                .offset(x: x, y: y)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .onAppear { withAnimation(Anim.nav) { t = 1 } }
     }
 }
 struct RouteView: View {
@@ -18880,6 +18946,11 @@ extension Chat {
         t.id != Identity.id && myRole >= .admin && myRole > t.role
     }
 
+    /// Whether the banner of this chat may be changed from here. The banner of a conversation with a person is theirs,
+    /// so it can only be looked at; the banner of a group or a channel belongs to it, and is changed by the ones whose
+    /// rights include its information. One's own banner is changed in the profile and is not a chat's.
+    var canEditBanner: Bool { kind != .direct && can(.info) }
+
     func canRemove(_ t: Member) -> Bool {
         t.id != Identity.id && can(.kick) && myRole > t.role
     }
@@ -23707,7 +23778,7 @@ extension AppState {
     }
 
     func setChatBanner(_ cid: UUID, _ im: UIImage?, video: URL? = nil) {
-        guard let i = idx(cid) else { return }
+        guard let i = idx(cid), chats[i].canEditBanner else { return }
         let name: String = "banner_" + chats[i].key + ".jpg"
         if let old = chats[i].bannerVideo { Disk.remove(old) }
         if let im = im, let d = im.jpegData(compressionQuality: 0.88) {
@@ -23732,7 +23803,17 @@ extension AppState {
 
     /// Called by the crop screen: `still` is already cropped to the fixed banner size, `video` (if any) is the cropped clip.
     func applyBanner(_ d: BannerDraft, still: UIImage, video: URL?) {
-        if let cid = d.cid { setChatBanner(cid, still, video: video) } else { setBanner(still, video: video) }
+        if let cid = d.cid {
+            // The rights may have changed while the crop was open: the draft is dropped, not applied.
+            guard let i = idx(cid), chats[i].canEditBanner else {
+                withAnimation(Anim.sheet) { bannerDraft = nil }
+                toast("Someone else's banner can't be changed")
+                return
+            }
+            setChatBanner(cid, still, video: video)
+        } else {
+            setBanner(still, video: video)
+        }
         withAnimation(Anim.sheet) { bannerDraft = nil }
         Haptic.success()
     }
@@ -26588,7 +26669,7 @@ struct FramesRail: View {
                 .font(F(11, .medium))
                 .foregroundColor(c.onSurface)
                 .lineLimit(1)
-                .modifier(StoryStage(t: t, from: 0.45, to: 0.95))
+                .modifier(StoryStage(t: t, from: 0.6, to: 1))
         }
         .frame(width: 58)
         .contentShape(Rectangle())
@@ -26612,7 +26693,7 @@ struct FramesRail: View {
                         .foregroundColor(c.onSurfaceVariant)
                         .multilineTextAlignment(.leading)
                         .frame(width: 132, height: 52, alignment: .leading)
-                        .modifier(StoryStage(t: t, from: 0.55, to: 1))
+                        .modifier(StoryStage(t: t, from: 0.6, to: 1))
                 }
             }
             .padding(.horizontal, 16)
@@ -26647,13 +26728,13 @@ struct FramesRail: View {
                     .contentShape(Circle())
                     .onTapGesture { st.composeFrame() }
                     .accessibilityLabel(tx("New frame"))
-                    .modifier(StoryStage(t: t, from: 0.5, to: 1))
+                    .modifier(StoryStage(t: t, from: 0.6, to: 1))
             }
             Text(tx("Your frame"))
                 .font(F(11, .medium))
                 .foregroundColor(c.onSurface)
                 .lineLimit(1)
-                .modifier(StoryStage(t: t, from: 0.45, to: 0.95))
+                .modifier(StoryStage(t: t, from: 0.6, to: 1))
         }
         .frame(width: 58)
     }
@@ -26677,7 +26758,7 @@ struct FramesRail: View {
                 .font(F(11, .medium))
                 .foregroundColor(unseen ? c.onSurface : c.onSurfaceVariant)
                 .lineLimit(1)
-                .modifier(StoryStage(t: t, from: 0.45, to: 0.95))
+                .modifier(StoryStage(t: t, from: 0.6, to: 1))
         }
         .frame(width: 58)
         .accessibilityElement(children: .combine)
@@ -28968,6 +29049,12 @@ enum MusicSearch {
                         code = r.1
                         if file != nil || code == -1 || code != 403 { break }
                     }
+                    // An answer that is no audio is the same as a refusal: the next address is the one to try.
+                    if let bad = file, MusicStream.isJunk(bad) {
+                        try? FileManager.default.removeItem(at: bad)
+                        file = nil
+                        code = 0
+                    }
                     if let file {
                         if let kept = MusicStream.keep(file, vid) { return (kept, nil) }
                         return (file, nil)
@@ -29226,12 +29313,29 @@ enum MusicStream {
 
     static func file(_ vid: String) -> URL { dir.appendingPathComponent(vid + ".m4a") }
 
+    /// Whether a file is plainly no audio: empty, or the page or the answer of a service that said 200 and handed over
+    /// text. A front-end of the site does that when it cannot give the song, and a file like that used to be kept as
+    /// the song, downloaded, and then not played.
+    static func isJunk(_ f: URL) -> Bool {
+        let size = (try? FileManager.default.attributesOfItem(atPath: f.path)[.size] as? Int) ?? 0
+        guard size > 1000, let h = try? FileHandle(forReadingFrom: f) else { return true }
+        defer { try? h.close() }
+        guard let head = try? h.read(upToCount: 64), !head.isEmpty else { return true }
+        let first = head.first(where: { $0 != 0x20 && $0 != 0x0A && $0 != 0x0D && $0 != 0x09 && $0 != 0xEF && $0 != 0xBB && $0 != 0xBF })
+        if first == 0x3C || first == 0x7B || first == 0x5B { return true }
+        return String(decoding: head.prefix(5), as: UTF8.self) == "HTTP/"
+    }
+
     /// The file of a song that was already fetched, when it holds audio rather than an empty or cut short answer.
     static func cached(_ vid: String) -> URL? {
         guard !vid.isEmpty else { return nil }
         let f = file(vid)
-        let size = (try? FileManager.default.attributesOfItem(atPath: f.path)[.size] as? Int) ?? 0
-        return size > 1000 ? f : nil
+        guard FileManager.default.fileExists(atPath: f.path) else { return nil }
+        if isJunk(f) {
+            try? FileManager.default.removeItem(at: f)
+            return nil
+        }
+        return f
     }
 
     /// Puts a fetched file where a song is played from. Once the cache is full the oldest ones go, since a song that was
@@ -29307,9 +29411,17 @@ extension AppState {
     /// What went wrong comes back as a line to show, or nil.
     @MainActor
     func download(_ h: MusicHit, step: @escaping (Double) -> Void = { _ in }) async -> String? {
-        let same = tracks.firstIndex {
+        var same = tracks.firstIndex {
             $0.title.caseInsensitiveCompare(h.title) == .orderedSame
                 && $0.artist.caseInsensitiveCompare(h.artist) == .orderedSame
+        }
+        // A song whose file is no audio at all (an answer of a front-end that was kept as a song) is not "already
+        // there": it goes, and the song is fetched again.
+        if let i = same, MusicStream.isJunk(Disk.url(tracks[i].file)) {
+            Disk.remove(tracks[i].file)
+            Disk.remove("trk_" + tracks[i].id.uuidString + ".jpg")
+            _ = withAnimation(Anim.soft) { tracks.remove(at: i) }
+            same = nil
         }
         // A song already in the library keeps the file it has: what it may be missing is the cover, since a service hands
         // that out by address and the address of a search row was written for a row. The cover is fetched and written
@@ -29343,6 +29455,14 @@ extension AppState {
             Disk.remove(file)
             art.cancel()
             return tx("Service error")
+        }
+        // A file the engine cannot read is written again as one it can, and a song neither player can play is not added
+        // to the library to sit there silent.
+        await Audio.settle(dest)
+        guard await Audio.playable(dest) else {
+            Disk.remove(file)
+            art.cancel()
+            return tx("This song cannot be played here")
         }
         if let d = await art.value, let im = UIImage(data: d),
            let j = im.fit(1000).jpegData(compressionQuality: 0.94) {
@@ -29435,6 +29555,7 @@ final class TrackLoads: ObservableObject {
         let known = st.tracks.firstIndex {
             $0.title.caseInsensitiveCompare(h.title) == .orderedSame
                 && $0.artist.caseInsensitiveCompare(h.artist) == .orderedSame
+                && !MusicStream.isJunk(Disk.url($0.file))
         }
         if let i = known {
             let t = st.tracks[i]
