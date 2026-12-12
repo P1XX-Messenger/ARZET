@@ -751,6 +751,8 @@ struct SongActivity: ActivityAttributes {
         var time: String
         var whole: String
         var playing: Bool
+        /// The speed a voice message is listened to at, as its own button writes it: "1×", "1.5×", "2×", "0.75×".
+        var rate: String = ""
     }
 
     /// What is being worked on: a song of the service, or a voice message of a chat.
@@ -815,26 +817,48 @@ struct SongActivityWidget: Widget {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text("\(Int((part(context.state) * 100).rounded()))%")
-                        .font(.system(size: 15, weight: .bold).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .padding(.trailing, 6)
+                    if context.attributes.kind == "voice" {
+                        Text(context.state.time)
+                            .font(.system(size: 14, weight: .bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.trailing, 6)
+                    } else {
+                        Text("\(Int((part(context.state) * 100).rounded()))%")
+                            .font(.system(size: 15, weight: .bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.trailing, 6)
+                    }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(spacing: 6) {
-                        ProgressView(value: part(context.state))
-                            .tint(.white)
-                        HStack {
-                            Text(context.state.line)
-                                .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
-                            Spacer(minLength: 6)
-                            Text(context.state.time + " / " + context.state.whole)
-                                .font(.system(size: 11, weight: .medium).monospacedDigit())
-                                .foregroundStyle(.secondary)
+                    if context.attributes.kind == "voice" {
+                        // A voice message is listened to from the island: the speed, the next one of the conversation and
+                        // the one before it, and the one that stops it. Each is a link, since a Live Activity cannot call
+                        // into the app: the address opens it and the work happens there.
+                        HStack(spacing: 10) {
+                            voiceButton("rate", context.state.rate.isEmpty ? "1×" : context.state.rate)
+                            Spacer(minLength: 4)
+                            voiceButton("prev", "backward.end.fill")
+                            voiceButton("next", "forward.end.fill")
+                            voiceButton("stop", "stop.fill")
                         }
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 2)
+                    } else {
+                        VStack(spacing: 6) {
+                            ProgressView(value: part(context.state))
+                                .tint(.white)
+                            HStack {
+                                Text(context.state.line)
+                                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).lineLimit(1)
+                                Spacer(minLength: 6)
+                                Text(context.state.time + " / " + context.state.whole)
+                                    .font(.system(size: 11, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.bottom, 2)
                     }
-                    .padding(.horizontal, 4)
-                    .padding(.bottom, 2)
                 }
             } compactLeading: {
                 // The compact view keeps the ring, which is the share, and nothing else: the island is small there.
@@ -842,10 +866,17 @@ struct SongActivityWidget: Widget {
                     .frame(width: 22, height: 22)
                     .padding(.leading, 2)
             } compactTrailing: {
-                Text("\(Int((part(context.state) * 100).rounded()))")
-                    .font(.system(size: 12, weight: .bold).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .padding(.trailing, 2)
+                if context.attributes.kind == "voice" {
+                    Text(context.state.rate.isEmpty ? "1×" : context.state.rate)
+                        .font(.system(size: 12, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.trailing, 2)
+                } else {
+                    Text("\(Int((part(context.state) * 100).rounded()))")
+                        .font(.system(size: 12, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.trailing, 2)
+                }
             } minimal: {
                 ShareRing(part: part(context.state))
                     .frame(width: 22, height: 22)
@@ -859,6 +890,26 @@ struct SongActivityWidget: Widget {
         }
         .configurationDisplayName("ARZET · In the island")
         .description("A song that is coming into the library, a voice message played or one turned into words. · Загрузка песни и голосовые сообщения.")
+    }
+
+    /// One button of the island for a voice message: the speed in it, or a glyph that steps to the next one of the
+    /// conversation, to the one before it, or that stops it. A Live Activity cannot call into the app, so the button is a
+    /// link: the address opens the app and the app does the work.
+    @ViewBuilder private func voiceButton(_ action: String, _ mark: String) -> some View {
+        if let url = URL(string: "arzet://voice/" + action) {
+            Link(destination: url) {
+                Group {
+                    if mark.hasSuffix(".fill") {
+                        Image(systemName: mark).font(.system(size: 15, weight: .semibold))
+                    } else {
+                        Text(mark).font(.system(size: 13, weight: .bold).monospacedDigit())
+                    }
+                }
+                .foregroundStyle(.white)
+                .frame(width: 48, height: 30)
+                .background(Capsule().fill(Color.white.opacity(0.16)))
+            }
+        }
     }
 
     private func part(_ s: SongActivity.ContentState) -> Double {

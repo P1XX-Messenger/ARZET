@@ -1441,6 +1441,20 @@ enum Tr {
         "Playing a voice message": "Играет голосовое сообщение",
         "Turning a voice message into words": "Расшифровка голосового",
         "Played": "Прослушано",
+        "My vibe": "Мой вайб",
+        "Songs picked for your taste, from the whole service": "Песни под ваш вкус со всего сервиса",
+        "The wave picks songs from the whole service for your taste. Like a song to hear more of it, dislike one to never hear it again.": "Волна подбирает песни со всего сервиса под ваш вкус. Лайкните песню, чтобы слышать её чаще, дизлайкните — чтобы больше не слышать.",
+        "New wave": "Новая волна",
+        "Liked": "Понравилось",
+        "Not for me": "Не моё",
+        "For you": "Для вас",
+        "More of this in the wave": "Такого будет больше",
+        "Not in the wave again": "Такого больше не будет",
+        "Tap New wave and the service is asked for songs that fit your taste.": "Нажмите «Новая волна», и сервис подберёт песни под ваш вкус.",
+        "See all the songs of the artist": "Посмотреть все песни исполнителя",
+        "See the popular songs of the artist": "Посмотреть список популярных песен исполнителя",
+        "What the singer is known for, and every song of them: the songs come from YouTube Music.": "Популярные треки исполнителя и все его песни: песни берутся из YouTube Music.",
+        "Popular songs": "Популярные песни",
         "Piped and Invidious take no key: an address of an instance is enough, and the built-in ones are tried when it is left empty.": "Piped и Invidious не нужен ключ: достаточно адреса инстанса, а если поле пустое, пробуются встроенные."
     ]
 
@@ -1616,7 +1630,7 @@ extension EnvironmentValues {
     }
 }
 
-enum Ic { case chat, notes, channel, group, person, sliders, back, search, plus, send, more, close, check, check2, mail, lock, eye, eyeOff, edit, bell, drop, info, trash, logout, chevron, pin, photo, play, pause, music, backspace, fingerprint, at, reply, forward, mic, clip, clock, timer, poll, translate, sticker, doc, text, up, down, copy, queue, loop, eq, video, prev, next, qr, scan, shuffle, playlist, tag, checklist, gif, wallpaper, shield, share, folder, archive, bellOff, comment, link, brush, crop, circleVideo, bookmark }
+enum Ic { case chat, notes, channel, group, person, sliders, back, search, plus, send, more, close, check, check2, mail, lock, eye, eyeOff, edit, bell, drop, info, trash, logout, chevron, pin, photo, play, pause, music, backspace, fingerprint, at, reply, forward, mic, clip, clock, timer, poll, translate, sticker, doc, text, up, down, copy, queue, loop, eq, video, prev, next, qr, scan, shuffle, playlist, tag, checklist, gif, wallpaper, shield, share, folder, archive, bellOff, comment, link, brush, crop, circleVideo, bookmark, like, dislike, wave }
 
 struct IconShape: Shape {
     let ic: Ic
@@ -1801,6 +1815,20 @@ struct IconShape: Shape {
             E(3, 3, 18, 18); L([(10, 8.5), (16, 12), (10, 15.5), (10, 8.5)])
         case .bookmark:
             L([(6, 3), (18, 3), (18, 21), (12, 16.5), (6, 21), (6, 3)])
+        case .like:
+            // A thumb: the cuff at the left, then the arm that rises out of it and comes back down over the hand.
+            R(3, 10, 4.2, 10.5, 1.4)
+            M(8.5, 10.6); D(8.5, 20.4); D(18, 20.4); D(17, 10.6); D(9.6, 10.6)
+            M(13, 3.6); D(15.4, 5.2); D(12.4, 10.6)
+        case .dislike:
+            // The same thumb turned over: the cuff at the left again, the arm falling out of it and coming back up.
+            R(3, 3.5, 4.2, 10.5, 1.4)
+            M(8.5, 13.4); D(8.5, 3.6); D(18, 3.6); D(17, 13.4); D(9.6, 13.4)
+            M(13, 20.4); D(15.4, 18.8); D(12.4, 13.4)
+        case .wave:
+            // The bars of a wave, tall in the middle: the mark of what is picked for the listener rather than by them.
+            L([(4, 9.5), (4, 14.5)]); L([(8, 6), (8, 18)]); L([(12, 3), (12, 21)])
+            L([(16, 7), (16, 17)]); L([(20, 10.5), (20, 13.5)])
         }
         return p
     }
@@ -2144,7 +2172,7 @@ struct AvatarCfg: Codable {
     }
 }
 
-enum Dest { case chat(UUID), info(UUID), note(UUID), avatar, player, eq, myProfile, publicProfile, music, qr, scan, search, wallpaper(UUID?), gifLibrary, security, folders, archive, comments(UUID, UUID), sessions, blocked, privacy, deleteAccount, members(UUID), invites(UUID), rights(UUID), modQueue(UUID), myReports, stickerShop, verify(UUID?), terms, templates, chatSound(UUID), rulesEdit(UUID), bubbleStyle, navSettings, settingsCat(Int), saved, myFrames, findMusic, artist(String), shake }
+enum Dest { case chat(UUID), info(UUID), note(UUID), avatar, player, eq, myProfile, publicProfile, music, qr, scan, search, wallpaper(UUID?), gifLibrary, security, folders, archive, comments(UUID, UUID), sessions, blocked, privacy, deleteAccount, members(UUID), invites(UUID), rights(UUID), modQueue(UUID), myReports, stickerShop, verify(UUID?), terms, templates, chatSound(UUID), rulesEdit(UUID), bubbleStyle, navSettings, settingsCat(Int), saved, myFrames, findMusic, artist(String), vibe, shake }
 
 struct Route: Identifiable {
     let id = UUID()
@@ -2368,6 +2396,8 @@ struct SongActivity: ActivityAttributes {
         var time: String = ""
         var whole: String = ""
         var playing: Bool = false
+        /// The speed a voice message is listened to at, as the island's own button writes it: "1×", "1.5×", "2×".
+        var rate: String = ""
     }
 
     var title: String
@@ -2383,13 +2413,14 @@ enum Island {
     /// Whether the island can be used at all: a phone may have them turned off, and asking for one then throws.
     static var allowed: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
-    static func start(_ title: String, _ artist: String, _ kind: String, _ line: String) {
+    static func start(_ title: String, _ artist: String, _ kind: String, _ line: String, rate: String = "") {
         guard allowed else { return }
         Task { @MainActor in
             if let old = running, old.attributes.kind == kind, old.attributes.title == title {
                 // The same work is already in the island: it is updated rather than begun again, so a voice message that is
                 // resumed does not make its card blink.
-                let s = SongActivity.ContentState(part: 0, line: line, time: "", whole: "", playing: kind == "voice")
+                let s = SongActivity.ContentState(part: 0, line: line, time: "", whole: "", playing: kind == "voice",
+                                                   rate: kind == "voice" ? rate : "")
                 await old.update(.init(state: s, staleDate: nil))
                 return
             }
@@ -2398,16 +2429,19 @@ enum Island {
                 running = nil
             }
             let a = SongActivity(title: title, artist: artist, kind: kind)
-            let s = SongActivity.ContentState(part: 0, line: line, time: "", whole: "", playing: kind == "voice")
+            let s = SongActivity.ContentState(part: 0, line: line, time: "", whole: "", playing: kind == "voice",
+                                               rate: kind == "voice" ? rate : "")
             running = try? Activity.request(attributes: a, content: .init(state: s, staleDate: nil))
         }
     }
 
-    static func update(_ part: Double, _ line: String, _ time: String, _ whole: String, playing: Bool) {
+    static func update(_ part: Double, _ line: String, _ time: String, _ whole: String, playing: Bool,
+                        rate: String = "") {
         guard let a = running else { return }
         Task { @MainActor in
             let s = SongActivity.ContentState(part: min(max(part, 0), 1), line: line, time: time,
-                                               whole: whole, playing: playing)
+                                               whole: whole, playing: playing,
+                                               rate: a.attributes.kind == "voice" ? rate : "")
             await a.update(.init(state: s, staleDate: nil))
         }
     }
@@ -2421,7 +2455,7 @@ enum Island {
             if let line {
                 let old = a.content.state
                 let s = SongActivity.ContentState(part: part, line: line, time: old.time,
-                                                   whole: old.whole, playing: false)
+                                                   whole: old.whole, playing: false, rate: old.rate)
                 await a.update(.init(state: s, staleDate: nil))
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
@@ -5877,13 +5911,49 @@ final class VoicePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private var ap: AVAudioPlayer?
     private var timer: Timer?
 
+    /// A voice message of the conversation: the message it belongs to and the file it is kept in. The list of them is
+    /// what the island steps through, so a conversation of ten voice notes is listened to without touching the screen.
+    struct Note {
+        let id: UUID
+        let file: String
+    }
+
+    /// The voice messages of the conversation that was opened last, in the order they are read. The island's arrows move
+    /// through this list: the next one is played when one ends as well, the way a list of them is listened to.
+    private var queue: [Note] = []
+
     var rateLabel: String { String(format: "%g", rate) + "×" }
+
+    /// The voice messages of a conversation, handed over when it is opened: a message that is played while no list is
+    /// known is simply played on its own, which is what a single voice note of a chat needs.
+    func setQueue(_ list: [Note]) {
+        let cur = current
+        let kept = cur.flatMap { id in queue.first { $0.id == id } }
+        queue = list.filter { !$0.file.isEmpty }
+        if let kept, !queue.contains(where: { $0.id == kept.id }) { queue.append(kept) }
+    }
+
+    func next() { step(1) }
+
+    func prev() { step(-1) }
+
+    private func step(_ d: Int) {
+        guard let id = current, let i = queue.firstIndex(where: { $0.id == id }) else { return }
+        let j = i + d
+        guard j >= 0, j < queue.count else { return }
+        load(queue[j].id, queue[j].file, play: true)
+    }
 
     func cycleRate() {
         let i = VoicePlayer.rates.firstIndex(of: rate) ?? 0
         rate = VoicePlayer.rates[(i + 1) % VoicePlayer.rates.count]
         ap?.enableRate = true
         ap?.rate = Float(rate)
+        // The island says the speed of the voice message as well, since its own button changes it while the app is away.
+        if let p = ap, p.duration > 0 {
+            Island.update(p.currentTime / p.duration, tx("Playing a voice message"), clock(p.currentTime),
+                          clock(p.duration), playing: p.isPlaying, rate: rateLabel)
+        }
     }
 
     func load(_ id: UUID, _ file: String, play: Bool) {
@@ -5908,9 +5978,11 @@ final class VoicePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.tick() }
         // A voice message is listened to with the app behind another one, since the sound carries on in the background:
-        // the island says what is playing there, with the time it has got to and the length of it.
-        Island.start(tx("Voice message"), tx("Listening"), "voice", tx("Playing a voice message"))
-        Island.update(progress, tx("Playing a voice message"), clock(p.currentTime), clock(p.duration), playing: true)
+        // the island says what is playing there, with the time it has got to, the length of it, the speed and the arrows
+        // that step to the next voice message of the conversation or the one before it.
+        Island.start(tx("Voice message"), tx("Listening"), "voice", tx("Playing a voice message"), rate: rateLabel)
+        Island.update(progress, tx("Playing a voice message"), clock(p.currentTime), clock(p.duration), playing: true,
+                      rate: rateLabel)
     }
 
     func toggle(_ id: UUID, _ file: String) {
@@ -5920,7 +5992,8 @@ final class VoicePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 playing = false
                 timer?.invalidate()
                 timer = nil
-                Island.update(progress, tx("Paused"), clock(p.currentTime), clock(p.duration), playing: false)
+                Island.update(progress, tx("Paused"), clock(p.currentTime), clock(p.duration), playing: false,
+                              rate: rateLabel)
             } else {
                 start(p)
             }
@@ -5935,7 +6008,8 @@ final class VoicePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         let v = min(max(f, 0), 1)
         p.currentTime = p.duration * v
         progress = v
-        Island.update(v, tx("Playing a voice message"), clock(p.currentTime), clock(p.duration), playing: playing)
+        Island.update(v, tx("Playing a voice message"), clock(p.currentTime), clock(p.duration), playing: playing,
+                      rate: rateLabel)
     }
 
     func stop() {
@@ -5954,11 +6028,41 @@ final class VoicePlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private func tick() {
         guard let p = ap, p.duration > 0 else { return }
         progress = p.currentTime / p.duration
-        Island.update(progress, tx("Playing a voice message"), clock(p.currentTime), clock(p.duration), playing: true)
+        Island.update(progress, tx("Playing a voice message"), clock(p.currentTime), clock(p.duration), playing: true,
+                      rate: rateLabel)
     }
 
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        DispatchQueue.main.async { self.stop() }
+        DispatchQueue.main.async {
+            // The next voice message of the conversation follows the one that ended, the way a list of them is listened
+            // to: a voice message that was listened to should not leave the phone silent while the list goes on.
+            if let id = self.current, let i = self.queue.firstIndex(where: { $0.id == id }), i + 1 < self.queue.count {
+                let n = self.queue[i + 1]
+                self.load(n.id, n.file, play: true)
+            } else {
+                self.stop()
+            }
+        }
+    }
+}
+
+/// The buttons of the island, which are the addresses that open the app: the speed of a voice message, the next one of
+/// the conversation, the one before it, and the one that stops it. The extension of the widget cannot call into the app,
+/// so a button is a link and the app does the work as soon as the system hands it over.
+enum IslandLink {
+    static let scheme = "arzet"
+
+    static func url(_ action: String) -> URL? { URL(string: scheme + "://voice/" + action) }
+
+    static func handle(_ u: URL) {
+        guard u.scheme == scheme, u.host == "voice" else { return }
+        switch u.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")) {
+        case "rate": VoicePlayer.shared.cycleRate()
+        case "next": VoicePlayer.shared.next()
+        case "prev": VoicePlayer.shared.prev()
+        case "stop": VoicePlayer.shared.stop()
+        default: break
+        }
     }
 }
 
@@ -7845,12 +7949,22 @@ struct ChatView: View {
         .background(keys(ch, proxy))
         .onAppear {
             appear(ch, proxy)
+            voiceQueue(ch)
             SpyGuard.shared.watch(true)
         }
+        .onChange(of: ch.msgs.count) { _ in voiceQueue(ch) }
         .onDisappear {
             leave(ch)
             SpyGuard.shared.watch(false)
         }
+    }
+
+    /// The voice messages of the conversation are handed to the player in the order they are read, so the island of the
+    /// phone steps to the next one and the one before it rather than playing the one that was tapped on its own.
+    func voiceQueue(_ ch: Chat) {
+        VoicePlayer.shared.setQueue(ch.msgs.compactMap { m in
+            m.voice.flatMap { v in v.file.isEmpty ? nil : VoicePlayer.Note(id: m.id, file: v.file) }
+        })
     }
 
     func appear(_ ch: Chat, _ proxy: ScrollViewProxy) {
@@ -11706,6 +11820,7 @@ struct RouteView: View {
         case .myFrames: MyFramesView()
         case .findMusic: FindMusicView()
         case .artist(let id): ArtistScreen(id: id)
+        case .vibe: VibeScreen()
         case .shake: ShakeScreen()
         }
     }
@@ -12215,6 +12330,10 @@ struct Shell: View {
                 .onAppear {
                     CrashMark.set("shell")
                     sync(g.size.width)
+                    // A song that was on its way into the library when the app was last closed is fetched again, since a
+                    // download of the background is only followed while the system keeps its session, and a job that was
+                    // stopped with the app would otherwise be a song the user has to ask for a second time.
+                    TrackLoads.shared.resume(st)
                 }
                 .onChange(of: g.size.width) { w in sync(w) }
         }
@@ -13897,6 +14016,37 @@ struct MusicScreen: View {
         .padding(.vertical, 8)
     }
 
+    /// The wave of the app, above the songs of the library: a way of listening rather than a list of them, and the one
+    /// thing on the screen that is picked for the user rather than by them.
+    var wave: some View {
+        Button {
+            Haptic.select()
+            st.push(.vibe)
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(c.onPrimaryContainer.opacity(0.14))
+                    IconView(ic: .wave, size: 22, color: c.onPrimaryContainer, w: 2.2)
+                }
+                .frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tx("My vibe")).font(F(16, .semibold)).foregroundColor(c.onPrimaryContainer)
+                    Text(tx("Songs picked for your taste, from the whole service"))
+                        .font(F(12))
+                        .foregroundColor(c.onPrimaryContainer.opacity(0.72))
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 4)
+                IconView(ic: .chevron, size: 18, color: c.onPrimaryContainer)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(c.primaryContainer))
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(Press(scale: 0.97))
+    }
+
     var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
@@ -13972,6 +14122,7 @@ struct MusicScreen: View {
             header
             ScrollView {
                 VStack(spacing: 14) {
+                    wave
                     chips
                     listHeader
                     actions
@@ -27841,6 +27992,10 @@ struct MyFramesView: View {
 #if ARZET_APP_ENTRY
 @main
 struct ARZETApp: App {
+    /// The delegate the system speaks to when it brings the app back for something a background session fetched while
+    /// the app was away: it has to be there from the first moment of the launch, since the news arrives with it.
+    @UIApplicationDelegateAdaptor(ARZETDelegate.self) var delegate
+
     init() {
         // Installed before anything else touches the disk or the UI, so a failure in the first moments of the launch
         // still leaves its reason behind.
@@ -27851,7 +28006,29 @@ struct ARZETApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                // The buttons of the island open the app with an address of its own: the speed of a voice message, the
+                // next one of the conversation, the one before it, and the one that stops it. A Live Activity cannot call
+                // into the app, so its buttons are links and the work happens here.
+                .onOpenURL { IslandLink.handle($0) }
         }
+    }
+}
+
+/// What the system says to the app itself rather than to a view: the app was woken up for a background session, and the
+/// handler it hands over must be called once the session has delivered everything it had.
+final class ARZETDelegate: NSObject, UIApplicationDelegate {
+    func application(_ app: UIApplication,
+                     didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // The session of the background is made here rather than with the first download, so the system finds the delegate
+        // that takes what it fetched while the app was not running at all.
+        _ = MediaFetcher.shared
+        return true
+    }
+
+    func application(_ app: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        MediaFetcher.shared.finishHandler = completionHandler
+        _ = MediaFetcher.shared
     }
 }
 #endif
@@ -28874,6 +29051,67 @@ enum MusicSearch {
         return sorted.compactMap { URL(string: $0.2) }
     }
 
+    /// The longest a song runs. The catalog lists mixes, live sets, full concerts and episodes of a podcast beside the
+    /// songs of a singer, and one of those played as a "song" is the twenty minute video a search used to hand over.
+    private static let songMax: Double = 13 * 60
+
+    /// The words a title of a video of that kind carries, which is what tells it from a song when the length says nothing.
+    private static let notSongs: [String] = [
+        "full album", "full concert", "live concert", "live session", "live at ", " live stream", "live streams",
+        "hour mix", "1 hour", "one hour", " dj set", "dj-set", "megamix", " compilation", " podcast",
+        " interview", " documentary", "official video", " music video", " lyric video", " reaction",
+        "полный альбом", " весь концерт", "концерт ", "прямой эфир", "подкаст", "интервью", " микс", "сборник"
+    ]
+
+    /// Whether a row of the catalog is a song rather than a video of something longer. The catalog marks the audio of a
+    /// song itself as a "musicVideoType" that ends in "ATV", and a video of the song as one that does not; a row with
+    /// nothing marked is decided by its length and by the words of its title, which is where a mix of an hour and a full
+    /// concert of twenty minutes used to come into the library as a song.
+    static func isSong(_ r: [String: Any], _ title: String, _ duration: Double) -> Bool {
+        if let kind = firstString("musicVideoType", r), !kind.isEmpty, !kind.contains("ATV") { return false }
+        if duration >= songMax { return false }
+        if duration > 0, duration < 18 { return false }
+        let t = " " + title.lowercased() + " "
+        for bad in notSongs where t.contains(bad) { return false }
+        return true
+    }
+
+    /// The shelves of one answer of an artist's page: each carries a title ("Songs", "Albums", "Singles", "Videos",
+    /// "Featured on") and the rows under it, which is what tells the songs a singer is known for from the rest.
+    private static func shelves(_ node: Any) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        if let d = node as? [String: Any] {
+            if let s = d["musicShelfRenderer"] as? [String: Any] { out.append(s) }
+            if let list = d["contents"] as? [Any] {
+                for v in list { out += shelves(v) }
+            } else if let list = d["items"] as? [Any] {
+                for v in list { out += shelves(v) }
+            } else {
+                for (_, v) in d { out += shelves(v) }
+            }
+        } else if let list = node as? [Any] {
+            for v in list { out += shelves(v) }
+        }
+        return out
+    }
+
+    /// The title of a shelf in lower case, as the catalog writes it.
+    private static func shelfName(_ s: [String: Any]) -> String {
+        (runs(s["title"]) ?? "").lowercased()
+    }
+
+    /// Whether a shelf holds songs: a page of an artist names them "Songs" (or "Popular" in some versions of the
+    /// catalog), and its other shelves hold albums, singles, videos, live performances and the lists it appears on.
+    private static func songShelf(_ name: String) -> Bool {
+        if name.isEmpty { return true }
+        for other in ["album", "альбом", "single", "сингл", "video", "клип", "playlist", "плейлист",
+                      "featuring", "appears on", "concert", "концерт", "live"] where name.contains(other) {
+            return false
+        }
+        return name.contains("song") || name.contains("песн") || name.contains("track") || name.contains("трек")
+            || name.contains("popular") || name.contains("популярн")
+    }
+
     /// A singer found in the catalog. Its card is the face, the name and what the catalog writes under it — "Артист" or the
     /// number of listeners — and its id is what the page of all the singer's songs is asked with.
     struct MusicArtist: Identifiable, Hashable {
@@ -28932,20 +29170,22 @@ enum MusicSearch {
     }
 
     /// The rows of one page of an answer, put where they belong: a row with a video is a song, a row whose page is an
-    /// artist is the singer themselves. The same song or singer is taken once, since the pages of an answer overlap.
+    /// artist is the singer themselves. The same song or singer is taken once, since the pages of an answer overlap, and a row
+    /// that is a video of a mix or of a concert rather than a song is left out.
     private static func collect(_ root: [String: Any], _ out: inout MusicFound,
                                 _ songs: inout Set<String>, _ artists: inout Set<String>) {
         for r in renderers("musicResponsiveListItemRenderer", root) {
             let cols = columns(r)
             guard let title = cols.first, !title.isEmpty else { continue }
             if let vid = firstString("videoId", r), !vid.isEmpty {
-                guard !songs.contains(vid) else { continue }
+                let length = seconds(r)
+                guard !songs.contains(vid), isSong(r, title, length) else { continue }
                 songs.insert(vid)
                 out.songs.append(MusicHit(id: vid, title: title,
                                            artist: artist(cols),
                                            art: cover(r),
                                            link: link(vid),
-                                           duration: seconds(r)))
+                                           duration: length))
             } else if let bid = artistID(r), !artists.contains(bid) {
                 artists.insert(bid)
                 out.artists.append(MusicArtist(id: bid, name: title, art: cover(r),
@@ -28975,15 +29215,20 @@ enum MusicSearch {
         return nil
     }
 
-    /// The songs of a singer, the popular ones first: the catalog answers the page of an artist with shelves of songs, and
-    /// the first rows of them are what the artist is known for. Every page is asked for, so the list is the whole of it
-    /// rather than the handful of one shelf.
+    /// The songs of a singer in two lists: the ones the singer is known for, which is what the shelf of songs of the
+    /// artist's page holds, and every song the page lists. A page of an artist is a list of shelves — "Songs", "Albums",
+    /// "Singles", "Videos", "Featured on" — so only the shelves of songs are read: the videos, the albums and the mixes of
+    /// twenty minutes that the catalog lists beside the songs are not songs and do not come into either list. Every page of
+    /// the answer is asked for, so the lists are the whole of it rather than the handful of one shelf.
     static func artistSongs(_ id: String) async -> ([MusicHit], [MusicHit], String?) {
         guard !id.isEmpty else { return ([], [], tx("Nothing found")) }
         var popular: [MusicHit] = []
         var all: [MusicHit] = []
         var seen: Set<String> = []
         var why: String? = nil
+        // What asks for the whole list of what the singer is known for: the shelf of songs carries a continuation of its
+        // own, or a page ("Show all") of its title, and one of them is what holds the list rather than the rows a page has.
+        var shelfMore: [String: Any]? = nil
         var body: [String: Any] = ["browseId": id]
         for page in 0..<pages {
             let (d, code) = await ask(musicAPI + "/youtubei/v1/browse?prettyPrint=false", musicClient, body,
@@ -28994,24 +29239,100 @@ enum MusicSearch {
                 if page == 0 { why = failed(code) }
                 break
             }
-            for r in renderers("musicResponsiveListItemRenderer", root) {
-                let cols = columns(r)
-                guard let title = cols.first,
-                      let vid = firstString("videoId", r), !vid.isEmpty, !seen.contains(vid)
-                else { continue }
-                seen.insert(vid)
-                let hit = MusicHit(id: vid, title: title,
-                                    artist: artist(cols),
-                                    art: cover(r),
-                                    link: link(vid),
-                                    duration: seconds(r))
-                if popular.count < 5 { popular.append(hit) }
-                all.append(hit)
-            }
+            read(root, &popular, &all, &seen, &shelfMore)
             guard page < pages - 1, let next = more(root) else { break }
             body = ["continuation": next]
         }
+        if popular.count < 12, var listBody = shelfMore {
+            for _ in 0..<pages {
+                let (d, code) = await ask(musicAPI + "/youtubei/v1/browse?prettyPrint=false", musicClient, listBody,
+                                           ["User-Agent": agent], 15)
+                guard code == 200, let d,
+                      let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+                else { break }
+                let was = popular.count
+                var spare: [String: Any]? = nil
+                read(root, &popular, &all, &seen, &spare)
+                guard popular.count > was, let n = spare ?? more(root).map({ ["continuation": $0] }) else { break }
+                listBody = n
+            }
+        }
+        if popular.isEmpty { popular = Array(all.prefix(12)) }
         return (popular, all, all.isEmpty ? (why ?? tx("Nothing found")) : nil)
+    }
+
+    /// One page of an artist's answer: every shelf is read, and only the shelves of songs fill the list of what the singer
+    /// is known for. A page of a list of songs carries no shelf at all, which is the list itself.
+    private static func read(_ root: Any, _ popular: inout [MusicHit], _ all: inout [MusicHit],
+                             _ seen: inout Set<String>, _ shelfMore: inout [String: Any]?) {
+        let list = shelves(root)
+        if list.isEmpty {
+            add(renderers("musicResponsiveListItemRenderer", root), false, &popular, &all, &seen)
+            return
+        }
+        for shelf in list {
+            let name = shelfName(shelf)
+            let pop = songShelf(name)
+            if pop, shelfMore == nil {
+                if let t = more(shelf) {
+                    shelfMore = ["continuation": t]
+                } else if let p = shelfPage(shelf) {
+                    shelfMore = p
+                }
+            }
+            add(renderers("musicResponsiveListItemRenderer", shelf), pop, &popular, &all, &seen)
+        }
+    }
+
+    /// The page of the whole list of a shelf, when the shelf names one: "Show all" of the songs of a singer is the end of
+    /// the title of the shelf, and browsing it is what holds the whole list rather than the rows a page has room for.
+    private static func shelfPage(_ s: [String: Any]) -> [String: Any]? {
+        guard let title = s["title"], let end = endpoint(title) else { return nil }
+        var body: [String: Any] = [:]
+        if let b = end["browseId"] as? String, !b.isEmpty { body["browseId"] = b }
+        if let p = end["params"] as? String, !p.isEmpty { body["params"] = p }
+        return body.isEmpty ? nil : body
+    }
+
+    /// The page an element of an answer opens, when it opens one at all.
+    private static func endpoint(_ node: Any) -> [String: Any]? {
+        if let d = node as? [String: Any] {
+            if let b = d["browseEndpoint"] as? [String: Any] { return b }
+            for (_, v) in d { if let f = endpoint(v) { return f } }
+        } else if let list = node as? [Any] {
+            for v in list { if let f = endpoint(v) { return f } }
+        }
+        return nil
+    }
+
+    /// The songs of one shelf. A song of an album's shelf is still a song, so it comes into the whole list of them rather
+    /// than into the list of what the singer is known for, and a song that was already taken by another shelf is only put
+    /// into the popular list when that shelf is one of songs.
+    private static func add(_ rows: [[String: Any]], _ pop: Bool, _ popular: inout [MusicHit],
+                             _ all: inout [MusicHit], _ seen: inout Set<String>) {
+        for r in rows {
+            let cols = columns(r)
+            guard let title = cols.first, !title.isEmpty,
+                  let vid = firstString("videoId", r), !vid.isEmpty
+            else { continue }
+            let length = seconds(r)
+            guard isSong(r, title, length) else { continue }
+            if seen.contains(vid) {
+                if pop, !popular.contains(where: { $0.id == vid }) {
+                    popular.append(MusicHit(id: vid, title: title, artist: artist(cols), art: cover(r),
+                                             link: link(vid), duration: length))
+                }
+                continue
+            }
+            seen.insert(vid)
+            let hit = MusicHit(id: vid, title: title,
+                                artist: artist(cols),
+                                art: cover(r),
+                                link: link(vid),
+                                duration: length)
+            if pop { popular.append(hit) }
+            all.append(hit)
+        }
     }
 
     /// The songs of the catalog, asked for as the web player of YouTube Music asks: its answer holds the video, the artist,
@@ -29045,13 +29366,15 @@ enum MusicSearch {
                     guard let vid = o["videoId"] as? String, !vid.isEmpty,
                           let title = o["title"] as? String, !title.isEmpty
                     else { continue }
+                    let length = (o["lengthSeconds"] as? NSNumber)?.doubleValue ?? 0
+                    guard isSong(o, title, length) else { continue }
                     let thumbs = o["videoThumbnails"] as? [[String: Any]]
                     let thumb = thumbs?.last?["url"] as? String ?? ""
                     out.append(MusicHit(id: vid, title: title,
                                         artist: (o["author"] as? String) ?? "",
                                         art: bigCover(thumb),
                                         link: link(vid),
-                                        duration: (o["lengthSeconds"] as? NSNumber)?.doubleValue ?? 0))
+                                        duration: length))
                 }
             } else if let root = root as? [String: Any], let list = root["items"] as? [[String: Any]] {
                 for o in list {
@@ -29060,11 +29383,13 @@ enum MusicSearch {
                           let vid = cut.components(separatedBy: "&").first, !vid.isEmpty,
                           let title = o["title"] as? String, !title.isEmpty
                     else { continue }
+                    let length = (o["duration"] as? NSNumber)?.doubleValue ?? 0
+                    guard isSong(o, title, length) else { continue }
                     out.append(MusicHit(id: vid, title: title,
                                         artist: (o["uploaderName"] as? String) ?? "",
                                         art: bigCover((o["thumbnail"] as? String) ?? ""),
                                         link: link(vid),
-                                        duration: (o["duration"] as? NSNumber)?.doubleValue ?? 0))
+                                        duration: length))
                 }
             }
             if !out.isEmpty { return (out, nil) }
@@ -29092,11 +29417,15 @@ enum MusicSearch {
             let cols = columns(r)
             guard let title = cols.first, let vid = firstString("videoId", r), !vid.isEmpty
             else { continue }
+            // A search that says it asks for songs still hands a video of a mix or of a concert over for a word that
+            // names both, and a file of twenty minutes is not what was meant by a song.
+            let length = seconds(r)
+            guard isSong(r, title, length) else { continue }
             out.append(MusicHit(id: vid, title: title,
                                 artist: artist(cols),
                                 art: cover(r),
                                 link: link(vid),
-                                duration: seconds(r)))
+                                duration: length))
         }
         return (out, out.isEmpty ? tx("Nothing found") : nil)
     }
@@ -29113,13 +29442,15 @@ enum MusicSearch {
                   let title = runs(r["title"])
             else { continue }
             let len = (r["lengthText"] as? [String: Any])?["simpleText"] as? String ?? ""
+            let length = mmss(len) ?? 0
+            guard isSong(r, title, length) else { continue }
             let thumb = ((r["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]])
                 .flatMap { $0.last?["url"] as? String? } ?? ""
             out.append(MusicHit(id: vid, title: title,
                                 artist: runs(r["ownerText"]) ?? "",
                                 art: bigCover(thumb ?? ""),
                                 link: link(vid),
-                                duration: mmss(len) ?? 0))
+                                duration: length))
         }
         return (out, out.isEmpty ? tx("Nothing found") : nil)
     }
@@ -29500,16 +29831,31 @@ final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
     private let lock = NSLock()
     private var live: [String: (step: (Double) -> Void, done: (URL?, Int, Int64, Int) -> Void)] = [:]
     private var session: URLSession!
+    /// The handler the system hands over when it brings the app back for what a background session fetched while the app
+    /// was away: it has to be called once everything the session had is taken, or the app is put down again at once.
+    var finishHandler: (() -> Void)? = nil
 
     override init() {
         super.init()
-        let cfg = URLSessionConfiguration.default
+        // A session of the background rather than one of the app: the system keeps a file coming in when the app is behind
+        // another one, when the screen is locked and when the app is not running at all, which is what a song downloaded
+        // into a pocket needs. A session of the app is suspended with the app, and a download used to stop exactly there.
+        let cfg = URLSessionConfiguration.background(withIdentifier: MediaFetcher.identifier)
+        cfg.isDiscretionary = false
+        cfg.sessionSendsLaunchEvents = true
+        cfg.waitsForConnectivity = false
         // Each part of a file is a connection of its own, so more than the two the app keeps for what it browses.
         cfg.httpMaximumConnectionsPerHost = 6
         cfg.timeoutIntervalForRequest = 30
         cfg.allowsExpensiveNetworkAccess = true
         cfg.allowsConstrainedNetworkAccess = true
         session = URLSession(configuration: cfg, delegate: self, delegateQueue: nil)
+    }
+
+    /// The name of the session the system keeps for this app: it has to stay the same between launches, since it is how the
+    /// system finds what it was fetching for the app that is not running.
+    private static var identifier: String {
+        (Bundle.main.bundleIdentifier ?? "app.arzet") + ".media"
     }
 
     /// One address fetched into a file of the temporary folder, with the status the host answered with, and the whole
@@ -29539,6 +29885,17 @@ final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
         let one = live.removeValue(forKey: key)
         lock.unlock()
         return one
+    }
+
+    /// The session has delivered everything it had while the app was away: the handler the system gave is called here, which
+    /// is what tells it that the app is done with what the session brought and may be put down again.
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let done = self.finishHandler
+            self.finishHandler = nil
+            done?()
+        }
     }
 
     func urlSession(_ s: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
@@ -29849,6 +30206,8 @@ final class TrackLoads: ObservableObject {
         }
         if let i = known {
             let t = st.tracks[i]
+            // A song that is in the library is no longer on its way, whichever way it got there.
+            forget(h.id)
             if play {
                 Player.shared.toggle(t)
                 return
@@ -29866,9 +30225,66 @@ final class TrackLoads: ObservableObject {
         }
         guard !same else { return }
         let one = TrackLoad(vid: h.id, title: h.title, artist: h.artist, art: h.art, duration: h.duration)
+        remember(h)
         withAnimation(Anim.soft) { items.insert(one, at: 0) }
         count()
         Task { @MainActor in await run(one, h, st, play: play) }
+    }
+
+    /// A song that was on its way into the library, written down so it is finished on the next launch when the system
+    /// stopped the app before its file was kept: a background session keeps a download going while the app is away, but a
+    /// phone that is out of memory or restarted takes the job with it.
+    struct Pending: Codable {
+        var vid: String
+        var title: String
+        var artist: String
+        var art: String
+        var duration: Double
+    }
+
+    private static let pendingKey = "loads.pending"
+
+    private var pending: [Pending] {
+        get {
+            guard let d = store.data(forKey: TrackLoads.pendingKey),
+                  let v = try? JSONDecoder().decode([Pending].self, from: d) else { return [] }
+            return v
+        }
+        set {
+            if let d = try? JSONEncoder().encode(Array(newValue.prefix(20))) {
+                store.set(d, forKey: TrackLoads.pendingKey)
+            }
+        }
+    }
+
+    private func remember(_ h: MusicHit) {
+        var list = pending
+        guard !list.contains(where: { $0.vid == h.id }) else { return }
+        list.append(Pending(vid: h.id, title: h.title, artist: h.artist, art: h.art, duration: h.duration))
+        pending = list
+    }
+
+    private func forget(_ vid: String) {
+        var list = pending
+        guard list.contains(where: { $0.vid == vid }) else { return }
+        list.removeAll { $0.vid == vid }
+        pending = list
+    }
+
+    private var resumed = false
+
+    /// The songs that were on their way when the app was last closed are fetched again, so a download the system stopped
+    /// halfway is finished rather than left to be found by the user. What is already in the library is not fetched again:
+    /// the row is only asked for its cover, which is what the window of downloads does with a song it already has.
+    func resume(_ st: AppState) {
+        guard !resumed else { return }
+        resumed = true
+        let list = pending
+        guard !list.isEmpty else { return }
+        for p in list {
+            start(MusicHit(id: p.vid, title: p.title, artist: p.artist, art: p.art,
+                           link: MusicSearch.link(p.vid), duration: p.duration), st)
+        }
     }
 
     /// How many songs are coming in, written down for the strip over the app, which cannot watch a row of the window:
@@ -29902,6 +30318,9 @@ final class TrackLoads: ObservableObject {
         one.part = 1
         one.why = e
         one.phase = e == nil ? .done : .failed
+        // The song is no longer on its way: the file is in the library, or the service refused it, and a job that is over
+        // must not be fetched again by the next launch.
+        forget(one.vid)
         count()
         Island.end(e ?? tx("In the library"))
         if let e {
@@ -30778,6 +31197,9 @@ struct ArtistScreen: View {
     let id: String
     @State var popular: [MusicHit] = []
     @State var all: [MusicHit] = []
+    /// Which of the two lists of the singer is on screen: every song of them, or the ones they are known for — which is
+    /// what a page of an artist opens on, since that is what the singer is known for.
+    @State var mode = 1
     @State var busy = true
     @State var err: String? = nil
 
@@ -30832,54 +31254,106 @@ struct ArtistScreen: View {
         .padding(.vertical, 8)
     }
 
-    /// The face of the singer over a blurred, darkened copy of their own cover: the picture reads at once, and the app's
-    /// surface comes up under it, so the rows below are read on the theme rather than on a photograph.
-    var hero: some View {
-        ZStack(alignment: .bottom) {
+    /// The card of the singer, as the poster a page of an artist is: the face over the whole width of the card, the name
+    /// under it and what the catalog says about them, then the two buttons that open the two lists of the songs. A page of a
+    /// singer is those two lists — what the singer is known for, and every song of them — so both are one tap away rather
+    /// than one being a slice of the other.
+    var card: some View {
+        VStack(spacing: 12) {
+            ZStack(alignment: .bottomLeading) {
+                photo
+                LinearGradient(colors: [Color.clear, Color.black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name.isEmpty ? tx("Artist") : name)
+                        .font(F(30, .bold))
+                        .kerning(-0.6)
+                        .foregroundColor(.white)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.7)
+                        .shadow(color: Color.black.opacity(0.5), radius: 10, x: 0, y: 3)
+                    if !note.isEmpty {
+                        Text(note).font(F(12, .medium)).foregroundColor(Color.white.opacity(0.85)).lineLimit(1)
+                    }
+                }
+                .padding(16)
+            }
+            .frame(height: 300)
+            .frame(maxWidth: .infinity)
+            .background(c.surfaceHighest)
+            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+            Text(tx("What the singer is known for, and every song of them: the songs come from YouTube Music."))
+                .font(F(13))
+                .foregroundColor(c.onSurfaceVariant)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+            cardButton(tx("See all the songs of the artist"), on: mode == 0) { pick(0) }
+            cardButton(tx("See the popular songs of the artist"), on: mode == 1) { pick(1) }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(c.surfaceLow))
+        .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(c.outlineVariant.opacity(0.5), lineWidth: 1))
+    }
+
+    /// The face of the singer, full width and as large as the card: a picture reads at once, and the list below it is what
+    /// the page is for, so nothing of the face is cut into a circle first.
+    @ViewBuilder var photo: some View {
+        ZStack {
+            c.surfaceHighest
             if let u = URL(string: MusicSearch.bigCover(art)), !art.isEmpty {
                 AsyncImage(url: u) { im in
                     im.resizable().scaledToFill()
                 } placeholder: {
-                    c.surfaceHigh
+                    Color.clear
                 }
-                .frame(height: 210)
-                .blur(radius: 28)
-                .clipped()
-                LinearGradient(colors: [Color.black.opacity(0.28), c.surface], startPoint: .top, endPoint: .bottom)
             } else {
-                c.surfaceHigh
+                IconView(ic: .person, size: 46, color: c.onSurfaceVariant)
             }
-            VStack(spacing: 10) {
-                ZStack {
-                    Circle().fill(c.surfaceHighest)
-                    if let u = URL(string: MusicSearch.bigCover(art)), !art.isEmpty {
-                        AsyncImage(url: u) { im in
-                            im.resizable().scaledToFill()
-                        } placeholder: {
-                            Color.clear
-                        }
-                    } else {
-                        IconView(ic: .person, size: 30, color: c.onSurfaceVariant)
-                    }
-                }
-                .frame(width: 104, height: 104)
-                .clipShape(Circle())
-                .overlay(Circle().stroke(c.primary.opacity(0.55), lineWidth: 2.5))
-                .shadow(color: Color.black.opacity(0.35), radius: 18, x: 0, y: 8)
-                Text(name.isEmpty ? tx("Artist") : name)
-                    .font(F(24, .bold))
-                    .kerning(-0.2)
-                    .foregroundColor(c.onSurface)
+        }
+    }
+
+    /// A button of the card: white with dark words, as a poster is printed, and the one of the list that is on screen
+    /// carries a tick so the two lists are told apart without reading both.
+    func cardButton(_ t: String, on: Bool, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) {
+            HStack(spacing: 8) {
+                Text(t)
+                    .font(F(16, .semibold))
+                    .foregroundColor(Color.black)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-                if !note.isEmpty {
-                    Text(note).font(F(13, .medium)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                if on {
+                    IconView(ic: .check, size: 18, color: Color.black, w: 2.6)
                 }
             }
-            .padding(.horizontal, Sp.l)
-            .padding(.bottom, Sp.m)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 56)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.white))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(on ? c.primary : Color.clear, lineWidth: 2))
         }
-        .frame(height: 300)
+        .buttonStyle(Press(scale: 0.97))
+    }
+
+    func pick(_ i: Int) {
+        Haptic.select()
+        withAnimation(Anim.soft) { mode = i }
+    }
+
+    @ViewBuilder func head(_ t: String, _ n: Int) -> some View {
+        HStack(spacing: 8) {
+            Text(t)
+                .font(F(17, .semibold))
+                .foregroundColor(c.onSurface)
+            Text(songsText(n))
+                .font(F(12, .medium))
+                .foregroundColor(c.onSurfaceVariant)
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 4)
+        .padding(.top, 4)
     }
 
     func row(_ h: MusicHit, _ ix: Int) -> some View {
@@ -30944,7 +31418,7 @@ struct ArtistScreen: View {
                 header
                 ScrollView {
                     VStack(spacing: 10) {
-                        hero
+                        card
                         if busy {
                             HStack { Spacer(); M3Spinner(); Spacer() }.padding(.vertical, 40)
                         } else {
@@ -30956,26 +31430,24 @@ struct ArtistScreen: View {
                                     .padding(14)
                                     .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.errorContainer))
                             }
-                            if !popular.isEmpty {
-                                Text(tx("Popular"))
-                                    .font(F(16, .semibold))
-                                    .foregroundColor(c.onSurface)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.leading, 4)
+                            if mode == 0 {
+                                head(tx("All songs"), all.count)
+                                ForEach(all) { h in
+                                    row(h, 0)
+                                }
+                            } else {
+                                head(tx("Popular songs"), popular.count)
                                 ForEach(Array(popular.enumerated()), id: \.element.id) { i, h in
                                     row(h, i + 1)
                                 }
                             }
-                            if all.count > popular.count {
-                                Text(tx("All songs"))
-                                    .font(F(16, .semibold))
-                                    .foregroundColor(c.onSurface)
+                            if all.isEmpty && err == nil {
+                                Text(tx("Nothing found"))
+                                    .font(F(14))
+                                    .foregroundColor(c.onSurfaceVariant)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.leading, 4)
-                                    .padding(.top, 2)
-                                ForEach(Array(all.dropFirst(popular.count)), id: \.id) { h in
-                                    row(h, 0)
-                                }
+                                    .padding(.top, 8)
                             }
                         }
                     }
@@ -30985,6 +31457,323 @@ struct ArtistScreen: View {
             }
         }
         .onAppear { load() }
+    }
+}
+
+/// The wave of the app — "Мой вайб": songs picked for the taste of the listener rather than searched for by them, the way a
+/// radio of a service works. A like keeps a singer and a song in the wave, a dislike keeps them out of it for good, and what
+/// was learned is kept between launches, so the wave starts from the taste that was already shown rather than from nothing.
+final class Vibe: ObservableObject {
+    static let shared = Vibe()
+
+    /// What the wave is made of now, in the order it was picked: the song that was liked or disliked goes at once, and the
+    /// next one of the same answer comes in its place when the list runs short.
+    @Published var songs: [MusicHit] = []
+    @Published var busy = false
+    @Published var why: String? = nil
+    @Published private(set) var liked: Set<String> = Set(store.array(forKey: "vibe.liked") as? [String] ?? [])
+    @Published private(set) var disliked: Set<String> = Set(store.array(forKey: "vibe.off") as? [String] ?? [])
+    /// How many songs of a singer were liked: the singers with the most of them are what the wave asks the service for.
+    @Published private(set) var taste: [String: Int] = (store.dictionary(forKey: "vibe.taste") as? [String: Int]) ?? [:]
+
+    /// The songs the wave has already handed over, so a new one is songs the listener has not been given yet.
+    private var shown: Set<String> = []
+    private var working = false
+
+    /// A song is told apart by its title and its singer, since the address of the catalog is not a name and changes between
+    /// the formats of the same audio.
+    static func key(_ h: MusicHit) -> String { (h.title + " · " + h.artist).lowercased() }
+
+    func isLiked(_ h: MusicHit) -> Bool { liked.contains(Vibe.key(h)) }
+
+    func isDisliked(_ h: MusicHit) -> Bool { disliked.contains(Vibe.key(h)) }
+
+    @MainActor
+    func like(_ h: MusicHit, _ st: AppState) {
+        liked.insert(Vibe.key(h))
+        disliked.remove(Vibe.key(h))
+        if !h.artist.isEmpty { taste[h.artist.lowercased(), default: 0] += 1 }
+        save()
+        drop(h)
+        st.toast(tx("More of this in the wave"))
+        Task { await fill(st) }
+    }
+
+    @MainActor
+    func dislike(_ h: MusicHit, _ st: AppState) {
+        disliked.insert(Vibe.key(h))
+        liked.remove(Vibe.key(h))
+        if !h.artist.isEmpty {
+            let a = h.artist.lowercased()
+            let n = max(0, (taste[a] ?? 1) - 1)
+            if n == 0 { taste[a] = nil } else { taste[a] = n }
+        }
+        save()
+        drop(h)
+        st.toast(tx("Not in the wave again"))
+        Task { await fill(st) }
+    }
+
+    private func save() {
+        store.set(Array(liked), forKey: "vibe.liked")
+        store.set(Array(disliked), forKey: "vibe.off")
+        store.set(taste, forKey: "vibe.taste")
+    }
+
+    private func drop(_ h: MusicHit) {
+        withAnimation(Anim.soft) { songs.removeAll { $0.id == h.id } }
+    }
+
+    /// A new wave: what is on screen goes and the catalog is asked again, from the taste that was shown so far.
+    @MainActor
+    func reset(_ st: AppState) {
+        guard !working else { return }
+        withAnimation(Anim.soft) { songs = [] }
+        why = nil
+        Task { await fill(st) }
+    }
+
+    /// Fills the wave: the catalog is asked for the songs of the singers the listener liked and of the ones in their
+    /// library, and nothing that was disliked or already handed over comes into it. The answers are asked for at the same
+    /// time, so a wave starts in one wait rather than in three.
+    @MainActor
+    func fill(_ st: AppState) async {
+        guard !working, songs.count < 6 else { return }
+        working = true
+        busy = true
+        why = nil
+        defer {
+            working = false
+            busy = false
+        }
+        let seeds = wave(st)
+        var found: [MusicHit] = []
+        await withTaskGroup(of: [MusicHit].self) { group in
+            // The first seed is looked into: its singer's whole list of songs is what the wave is made of, while the other
+            // seeds only add what a search of them answers, so a wave starts in a few answers rather than in a dozen.
+            for (i, s) in seeds.enumerated() {
+                group.addTask { await Vibe.seed(s, i == 0) }
+            }
+            for await list in group { found += list }
+        }
+        var out: [MusicHit] = []
+        for h in found.shuffled() {
+            let k = Vibe.key(h)
+            if disliked.contains(k) || liked.contains(k) || shown.contains(k) { continue }
+            if out.contains(where: { $0.id == h.id }) { continue }
+            shown.insert(k)
+            out.append(h)
+            if out.count >= 24 { break }
+        }
+        guard !out.isEmpty else {
+            if songs.isEmpty { why = tx("Nothing found") }
+            return
+        }
+        withAnimation(Anim.soft) { songs += out }
+    }
+
+    /// What the wave is asked for: the singers the listener liked, then the ones in their library, and a few broad words
+    /// when there is nothing yet. A seed is the name of a singer, so the songs of that singer are what the wave is made of.
+    private func wave(_ st: AppState) -> [String] {
+        var names: [String] = []
+        var seen: Set<String> = []
+        for (a, n) in taste.sorted(by: { $0.value > $1.value }) where n > 0 && !a.isEmpty {
+            if seen.insert(a.lowercased()).inserted { names.append(a) }
+        }
+        let lib = st.tracks.map { $0.artist }.filter { !$0.isEmpty && $0.count < 60 }.shuffled()
+        for a in lib where names.count < 6 {
+            if seen.insert(a.lowercased()).inserted { names.append(a) }
+        }
+        if names.isEmpty { names = ["lofi", "indie", "phonk"] }
+        return Array(names.prefix(3))
+    }
+
+    /// The songs of one seed: the catalog is searched for the name, and the songs of the first singer the answer names are
+    /// taken, since the wave is made of singers rather than of words. A search that names no singer at all is a wave of the
+    /// songs themselves, which is what the second half of the answer holds.
+    private static func seed(_ s: String, _ deep: Bool) async -> [MusicHit] {
+        let found = await MusicSearch.find(s)
+        guard deep else {
+            return found.songs.count > 12 ? Array(found.songs.shuffled().prefix(12)) : found.songs
+        }
+        let a = found.artists.first { $0.name.caseInsensitiveCompare(s) == .orderedSame } ?? found.artists.first
+        guard let a else { return found.songs.count > 12 ? Array(found.songs.shuffled().prefix(12)) : found.songs }
+        let (top, all, _) = await MusicSearch.artistSongs(a.id)
+        let list = all.isEmpty ? top : all
+        return list.count > 20 ? Array(list.shuffled().prefix(20)) : list
+    }
+}
+
+/// The screen of the wave: what it is, the two counters of what was liked and disliked, the button of a new wave, and the
+/// songs themselves, each of them played, liked or disliked from its row.
+struct VibeScreen: View {
+    @EnvironmentObject var st: AppState
+    @Environment(\.m3) var c
+    @ObservedObject var pl = Player.shared
+    @ObservedObject var loads = TrackLoads.shared
+    @ObservedObject var vibe = Vibe.shared
+
+    /// The track of the library this row stands for, when the song is already there.
+    func song(_ h: MusicHit) -> Track? {
+        st.tracks.first {
+            $0.title.caseInsensitiveCompare(h.title) == .orderedSame
+                && $0.artist.caseInsensitiveCompare(h.artist) == .orderedSame
+        }
+    }
+
+    /// A song plays in the one player the app has: the arrow takes it into the library and starts it there.
+    func play(_ h: MusicHit) {
+        if let t = song(h) {
+            Player.shared.toggle(t)
+            return
+        }
+        loads.start(h, st, play: true)
+    }
+
+    var header: some View {
+        HStack(spacing: 4) {
+            IconBtn(ic: .back) { st.pop() }
+            Text(tx("My vibe")).font(F(24, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+            Spacer()
+            IconBtn(ic: .loop, bg: c.primaryContainer, fg: c.onPrimaryContainer) { vibe.reset(st) }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
+    }
+
+    /// The card of the wave: what it does, and the two counters of what the listener has already said about its songs.
+    var hero: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                IconView(ic: .wave, size: 26, color: c.onPrimaryContainer, w: 2.2)
+                Text(tx("My vibe")).font(F(22, .bold)).foregroundColor(c.onPrimaryContainer)
+                Spacer(minLength: 4)
+            }
+            Text(tx("The wave picks songs from the whole service for your taste. Like a song to hear more of it, dislike one to never hear it again."))
+                .font(F(13))
+                .foregroundColor(c.onPrimaryContainer.opacity(0.78))
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                pill(.like, vibe.liked.count, tx("Liked"))
+                pill(.dislike, vibe.disliked.count, tx("Not for me"))
+                Spacer(minLength: 0)
+            }
+            M3Button(title: tx("New wave"), icon: .loop, style: .filled, full: true) { vibe.reset(st) }
+                .padding(.top, 2)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(c.primaryContainer))
+    }
+
+    func pill(_ ic: Ic, _ n: Int, _ t: String) -> some View {
+        HStack(spacing: 6) {
+            IconView(ic: ic, size: 15, color: c.onPrimaryContainer, w: 2.2)
+            Text("\(n) " + t)
+                .font(F(12, .semibold))
+                .monospacedDigit()
+                .foregroundColor(c.onPrimaryContainer)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+        .background(Capsule().fill(c.onPrimaryContainer.opacity(0.12)))
+    }
+
+    @ViewBuilder func art(_ h: MusicHit) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(c.surfaceHighest)
+            if let u = URL(string: MusicSearch.bigCover(h.art)), !h.art.isEmpty {
+                AsyncImage(url: u) { im in
+                    im.resizable().scaledToFill()
+                } placeholder: {
+                    Color.clear
+                }
+            } else {
+                IconView(ic: .music, size: 20, color: c.onSurfaceVariant)
+            }
+        }
+        .frame(width: 52, height: 52)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    /// A song of the wave: it plays from the row, and the two arrows say whether it belongs in the wave. A song already
+    /// liked says so with a filled arrow, so what was said is read from the row rather than from the toast it came with.
+    func row(_ h: MusicHit) -> some View {
+        let on = pl.current == song(h)?.id
+        let down = loads.items.contains { $0.vid == h.id && $0.onWay }
+        let liked = vibe.isLiked(h)
+        return HStack(spacing: 12) {
+            art(h)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(h.title).font(F(15, .semibold)).foregroundColor(on ? c.primary : c.onSurface).lineLimit(1)
+                Text((h.artist.isEmpty ? "YouTube Music" : h.artist) + (h.duration > 0 ? "  " + clock(h.duration) : ""))
+                    .font(F(13)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            IconBtn(ic: .like, bg: liked ? c.primary : Color.clear, fg: liked ? c.onPrimary : c.onSurfaceVariant) {
+                vibe.like(h, st)
+            }
+            IconBtn(ic: .dislike) { vibe.dislike(h, st) }
+            if down {
+                M3Spinner(size: 20).frame(width: 44, height: 44)
+            } else {
+                IconBtn(ic: on && pl.playing ? .pause : .play) { play(h) }
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(on ? c.surfaceHighest : c.surfaceLow))
+        .contentShape(Rectangle())
+    }
+
+    var body: some View {
+        ZStack {
+            c.surface.ignoresSafeArea()
+            VStack(spacing: 0) {
+                header
+                ScrollView {
+                    VStack(spacing: 12) {
+                        hero
+                        if vibe.busy && vibe.songs.isEmpty {
+                            HStack { Spacer(); M3Spinner(); Spacer() }.padding(.vertical, 40)
+                        } else {
+                            if let e = vibe.why {
+                                Text(e)
+                                    .font(F(14))
+                                    .foregroundColor(c.onErrorContainer)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(14)
+                                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.errorContainer))
+                            }
+                            if !vibe.songs.isEmpty {
+                                HStack(spacing: 8) {
+                                    Text(tx("For you")).font(F(16, .semibold)).foregroundColor(c.onSurface)
+                                    Spacer(minLength: 4)
+                                    if vibe.busy { M3Spinner(size: 16) }
+                                }
+                                .padding(.leading, 4)
+                            }
+                            ForEach(vibe.songs) { h in
+                                row(h)
+                                    .transition(.scale(scale: 0.96).combined(with: .opacity))
+                            }
+                            if vibe.songs.isEmpty && vibe.why == nil && !vibe.busy {
+                                Text(tx("Tap New wave and the service is asked for songs that fit your taste."))
+                                    .font(F(14))
+                                    .foregroundColor(c.onSurfaceVariant)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.leading, 4)
+                                    .padding(.top, 8)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 80)
+                }
+            }
+        }
+        .onAppear {
+            Task { await Vibe.shared.fill(st) }
+        }
     }
 }
 
