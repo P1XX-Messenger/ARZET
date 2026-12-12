@@ -12,6 +12,10 @@ concurrency:
   group: ipa-${{ github.ref }}
   cancel-in-progress: true
 
+# A release is written with the .ipa of the run, which needs the right to write to the repository.
+permissions:
+  contents: write
+
 jobs:
   ipa:
     # Xcode 26 is needed for the iOS 26 SDK this app targets. The macos-26 image is the newest label and the one
@@ -72,3 +76,14 @@ jobs:
           name: ARZET-unsigned-ipa
           path: ARZET-unsigned.ipa
           if-no-files-found: error
+
+      # The file of the run is kept for 90 days and is only reachable behind the page of the run; a release is a link
+      # that stays, which is what a phone can be pointed at to install it from.
+      - name: Put the .ipa on a release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" ARZET-unsigned.ipa \
+            --title "ARZET build ${{ github.run_number }}" \
+            --notes "An unsigned ARZET.ipa of commit ${{ github.sha }}. It is not signed: AltStore, Sideloadly or ESign is what installs it on a phone."

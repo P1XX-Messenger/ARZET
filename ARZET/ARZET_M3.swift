@@ -7265,7 +7265,7 @@ struct SheetFrame<Content: View>: View {
         }
         // A sheet is only as tall as the card it holds and the page behind it stays in sight, rather than the system
         // handing the whole app over to a page of its own with a small card at the foot of it.
-        .presentationDetents([.height(max(need + 120, 220))])
+        .presentationDetents([.height(max(need + 170, 240))])
         .presentationDragIndicator(.hidden)
         .presentationBackground(.clear)
     }
@@ -14034,48 +14034,58 @@ struct MusicScreen: View {
         Button {
             Vibe.shared.start(st)
         } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(c.onPrimaryContainer.opacity(0.14))
-                    IconView(ic: .wave, size: 22, color: c.onPrimaryContainer, w: 2.2)
+            VStack(alignment: .leading, spacing: 18) {
+                IconView(ic: .wave, size: 30, color: c.onPrimary, w: 2.4)
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(tx("My vibe")).font(F(30, .semibold))
+                        Text(tx("One song now, the next ones are a surprise")).font(F(13)).opacity(0.75).lineLimit(2)
+                    }
+                    Spacer(minLength: 8)
+                    IconView(ic: .play, size: 24, color: c.primary, solid: true)
+                        .frame(width: 60, height: 60)
+                        .background(Circle().fill(c.onPrimary))
                 }
-                .frame(width: 44, height: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(tx("My vibe")).font(F(16, .semibold)).foregroundColor(c.onPrimaryContainer)
-                    Text(tx("One song now, the next ones are a surprise"))
-                        .font(F(12))
-                        .foregroundColor(c.onPrimaryContainer.opacity(0.72))
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 4)
-                IconView(ic: .play, size: 18, color: c.onPrimaryContainer, solid: true)
             }
-            .padding(10)
+            .foregroundColor(c.onPrimary)
+            .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(c.primaryContainer))
-            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(RoundedRectangle(cornerRadius: 32, style: .continuous)
+                .fill(LinearGradient(colors: [c.primary, c.primary.opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing)))
         }
         .buttonStyle(Press(scale: 0.97))
+        .padding(.horizontal, 16)
+    }
+
+    func tile(_ title: String, _ count: Int, _ ic: Ic, _ on: Bool, _ a: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            IconView(ic: ic, size: 22, color: on ? c.onPrimaryContainer : c.primary)
+            Spacer(minLength: 0)
+            Text(title).font(F(14, .semibold)).lineLimit(1)
+            Text(songsText(count)).font(F(11.5)).opacity(0.7)
+        }
+        .foregroundColor(on ? c.onPrimaryContainer : c.onSurface)
+        .padding(14)
+        .frame(width: 124, height: 108, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(on ? c.primaryContainer : c.surfaceHigh))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            Haptic.tap()
+            withAnimation(Anim.soft) { a() }
+        }
     }
 
     var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Chip(title: tx("All songs"), on: list == nil) { sel = nil }
+            HStack(spacing: 10) {
+                tile(tx("All songs"), st.tracks.count, .music, list == nil) { sel = nil }
                 ForEach(st.playlists) { p in
-                    Chip(title: p.name, on: sel == p.id) { sel = p.id }
+                    tile(p.name, st.tracksIn(p.id).count, .playlist, sel == p.id) { sel = p.id }
                 }
-                HStack(spacing: 6) {
-                    IconView(ic: .plus, size: 16, color: c.primary, w: 2.4)
-                    Text(tx("Playlist")).font(F(14, .medium)).foregroundColor(c.primary)
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(c.primary, lineWidth: 1))
-                .onTapGesture {
+                tile(tx("New playlist"), 0, .plus, false) {
                     name = ""
                     pending = nil
-                    withAnimation(Anim.sheet) { sheet = .newList }
+                    sheet = .newList
                 }
             }
             .padding(.horizontal, 16)
@@ -14083,60 +14093,59 @@ struct MusicScreen: View {
     }
 
     var listHeader: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(list?.name ?? tx("All songs")).font(F(20, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
-                Text(songsText(shown.count)).font(F(13)).foregroundColor(c.onSurfaceVariant)
-            }
+        HStack(spacing: 8) {
+            Text(list?.name ?? tx("All songs")).font(F(20, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
             Spacer()
             if let l = list {
-                IconBtn(ic: .more, solid: true) { withAnimation(Anim.sheet) { sheet = .listMenu(l.id) } }
+                IconBtn(ic: .more, solid: true) { sheet = .listMenu(l.id) }
             }
+            IconBtn(ic: .shuffle, bg: c.surfaceHigh, fg: c.onSurface) { st.playAll(in: list?.id, shuffle: true) }
+            IconBtn(ic: .play, bg: c.primary, fg: c.onPrimary) { st.playAll(in: list?.id, shuffle: false) }
         }
-        .padding(.horizontal, 24)
-    }
-
-    var actions: some View {
-        HStack(spacing: 12) {
-            M3Button(title: tx("Play"), icon: .play, full: true, enabled: !shown.isEmpty) { st.playAll(in: list?.id, shuffle: false) }
-            M3Button(title: tx("Shuffle"), icon: .shuffle, style: .tonal, full: true, enabled: !shown.isEmpty) { st.playAll(in: list?.id, shuffle: true) }
-        }
-        .padding(.horizontal, 16)
+        .padding(.leading, 20)
+        .padding(.trailing, 12)
+        .padding(.top, 8)
     }
 
     @ViewBuilder func row(_ t: Track) -> some View {
         let on = pl.current == t.id
-        HStack(spacing: 14) {
-            HStack(spacing: 14) {
-                TrackCover(t: t, size: 52)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(t.title).font(F(16, .semibold)).foregroundColor(on ? c.primary : c.onSurface).lineLimit(1)
-                    Text((t.artist.isEmpty ? tx("Unknown artist") : t.artist) + "  " + clock(t.duration)).font(F(13)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+        HStack(spacing: 8) {
+            HStack(spacing: 12) {
+                TrackCover(t: t, size: 48)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t.title).font(F(15, .semibold)).foregroundColor(on ? c.primary : c.onSurface).lineLimit(1)
+                    Text(t.artist.isEmpty ? tx("Unknown artist") : t.artist).font(F(12.5)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                if on { IconView(ic: pl.playing ? .pause : .play, size: 20, color: c.primary, solid: true) }
+                if on {
+                    IconView(ic: pl.playing ? .pause : .play, size: 16, color: c.primary, solid: true)
+                } else {
+                    Text(clock(t.duration)).font(F(12)).monospacedDigit().foregroundColor(c.onSurfaceVariant)
+                }
             }
             .contentShape(Rectangle())
             .onTapGesture {
                 st.playTrack(t, in: list?.id)
                 st.push(.player)
             }
-            IconBtn(ic: .more, solid: true) { withAnimation(Anim.sheet) { sheet = .track(t.id) } }
+            IconBtn(ic: .more, solid: true) { sheet = .track(t.id) }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-        .transition(.scale(scale: 0.94).combined(with: .opacity))
+        .padding(.leading, 10)
+        .padding(.trailing, 2)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(on ? c.primaryContainer.opacity(0.35) : c.surfaceLow))
+        .padding(.horizontal, 12)
+        .transition(.opacity)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             ScrollView {
-                VStack(spacing: 14) {
+                LazyVStack(spacing: 8) {
                     wave
-                    chips
+                    chips.padding(.top, 8)
                     listHeader
-                    actions
                     ForEach(shown) { t in row(t) }
                     if shown.isEmpty {
                         Text(list == nil ? tx("No songs yet") : tx("This playlist is empty")).font(F(14)).foregroundColor(c.onSurfaceVariant).padding(.top, 30)
@@ -14146,24 +14155,15 @@ struct MusicScreen: View {
                 .animation(Anim.soft, value: shown.map { $0.id })
             }
         }
-        .overlay { sheetLayer }
+        .sheet(item: $sheet) { s in
+            sheetBody(s).environmentObject(st).environment(\.m3, c)
+        }
+        .onAppear { Vibe.shared.warm(st) }
         .fileImporter(isPresented: $picking, allowedContentTypes: [UTType.audio], allowsMultipleSelection: true) { res in
             if case .success(let urls) = res { st.addTracks(urls) }
         }
     }
 
-    @ViewBuilder var sheetLayer: some View {
-        if let s = sheet {
-            Color.black.opacity(0.4)
-                .ignoresSafeArea()
-                .onTapGesture { close() }
-                .transition(.opacity)
-            sheetBody(s).id(s.id).transition(Trans.sheet)
-        }
-    }
- 
-    /// A row of the song's menu: the action's own circle, the way Material 3 lists an item, then the name. The row is
-    /// 42 tall, so a menu of six actions is the height of three rows in a list, not six.
     @ViewBuilder func mRow(_ ic: Ic, _ t: String, _ col: Color? = nil, _ a: @escaping () -> Void) -> some View {
         HStack(spacing: 12) {
             ZStack {
@@ -15872,7 +15872,9 @@ struct ShrinkStack: Layout {
     func fitWidth(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
         var w: CGFloat = 0
         for s in subviews {
-            let x = s.sizeThatFits(.unspecified).width
+            var x = s.sizeThatFits(.unspecified).width
+            let room = min(proposal.width ?? CGFloat.infinity, cap)
+            if x > room { x = s.sizeThatFits(ProposedViewSize(width: room, height: nil)).width }
             if x.isFinite { w = max(w, x) }
         }
         let limit: CGFloat = min(proposal.width ?? CGFloat.infinity, cap)
@@ -29622,7 +29624,14 @@ enum MusicSearch {
         loadLock.lock()
         loading[vid] = (task, [step])
         loadLock.unlock()
-        let answer = await task.value
+        let answer = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            loadLock.lock()
+            let alone = (loading[vid]?.steps.count ?? 1) <= 1
+            loadLock.unlock()
+            if alone { task.cancel() }
+        }
         loadLock.lock()
         loading[vid] = nil
         loadLock.unlock()
@@ -29666,6 +29675,7 @@ enum MusicSearch {
                 // rather than the song, and the next one is another format of the same audio. An address refused as a
                 // client it was not signed for is asked for again as the other one before it is given up on.
                 for link in links where !tried.contains(link.absoluteString) {
+                    if Task.isCancelled { return (nil, reason(NSURLErrorCancelled)) }
                     tried.insert(link.absoluteString)
                     var file: URL? = nil
                     var code = 0
@@ -29893,10 +29903,10 @@ final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
         // A session of the background rather than one of the app: the system keeps a file coming in when the app is behind
         // another one, when the screen is locked and when the app is not running at all, which is what a song downloaded
         // into a pocket needs. A session of the app is suspended with the app, and a download used to stop exactly there.
-        let cfg = URLSessionConfiguration.background(withIdentifier: MediaFetcher.identifier)
-        cfg.isDiscretionary = false
-        cfg.sessionSendsLaunchEvents = true
+        let cfg = URLSessionConfiguration.default
         cfg.waitsForConnectivity = false
+        cfg.urlCache = nil
+        cfg.networkServiceType = .responsiveData
         // Each part of a file is a connection of its own, so as many at once as a song is cut into: sixteen parts of a
         // download are the fast ones, and the two the app keeps for what it browses would have them queue up.
         cfg.httpMaximumConnectionsPerHost = 16
@@ -29925,11 +29935,20 @@ final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
         let task = session.downloadTask(with: r)
         let key = UUID().uuidString
         task.taskDescription = key
-        return await withCheckedContinuation { cont in
-            lock.lock()
-            live[key] = (step, { url, code, total, fault in cont.resume(returning: (url, code, total, fault)) })
-            lock.unlock()
-            task.resume()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { cont in
+                lock.lock()
+                live[key] = (step, { url, code, total, fault in cont.resume(returning: (url, code, total, fault)) })
+                lock.unlock()
+                if Task.isCancelled, let one = take(task) {
+                    task.cancel()
+                    one.done(nil, -1, 0, NSURLErrorCancelled)
+                } else {
+                    task.resume()
+                }
+            }
+        } onCancel: {
+            task.cancel()
         }
     }
 
@@ -30143,6 +30162,10 @@ extension AppState {
             await MusicSearch.coverData(h.art, h.id)
         }
         let (src, why) = await MusicSearch.audioFile(h.id, step)
+        if Task.isCancelled {
+            art.cancel()
+            return tx("The download was interrupted")
+        }
         guard let src else {
             art.cancel()
             return why ?? tx("No audio for this song")
@@ -30282,7 +30305,22 @@ final class TrackLoads: ObservableObject {
         remember(h)
         withAnimation(Anim.soft) { items.insert(one, at: 0) }
         count()
-        Task { @MainActor in await run(one, h, st, play: play) }
+        jobs[one.id] = Task { @MainActor in
+            await run(one, h, st, play: play)
+            jobs[one.id] = nil
+        }
+    }
+
+    private var jobs: [UUID: Task<Void, Never>] = [:]
+
+    func cancel(_ one: TrackLoad) {
+        Haptic.light()
+        jobs[one.id]?.cancel()
+        jobs[one.id] = nil
+        forget(one.vid)
+        withAnimation(Anim.soft) { items.removeAll { $0.id == one.id } }
+        count()
+        Island.end(tx("The download was interrupted"))
     }
 
     /// A song that was on its way into the library, written down so it is finished on the next launch when the system
@@ -30369,6 +30407,7 @@ final class TrackLoads: ObservableObject {
                 Island.update(p, one.state, clock(p * max(one.duration, 0)), clock(max(one.duration, 0)), playing: false)
             }
         }
+        if Task.isCancelled { return }
         one.part = 1
         one.why = e
         one.phase = e == nil ? .done : .failed
@@ -30475,6 +30514,10 @@ struct TrackLoadRow: View {
                 IconView(ic: .info, size: 22, color: c.onErrorContainer).frame(width: 34, height: 34)
             } else {
                 M3Spinner(size: 20).frame(width: 34, height: 34)
+                IconView(ic: .close, size: 18, color: c.onSurfaceVariant)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Circle())
+                    .onTapGesture { TrackLoads.shared.cancel(u) }
             }
         }
         .padding(10)
@@ -30546,6 +30589,11 @@ struct LoadBar: View {
             } else {
                 M3Spinner(size: 18).frame(width: 22, height: 22)
             }
+            IconView(ic: .close, size: 16, color: c.onSurfaceVariant)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(c.surfaceHighest))
+                .contentShape(Circle())
+                .onTapGesture { loads.cancel(u) }
         }
         .padding(10)
         .padding(.trailing, 4)
@@ -31572,8 +31620,8 @@ final class Vibe: ObservableObject {
         watch()
         on = true
         open(st)
-        if let h = take() {
-            play(h, st)
+        if let i = songs.firstIndex(where: { MusicStream.cached($0.id) != nil }) {
+            play(songs.remove(at: i), st)
         } else if let t = st.tracks.randomElement() {
             now = MusicHit(id: t.id.uuidString, title: t.title, artist: t.artist, art: "", link: "", duration: t.duration)
             history = ([now].compactMap { $0 } + history).prefix(20).map { $0 }
@@ -31597,6 +31645,20 @@ final class Vibe: ObservableObject {
     }
 
     /// The next song of the wave: it starts as soon as it is in the library, and the ones after it are fetched behind it.
+    @MainActor
+    func warm(_ st: AppState) {
+        Task { @MainActor in
+            await fill(st)
+            prefetch()
+        }
+    }
+
+    private func prefetch() {
+        for h in songs.prefix(3) {
+            Task.detached(priority: .utility) { _ = await MusicSearch.audioFile(h.id) }
+        }
+    }
+
     @MainActor
     private func play(_ h: MusicHit, _ st: AppState) {
         state = st
@@ -31640,9 +31702,8 @@ final class Vibe: ObservableObject {
             link(st)
             // The one after the next is warmed into the cache of streams, so its own file starts at once as well: the wave
             // then runs two songs ahead rather than one.
-            if let h2 = songs.first {
-                Task { _ = await MusicSearch.audioFile(h2.id) }
-            }
+            await fill(st)
+            prefetch()
         }
     }
 
@@ -31792,7 +31853,7 @@ final class Vibe: ObservableObject {
         var out: [MusicHit] = []
         for h in found.shuffled() {
             let k = Vibe.key(h)
-            if disliked.contains(k) || liked.contains(k) || shown.contains(k) { continue }
+            if disliked.contains(k) || liked.contains(k) || shown.contains(k) || track(h, st) != nil { continue }
             if out.contains(where: { $0.id == h.id }) { continue }
             shown.insert(k)
             out.append(h)
@@ -31807,23 +31868,28 @@ final class Vibe: ObservableObject {
 
     /// What the wave is asked for: the singers the listener liked, then the ones in their library, and a few broad words
     /// when there is nothing yet. A seed is the name of a singer, so the songs of that singer are what the wave is made of.
+    /// Artists are drawn by weight: each song in the library counts once, each like counts three times.
     private func wave(_ st: AppState) -> [String] {
+        var score: [String: Int] = [:]
+        for t in st.tracks where !t.artist.isEmpty && t.artist.count < 60 {
+            score[t.artist.lowercased(), default: 0] += 1
+        }
+        for (a, n) in taste where n > 0 && !a.isEmpty { score[a, default: 0] += n * 3 }
         var names: [String] = []
-        var seen: Set<String> = []
-        for (a, n) in taste.sorted(by: { $0.value > $1.value }) where n > 0 && !a.isEmpty {
-            if seen.insert(a.lowercased()).inserted { names.append(a) }
+        while names.count < 3, !score.isEmpty {
+            var roll = Int.random(in: 0..<score.values.reduce(0, +))
+            for (a, n) in score {
+                roll -= n
+                if roll < 0 {
+                    names.append(a)
+                    score[a] = nil
+                    break
+                }
+            }
         }
-        let lib = st.tracks.map { $0.artist }.filter { !$0.isEmpty && $0.count < 60 }.shuffled()
-        for a in lib where names.count < 6 {
-            if seen.insert(a.lowercased()).inserted { names.append(a) }
-        }
-        if names.isEmpty { names = ["lofi", "indie", "phonk"] }
-        return Array(names.prefix(3))
+        return names.isEmpty ? ["lofi", "indie", "phonk"] : names
     }
 
-    /// The songs of one seed: the catalog is searched for the name, and the songs of the first singer the answer names are
-    /// taken, since the wave is made of singers rather than of words. A search that names no singer at all is a wave of the
-    /// songs themselves, which is what the second half of the answer holds.
     private static func seed(_ s: String, _ deep: Bool) async -> [MusicHit] {
         let found = await MusicSearch.find(s)
         guard deep else {
