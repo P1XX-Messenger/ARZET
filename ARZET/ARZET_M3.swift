@@ -1839,20 +1839,64 @@ struct IconShape: Shape {
     }
 }
 
+struct IconPressedKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var iconPressed: Bool {
+        get { self[IconPressedKey.self] }
+        set { self[IconPressedKey.self] = newValue }
+    }
+}
+
+/// Every icon of the app is alive: it draws itself when it shows up, squashes under a finger,
+/// hops when its colour changes (selected, liked) and morphs into the icon that replaces it.
 struct IconView: View {
     let ic: Ic
     var size: CGFloat = 24
     let color: Color
     var w: CGFloat = 2
     var solid = false
+    @Environment(\.iconPressed) private var pressed
+    @State private var drawn: CGFloat = 1
+    @State private var hop = false
+
     var body: some View {
-        Group {
-            if solid {
-                IconShape(ic: ic).fill(color)
+        let squash = pressed && !Anim.reduce
+        return ZStack {
+            if ic == .play || ic == .pause {
+                PlayPauseIcon(playing: ic == .pause, size: size, color: color)
             } else {
-                IconShape(ic: ic).stroke(color, style: StrokeStyle(lineWidth: w * size / 24, lineCap: .round, lineJoin: .round))
+                Group {
+                    if solid {
+                        IconShape(ic: ic).fill(color)
+                    } else {
+                        IconShape(ic: ic)
+                            .trim(from: 0, to: drawn)
+                            .stroke(color, style: StrokeStyle(lineWidth: w * size / 24, lineCap: .round, lineJoin: .round))
+                    }
+                }
+                .id(ic)
+                .transition(.scale(scale: 0.3).combined(with: .opacity))
             }
-        }.frame(width: size, height: size)
+        }
+        .frame(width: size, height: size)
+        .scaleEffect(squash ? 0.74 : (hop ? 1.22 : 1))
+        .rotationEffect(.degrees(squash ? -12 : (hop ? 8 : 0)))
+        .animation(Anim.bouncy, value: pressed)
+        .animation(Anim.bouncy, value: hop)
+        .animation(Anim.soft, value: ic)
+        .onAppear {
+            // Small marks (time, checks) stay still so long chats scroll smoothly.
+            guard !Anim.reduce, !solid, size >= 18 else { return }
+            drawn = 0
+            DispatchQueue.main.async {
+                withAnimation(.easeOut(duration: 0.45)) { drawn = 1 }
+            }
+        }
+        .onChange(of: color) { _ in
+            guard !Anim.reduce else { return }
+            hop = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { hop = false }
+        }
     }
 }
 
@@ -4176,6 +4220,7 @@ struct PressBody: View {
     var body: some View {
         let down = configuration.isPressed
         configuration.label
+            .environment(\.iconPressed, down)
             .scaleEffect(down && !rm ? scale : 1)
             .opacity(down ? (rm ? 0.7 : 0.88) : 1)
             .animation(down ? Anim.press : Anim.release, value: down)
@@ -4335,6 +4380,17 @@ struct OwnAvatar: View {
     }
 }
 
+struct MorphBack: View {
+    let playing: Bool
+    let size: CGFloat
+    let color: Color
+    var body: some View {
+        RoundedRectangle(cornerRadius: playing ? size * 0.34 : size / 2)
+            .fill(color)
+            .animation(Anim.morph, value: playing)
+    }
+}
+
 struct IconBtn: View {
     @Environment(\.m3) var c
     let ic: Ic
@@ -4346,7 +4402,7 @@ struct IconBtn: View {
         Button(action: action) {
             IconView(ic: ic, size: 24, color: fg ?? c.onSurfaceVariant, solid: solid)
                 .frame(width: 44, height: 44)
-                .background(Circle().fill(bg ?? Color.clear))
+                .background(MorphBack(playing: ic == .pause, size: 44, color: bg ?? Color.clear))
         }.buttonStyle(Press())
     }
 }
@@ -14025,76 +14081,56 @@ struct MusicScreen: View {
 
     func close() { withAnimation(Anim.sheet) { sheet = nil } }
 
+    @State var q = ""
+    @AppStorage("music.sort") var sort = 0
+
+    var sorted: [Track] {
+        switch sort {
+        case 1: return shown.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        case 2: return shown.sorted { $0.artist.localizedCaseInsensitiveCompare($1.artist) == .orderedAscending }
+        default: return Array(shown.reversed())
+        }
+    }
+
+    var found: [Track] {
+        let k = q.trimmingCharacters(in: .whitespaces)
+        guard !k.isEmpty else { return sorted }
+        return sorted.filter { $0.title.localizedCaseInsensitiveContains(k) || $0.artist.localizedCaseInsensitiveContains(k) }
+    }
+
     var header: some View {
         HStack(spacing: 4) {
             if !tab { IconBtn(ic: .back) { st.pop() } } else { Color.clear.frame(width: 12, height: 44) }
             Text(tx("Music")).font(F(24, .semibold)).foregroundColor(c.onSurface)
             Spacer()
-            // The wave itself: what it has played and what was said about those songs, which is where the taste of the
-            // listener is read rather than in the player that the wave starts.
-            IconBtn(ic: .wave) { st.push(.vibe) }
-            IconBtn(ic: .search) { st.push(.findMusic) }
+            IconBtn(ic: .down) { st.push(.findMusic) }
             IconBtn(ic: .plus, bg: c.primaryContainer, fg: c.onPrimaryContainer) { picking = true }
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 8)
     }
 
-    /// The wave of the app, above the songs of the library: a radio rather than a list of them. A tap starts one song at
-    /// once and opens the player on it, and the ones after it are picked behind the player, so nothing of them is known.
-    var wave: some View {
-        Button {
-            Vibe.shared.start(st)
-        } label: {
-            VStack(alignment: .leading, spacing: 18) {
-                IconView(ic: .wave, size: 30, color: c.onPrimary, w: 2.4)
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tx("My vibe")).font(F(30, .semibold))
-                        Text(tx("One song now, the next ones are a surprise")).font(F(13)).opacity(0.75).lineLimit(2)
-                    }
-                    Spacer(minLength: 8)
-                    IconView(ic: .play, size: 24, color: c.primary, solid: true)
-                        .frame(width: 60, height: 60)
-                        .background(Circle().fill(c.onPrimary))
-                }
+    func quick(_ ic: Ic, _ title: String, _ main: Bool, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) {
+            HStack(spacing: 8) {
+                IconView(ic: ic, size: 20, color: main ? c.onPrimary : c.onSurface, w: 2.2)
+                Text(title).font(F(15, .semibold)).foregroundColor(main ? c.onPrimary : c.onSurface).lineLimit(1)
             }
-            .foregroundColor(c.onPrimary)
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 32, style: .continuous)
-                .fill(LinearGradient(colors: [c.primary, c.primary.opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+            .frame(maxWidth: .infinity)
+            .frame(height: 52)
+            .background(Capsule().fill(main ? c.primary : c.surfaceHigh))
         }
-        .buttonStyle(Press(scale: 0.97))
-        .padding(.horizontal, 16)
-    }
-
-    func tile(_ title: String, _ count: Int, _ ic: Ic, _ on: Bool, _ a: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            IconView(ic: ic, size: 22, color: on ? c.onPrimaryContainer : c.primary)
-            Spacer(minLength: 0)
-            Text(title).font(F(14, .semibold)).lineLimit(1)
-            Text(songsText(count)).font(F(11.5)).opacity(0.7)
-        }
-        .foregroundColor(on ? c.onPrimaryContainer : c.onSurface)
-        .padding(14)
-        .frame(width: 124, height: 108, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(on ? c.primaryContainer : c.surfaceHigh))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            Haptic.tap()
-            withAnimation(Anim.soft) { a() }
-        }
+        .buttonStyle(Press(scale: 0.96))
     }
 
     var chips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
-                tile(tx("All songs"), st.tracks.count, .music, list == nil) { sel = nil }
+            HStack(spacing: 8) {
+                Chip(title: tx("All songs"), on: list == nil) { sel = nil }
                 ForEach(st.playlists) { p in
-                    tile(p.name, st.tracksIn(p.id).count, .playlist, sel == p.id) { sel = p.id }
+                    Chip(title: p.name, on: sel == p.id) { sel = p.id }
                 }
-                tile(tx("New playlist"), 0, .plus, false) {
+                Chip(title: "+ " + tx("Playlist"), on: false) {
                     name = ""
                     pending = nil
                     sheet = .newList
@@ -14104,67 +14140,93 @@ struct MusicScreen: View {
         }
     }
 
-    var listHeader: some View {
-        HStack(spacing: 8) {
-            Text(list?.name ?? tx("All songs")).font(F(20, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+    var info: some View {
+        HStack(spacing: 4) {
+            Text(songsText(found.count)).font(F(13)).foregroundColor(c.onSurfaceVariant)
             Spacer()
+            Button {
+                withAnimation(Anim.soft) { sort = (sort + 1) % 3 }
+            } label: {
+                Text([vl("Сначала новые", "Newest"), vl("По названию", "By title"), vl("По артисту", "By artist")][sort % 3])
+                    .font(F(13, .semibold)).foregroundColor(c.primary)
+                    .frame(height: 36)
+            }
+            .buttonStyle(Press())
             if let l = list {
                 IconBtn(ic: .more, solid: true) { sheet = .listMenu(l.id) }
             }
-            IconBtn(ic: .shuffle, bg: c.surfaceHigh, fg: c.onSurface) { st.playAll(in: list?.id, shuffle: true) }
-            IconBtn(ic: .play, bg: c.primary, fg: c.onPrimary) { st.playAll(in: list?.id, shuffle: false) }
         }
         .padding(.leading, 20)
-        .padding(.trailing, 12)
-        .padding(.top, 8)
+        .padding(.trailing, 16)
     }
 
-    @ViewBuilder func row(_ t: Track) -> some View {
+    func row(_ t: Track) -> some View {
         let on = pl.current == t.id
-        HStack(spacing: 8) {
+        return HStack(spacing: 4) {
             HStack(spacing: 12) {
-                TrackCover(t: t, size: 48)
+                TrackCover(t: t, size: 46)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(t.title).font(F(15, .semibold)).foregroundColor(on ? c.primary : c.onSurface).lineLimit(1)
-                    Text(t.artist.isEmpty ? tx("Unknown artist") : t.artist).font(F(12.5)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                    Text((t.artist.isEmpty ? tx("Unknown artist") : t.artist) + " · " + clock(t.duration))
+                        .font(F(12.5)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                if on {
-                    IconView(ic: pl.playing ? .pause : .play, size: 16, color: c.primary, solid: true)
-                } else {
-                    Text(clock(t.duration)).font(F(12)).monospacedDigit().foregroundColor(c.onSurfaceVariant)
-                }
+                if on { IconView(ic: pl.playing ? .pause : .play, size: 16, color: c.primary, solid: true) }
             }
             .contentShape(Rectangle())
             .onTapGesture {
-                st.playTrack(t, in: list?.id)
-                st.push(.player)
+                Haptic.tap()
+                if on {
+                    pl.toggle(t)
+                } else {
+                    // The queue follows the order on the screen.
+                    Player.shared.setContext(sorted.map { $0.id })
+                    Player.shared.start(t)
+                }
+            }
+            .onLongPressGesture {
+                Haptic.select()
+                sheet = .track(t.id)
             }
             IconBtn(ic: .more, solid: true) { sheet = .track(t.id) }
         }
         .padding(.leading, 10)
-        .padding(.trailing, 2)
-        .padding(.vertical, 8)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(on ? c.primaryContainer.opacity(0.35) : c.surfaceLow))
-        .padding(.horizontal, 12)
-        .transition(.opacity)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(on ? c.primaryContainer.opacity(0.35) : Color.clear))
+        .padding(.horizontal, 8)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             header
+            SearchBar(text: $q, hint: vl("Найти в моей музыке", "Search my music"))
+                .padding(.horizontal, 16)
             ScrollView {
-                LazyVStack(spacing: 8) {
-                    wave
-                    chips.padding(.top, 8)
-                    listHeader
-                    ForEach(shown) { t in row(t) }
-                    if shown.isEmpty {
-                        Text(list == nil ? tx("No songs yet") : tx("This playlist is empty")).font(F(14)).foregroundColor(c.onSurfaceVariant).padding(.top, 30)
+                LazyVStack(spacing: 2) {
+                    HStack(spacing: 10) {
+                        quick(.wave, tx("My vibe"), true) { Vibe.shared.start(st) }
+                        quick(.shuffle, tx("Shuffle"), false) { st.playAll(in: list?.id, shuffle: true) }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    chips
+                    info
+                    ForEach(found) { t in row(t) }
+                    if found.isEmpty {
+                        Text(!q.isEmpty ? tx("Nothing found") : (list == nil ? tx("No songs yet") : tx("This playlist is empty")))
+                            .font(F(14)).foregroundColor(c.onSurfaceVariant).padding(.top, 30)
+                        if !q.isEmpty {
+                            M3Button(title: vl("Искать в интернете", "Search online"), icon: .search, style: .tonal) { st.push(.findMusic) }
+                                .padding(.top, 8)
+                        }
                     }
                 }
-                .padding(.bottom, tab ? 150 : 60)
-                .animation(Anim.soft, value: shown.map { $0.id })
+                .padding(.bottom, 20)
+                .animation(Anim.soft, value: found.map { $0.id })
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                MiniBar().padding(.bottom, tab ? 66 : 0)
             }
         }
         .sheet(item: $sheet) { s in
@@ -16219,21 +16281,14 @@ struct MiniBar: View {
         .transition(Trans.dropTop)
     }
 
-    @ViewBuilder func ctl(_ ic: Ic, _ main: Bool, _ a: @escaping () -> Void) -> some View {
-        Group {
-            if ic == .play || ic == .pause {
-                PlayPauseIcon(playing: ic == .pause, size: 20, color: main ? c.onPrimary : c.onSurfaceVariant)
-            } else {
-                IconView(ic: ic, size: 20, color: main ? c.onPrimary : c.onSurfaceVariant)
-            }
+    func ctl(_ ic: Ic, _ main: Bool, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) {
+            IconView(ic: ic, size: 20, color: main ? c.onPrimary : c.onSurfaceVariant)
+                .frame(width: 38, height: 38)
+                .background(MorphBack(playing: ic == .pause, size: 38, color: main ? c.primary : Color.clear))
+                .contentShape(Circle())
         }
-        .frame(width: 38, height: 38)
-        .background(Circle().fill(main ? c.primary : Color.clear))
-        .contentShape(Circle())
-        .onTapGesture {
-            Haptic.tap()
-            a()
-        }
+        .buttonStyle(Press())
     }
 }
 
@@ -29441,8 +29496,8 @@ enum MusicSearch {
     /// comes before the rest, since a row shows the length by the title already.
     private static func artist(_ cols: [String]) -> String {
         guard cols.count > 1 else { return "" }
-        return cols[1].split(separator: "•").first.map(String.init)?
-            .trimmingCharacters(in: .whitespaces) ?? cols[1]
+        let parts = cols[1].split(separator: "•").map { $0.trimmingCharacters(in: .whitespaces) }
+        return parts.first { !["song", "video", "single", "ep", "album"].contains($0.lowercased()) } ?? ""
     }
 
     /// The catalog of YouTube Music itself, asked for songs only.
@@ -31014,7 +31069,7 @@ struct NowCard: View {
     @ViewBuilder func control(_ ic: Ic, _ size: CGFloat, _ a: @escaping () -> Void) -> some View {
         IconView(ic: ic, size: size, color: size > 30 ? c.onPrimary : c.onSurfaceVariant, w: 2.2)
             .frame(width: size + 22, height: size + 22)
-            .background(Circle().fill(size > 30 ? c.primary : c.surfaceHigh))
+            .background(MorphBack(playing: ic == .pause, size: size + 22, color: size > 30 ? c.primary : c.surfaceHigh))
             .contentShape(Circle())
             .onTapGesture(perform: a)
     }
@@ -31602,7 +31657,8 @@ final class Vibe: ObservableObject {
     @Published private(set) var cfg: [Int] = (store.array(forKey: "vibe.cfg") as? [Int]) ?? [0, 0, 0, 1]
     private(set) var curID: UUID? = nil
     private var seen: [String] = (store.array(forKey: "vibe.seen") as? [String]) ?? []
-    private var working = false
+    private var filling: Task<Void, Never>? = nil
+    private var gen = 0
     private var job: Task<Void, Never>? = nil
     private weak var state: AppState? = nil
     private var bag: Set<AnyCancellable> = []
@@ -31631,6 +31687,7 @@ final class Vibe: ObservableObject {
         job?.cancel()
         loading = true
         part = 0
+        why = nil
         Player.shared.pause()
         job = Task { @MainActor in
             for _ in 0..<5 {
@@ -31641,7 +31698,7 @@ final class Vibe: ObservableObject {
                 if Task.isCancelled { return }
             }
             loading = false
-            why = why ?? tx("Nothing found")
+            why = why ?? vl("Не удалось скачать песню, попробуй ещё раз", "Could not load a song, try again")
         }
     }
 
@@ -31689,6 +31746,7 @@ final class Vibe: ObservableObject {
         curID = t.id
         Player.shared.setContext([t.id])
         Player.shared.play(t)
+        why = nil
         loading = false
         history = Array(([h] + history.filter { $0.id != h.id }).prefix(20))
         await fill(st)
@@ -31794,63 +31852,85 @@ final class Vibe: ObservableObject {
     /// while the song that plays carries on.
     @MainActor
     func reset(_ st: AppState) {
-        withAnimation(Anim.soft) { songs = [] }
+        gen += 1
+        filling?.cancel()
+        filling = nil
+        songs = []
         why = nil
-        Task { await fill(st) }
+        Task { @MainActor in await fill(st) }
     }
 
-    /// Fills the wave: the catalog is asked for the songs of the singers the listener liked and of the ones in their
-    /// library, and nothing that was disliked or already handed over comes into it. The answers are asked for at the same
-    /// time, so a wave starts in one wait rather than in three.
+    /// One search at a time: whoever asks while it runs waits for it instead of finding the queue empty.
     @MainActor
     func fill(_ st: AppState) async {
-        guard !working, songs.count < 6 else { return }
-        working = true
+        if let t = filling {
+            await t.value
+            return
+        }
+        guard songs.count < 6 else { return }
+        let g = gen
         busy = true
-        why = nil
-        defer {
-            working = false
-            busy = false
-        }
-        let m = ["", " спокойные", " энергичные", " грустные"][cfg[2]] + ["", " на русском", " english"][cfg[1]]
-        let deep = cfg[0] == 0
-        var seeds: [String]
-        switch cfg[0] {
-        case 1: seeds = ["новинки инди", "малоизвестные исполнители", "свежая музыка"].map { $0 + m }
-        case 2: seeds = ["популярные песни", "хиты 2026", "топ чарт"].map { $0 + m }
-        default: seeds = wave(st) + (m.isEmpty ? [] : ["песни" + m])
-        }
-        let own = Set(st.tracks.map { $0.artist.lowercased() })
-        var found: [MusicHit] = []
-        await withTaskGroup(of: [MusicHit].self) { group in
-            // The first seed is looked into: its singer's whole list of songs is what the wave is made of, while the other
-            // seeds only add what a search of them answers, so a wave starts in a few answers rather than in a dozen.
-            for (i, s) in seeds.enumerated() {
-                group.addTask { await Vibe.seed(s, deep && i == 0) }
+        let t = Task { @MainActor in
+            await gather(st, g)
+            if g == gen {
+                busy = false
+                filling = nil
             }
-            for await list in group { found += list }
         }
-        var out: [MusicHit] = []
-        for h in found.shuffled() {
-            let k = Vibe.key(h)
-            if disliked.contains(k) || liked.contains(k) || seen.contains(k) || track(h, st) != nil || (cfg[0] == 1 && own.contains(h.artist.lowercased())) { continue }
-            if out.contains(where: { $0.id == h.id }) { continue }
-            seen.append(k)
-            out.append(h)
-            if out.count >= 24 { break }
+        filling = t
+        await t.value
+    }
+
+    @MainActor
+    private func gather(_ st: AppState, _ g: Int) async {
+        let en = cfg[1] == 2
+        let mood = (en ? ["", " chill", " upbeat", " sad"] : ["", " спокойные", " энергичные", " грустные"])[cfg[2]]
+        let lang = cfg[1] == 1 ? " на русском" : ""
+        let popular = en ? ["top hits", "popular songs", "viral hits"] : ["популярные песни", "хиты 2026", "топ чарт"]
+        let fresh = en ? ["new indie", "underrated songs", "new music"] : ["инди новинки", "новая музыка", "новинки недели"]
+        var queries: [String]
+        switch cfg[0] {
+        case 1: queries = fresh
+        case 2: queries = popular
+        default: queries = wave(st).filter { $0 != "song" }
         }
-        seen = Array(seen.suffix(600))
-        store.set(seen, forKey: "vibe.seen")
-        guard !out.isEmpty else {
+        queries = queries.map { cfg[0] == 0 ? $0 : $0 + mood + lang }
+        if cfg[0] == 0, !(mood + lang).isEmpty || en { queries.append((en ? "songs" : "песни") + mood + lang) }
+        var found = await Vibe.collect(queries)
+        if found.isEmpty { found = await Vibe.collect(popular) }
+        guard g == gen else { return }
+        let own = Set(st.tracks.map { $0.artist.lowercased() })
+        var ids: Set<String> = []
+        let pool = found.shuffled().filter {
+            !disliked.contains(Vibe.key($0)) && track($0, st) == nil && ids.insert($0.id).inserted
+        }
+        var out = pool.filter {
+            !seen.contains(Vibe.key($0)) && !liked.contains(Vibe.key($0)) && !(cfg[0] == 1 && own.contains($0.artist.lowercased()))
+        }
+        // Everything was heard already: old songs are better than silence.
+        if out.isEmpty {
             seen.removeAll()
+            out = pool
+        }
+        out = Array(out.prefix(24))
+        guard !out.isEmpty else {
             if songs.isEmpty { why = tx("Nothing found") }
             return
         }
+        seen = Array((seen + out.map { Vibe.key($0) }).suffix(600))
+        store.set(seen, forKey: "vibe.seen")
         withAnimation(Anim.soft) { songs += out }
     }
 
-    /// What the wave is asked for: the singers the listener liked, then the ones in their library, and a few broad words
-    /// when there is nothing yet. A seed is the name of a singer, so the songs of that singer are what the wave is made of.
+    private static func collect(_ queries: [String]) async -> [MusicHit] {
+        await withTaskGroup(of: [MusicHit].self) { group in
+            for q in queries { group.addTask { await MusicSearch.search(q).0 } }
+            var all: [MusicHit] = []
+            for await list in group { all += list }
+            return all
+        }
+    }
+
     /// Artists are drawn by weight: each song in the library counts once, each like counts three times.
     private func wave(_ st: AppState) -> [String] {
         var score: [String: Int] = [:]
@@ -31945,7 +32025,11 @@ struct VibeScreen: View {
                 HStack(spacing: 22) {
                     IconBtn(ic: .dislike, bg: c.surfaceHigh) { vibe.dislike(h, st) }
                     IconBtn(ic: pl.playing ? .pause : .play, bg: c.primary, fg: c.onPrimary) {
-                        if pl.playing { pl.pause() } else if vibe.on { pl.resume() } else { vibe.play(h, st) }
+                        if let id = vibe.curID, pl.current == id {
+                            if pl.playing { pl.pause() } else { pl.resume() }
+                        } else {
+                            vibe.play(h, st)
+                        }
                     }
                     IconBtn(ic: .next, bg: c.surfaceHigh) { vibe.start(st) }
                     IconBtn(ic: .like, bg: vibe.isLiked(h) ? c.primary : c.surfaceHigh, fg: vibe.isLiked(h) ? c.onPrimary : c.onSurfaceVariant) {
