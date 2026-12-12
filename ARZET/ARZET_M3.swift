@@ -1455,6 +1455,11 @@ enum Tr {
         "See the popular songs of the artist": "Посмотреть список популярных песен исполнителя",
         "What the singer is known for, and every song of them: the songs come from YouTube Music.": "Популярные треки исполнителя и все его песни: песни берутся из YouTube Music.",
         "Popular songs": "Популярные песни",
+        "One song now, the next ones are a surprise": "Одна песня сейчас, следующие — сюрприз",
+        "Play the wave": "Запустить волну",
+        "Recently in the wave": "Недавно в волне",
+        "The wave plays one song at once and picks the next behind it: what comes next is a surprise, and a like or a dislike is what turns it.": "Волна играет одну песню сразу и подбирает следующую за ней: что будет дальше — сюрприз, а лайк или дизлайк меняет подбор.",
+        "Tap Play the wave and a song starts at once: the ones after it are picked behind the player.": "Нажмите «Запустить волну» — песня начнёт играть сразу, а следующие подберутся за плеером.",
         "Piped and Invidious take no key: an address of an instance is enough, and the built-in ones are tried when it is left empty.": "Piped и Invidious не нужен ключ: достаточно адреса инстанса, а если поле пустое, пробуются встроенные."
     ]
 
@@ -9375,7 +9380,9 @@ struct PlayerView: View {
                 .frame(height: 40)
                 .background(Capsule().fill(c.surfaceHighest))
             Spacer()
-            round(.queue, c.tertiaryContainer, c.onTertiaryContainer) { withAnimation(Anim.sheet) { queue = true } }
+            if !Vibe.shared.on {
+                round(.queue, c.tertiaryContainer, c.onTertiaryContainer) { withAnimation(Anim.sheet) { queue = true } }
+            }
             round(.close, c.surfaceHighest, c.onSurfaceVariant) {
                 pl.stop()
                 st.pop()
@@ -9510,7 +9517,9 @@ struct PlayerView: View {
     }
 
     @ViewBuilder var queueLayer: some View {
-        if queue {
+        // The wave is a radio: reading the name of the song that comes next before it plays would be the list the wave is
+        // not, so its queue is not opened while it is on.
+        if queue && !Vibe.shared.on {
             Color.black.opacity(0.4)
                 .ignoresSafeArea()
                 .onTapGesture { withAnimation(Anim.sheet) { queue = false } }
@@ -14009,6 +14018,9 @@ struct MusicScreen: View {
             if !tab { IconBtn(ic: .back) { st.pop() } } else { Color.clear.frame(width: 12, height: 44) }
             Text(tx("Music")).font(F(24, .semibold)).foregroundColor(c.onSurface)
             Spacer()
+            // The wave itself: what it has played and what was said about those songs, which is where the taste of the
+            // listener is read rather than in the player that the wave starts.
+            IconBtn(ic: .wave) { st.push(.vibe) }
             IconBtn(ic: .search) { st.push(.findMusic) }
             IconBtn(ic: .plus, bg: c.primaryContainer, fg: c.onPrimaryContainer) { picking = true }
         }
@@ -14016,12 +14028,11 @@ struct MusicScreen: View {
         .padding(.vertical, 8)
     }
 
-    /// The wave of the app, above the songs of the library: a way of listening rather than a list of them, and the one
-    /// thing on the screen that is picked for the user rather than by them.
+    /// The wave of the app, above the songs of the library: a radio rather than a list of them. A tap starts one song at
+    /// once and opens the player on it, and the ones after it are picked behind the player, so nothing of them is known.
     var wave: some View {
         Button {
-            Haptic.select()
-            st.push(.vibe)
+            Vibe.shared.start(st)
         } label: {
             HStack(spacing: 12) {
                 ZStack {
@@ -14031,13 +14042,13 @@ struct MusicScreen: View {
                 .frame(width: 44, height: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tx("My vibe")).font(F(16, .semibold)).foregroundColor(c.onPrimaryContainer)
-                    Text(tx("Songs picked for your taste, from the whole service"))
+                    Text(tx("One song now, the next ones are a surprise"))
                         .font(F(12))
                         .foregroundColor(c.onPrimaryContainer.opacity(0.72))
                         .lineLimit(2)
                 }
                 Spacer(minLength: 4)
-                IconView(ic: .chevron, size: 18, color: c.onPrimaryContainer)
+                IconView(ic: .play, size: 18, color: c.onPrimaryContainer, solid: true)
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -29038,7 +29049,9 @@ enum MusicSearch {
     /// Every audio address an answer holds, best first, and only ones the library can decode: a song is listened to, so
     /// the picture is left out, and an mp4 keeps the file the player opens, unlike the webm stream beside it. An address
     /// that carries "n" is throttled by the host to a crawl — a song that takes a minute over it comes in seconds from
-    /// one without — so those come last, and the bitrate decides among each group.
+    /// one without — so those come last. Among the rest the format closest to 128 kbps is taken rather than the largest: the
+    /// same song at 256 kbps is twice the bytes of it at 128, and the difference is not heard on a phone, while the
+    /// download takes twice as long.
     private static func bestAudios(_ list: [[String: Any]]) -> [URL] {
         let found = list.compactMap { o -> (Bool, Double, String)? in
             guard let s = o["url"] as? String, !s.isEmpty else { return nil }
@@ -29047,7 +29060,19 @@ enum MusicSearch {
             let slow = s.range(of: "[?&]n=", options: .regularExpression) != nil
             return (slow, (o["bitrate"] as? NSNumber)?.doubleValue ?? 0, s)
         }
-        let sorted = found.sorted { a, b in a.0 == b.0 ? a.1 > b.1 : !a.0 }
+        // What a format costs: the distance of its bitrate from 128 kbps, and a stream of 48 kbps last of all, since it is
+        // the one that is heard as worse rather than smaller.
+        func cost(_ bitrate: Double) -> Double {
+            if bitrate <= 0 { return 64_000 }
+            if bitrate < 64_000 { return 1_000_000_000 - bitrate }
+            return abs(bitrate - 128_000)
+        }
+        let sorted = found.sorted { a, b in
+            if a.0 != b.0 { return !a.0 }
+            let ca = cost(a.1)
+            let cb = cost(b.1)
+            return ca == cb ? a.1 < b.1 : ca < cb
+        }
         return sorted.compactMap { URL(string: $0.2) }
     }
 
@@ -29520,12 +29545,35 @@ enum MusicSearch {
     /// The client of a headset, which answers a song with an address of its audio and asks for no token of its own.
     static let vrAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 11; en_US; Quest 3 Build/RQ3A.211001.001; ) gzip"
 
+    /// The addresses of a song that answered a few minutes ago, kept so a second fetch of the same song — the prefetch of the
+    /// next song of the wave, or a file that was refused — does not ask the catalog for its formats again. An address of the
+    /// video host lasts hours, and a kept one that is refused is answered by asking again, since the round behind it asks the
+    /// clients directly.
+    private static let linkLock = NSLock()
+    private static var linkCache: [String: ([URL], Date)] = [:]
+
+    private static func keptLinks(_ vid: String) -> [URL]? {
+        linkLock.lock()
+        defer { linkLock.unlock() }
+        guard let one = linkCache[vid], Date().timeIntervalSince(one.1) < 900 else { return nil }
+        return one.0
+    }
+
+    private static func keepLinks(_ vid: String, _ list: [URL]) {
+        guard !vid.isEmpty, !list.isEmpty else { return }
+        linkLock.lock()
+        if linkCache.count > 40 { linkCache.removeAll() }
+        linkCache[vid] = (list, Date())
+        linkLock.unlock()
+    }
+
     /// Every address of a song's audio, best first, asked for in all the ways there are at the same time: the phone app
     /// and the headset client of this connection, then the front-ends of the site. Each answer comes in about a second,
     /// and a song one of them is refused on is still answered for another, so racing them costs one answer instead of
     /// one timeout per way that fails: a refused client no longer adds its whole timeout before the one that works.
     static func audioCandidates(_ vid: String) async -> ([URL], String?) {
         guard !vid.isEmpty else { return ([], tx("No audio for this song")) }
+        if let kept = keptLinks(vid) { return (kept, nil) }
         var ways: [() async -> ([URL], String?)] = [
             { await audioLinks(vid, phoneClient) },
             { await audioLinks(vid, headsetClient) }
@@ -29538,6 +29586,7 @@ enum MusicSearch {
             for await (links, e) in group {
                 if !links.isEmpty {
                     group.cancelAll()
+                    keepLinks(vid, links)
                     return (links, nil)
                 }
                 if why == nil { why = e }
@@ -29681,7 +29730,11 @@ enum MusicSearch {
             if code == -1 { return (nil, -1, fault) }
             return await one(link, headers, step)
         }
-        let parts = 4
+        // The host gives each connection its own share of what it can send, so one file asked for in many parts at once comes
+        // in a few times faster than the same file over one connection. A part of about 512 KB is the unit that makes a song
+        // of four minutes arrive in a few seconds rather than in half a minute, and the count is kept between 8 and 16 so a
+        // short song is not cut into slivers and a long one still fills every connection.
+        let parts = min(16, max(8, Int((total + 524_287) / 524_288)))
         let share = (total + Int64(parts) - 1) / Int64(parts)
         let meter = Meter(parts, step)
         var got = [URL?](repeating: nil, count: parts)
@@ -29844,8 +29897,9 @@ final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
         cfg.isDiscretionary = false
         cfg.sessionSendsLaunchEvents = true
         cfg.waitsForConnectivity = false
-        // Each part of a file is a connection of its own, so more than the two the app keeps for what it browses.
-        cfg.httpMaximumConnectionsPerHost = 6
+        // Each part of a file is a connection of its own, so as many at once as a song is cut into: sixteen parts of a
+        // download are the fast ones, and the two the app keeps for what it browses would have them queue up.
+        cfg.httpMaximumConnectionsPerHost = 16
         cfg.timeoutIntervalForRequest = 30
         cfg.allowsExpensiveNetworkAccess = true
         cfg.allowsConstrainedNetworkAccess = true
@@ -31466,9 +31520,14 @@ struct ArtistScreen: View {
 final class Vibe: ObservableObject {
     static let shared = Vibe()
 
-    /// What the wave is made of now, in the order it was picked: the song that was liked or disliked goes at once, and the
-    /// next one of the same answer comes in its place when the list runs short.
+    /// The songs the wave has picked and not played yet, in the order it will play them. They are shown nowhere: the wave is
+    /// a radio rather than a list, so what plays now is all the listener knows and the next one is a surprise. A song that is
+    /// liked or disliked among them goes, and the one behind it takes its place.
     @Published var songs: [MusicHit] = []
+    /// What the wave is playing now, which its screen shows rather than a list of what comes next.
+    @Published private(set) var now: MusicHit? = nil
+    /// What the wave has played lately, newest first: a song that was played can be liked or disliked from there.
+    @Published private(set) var history: [MusicHit] = []
     @Published var busy = false
     @Published var why: String? = nil
     @Published private(set) var liked: Set<String> = Set(store.array(forKey: "vibe.liked") as? [String] ?? [])
@@ -31478,7 +31537,22 @@ final class Vibe: ObservableObject {
 
     /// The songs the wave has already handed over, so a new one is songs the listener has not been given yet.
     private var shown: Set<String> = []
+    /// Whether the wave is what the player is playing: its screen is a radio rather than a list, so the queue of the player
+    /// is not shown while it is — what comes next is a surprise, and reading its name first would be the list again.
+    @Published private(set) var on = false
+    /// Whether a song of the wave is on its way into the library: it is not in the player yet, so the queue of the player is
+    /// built once it is, and the next song of the wave is fetched behind it right after.
+    private var starting = false
+    /// The songs of the wave that are in the library, in the order the wave plays them: the queue of the one player, so the
+    /// next one follows the one that ends without the screen having to ask for it.
+    private var queue: [UUID] = []
     private var working = false
+    /// What is fetched behind the song that plays, so the next one starts at once when this one ends.
+    private var ahead: Task<Void, Never>? = nil
+    /// The app the wave plays in, kept weakly: the player moves on to the next song by itself, and the wave follows that
+    /// move rather than the screen it was started from.
+    private weak var state: AppState? = nil
+    private var bag: Set<AnyCancellable> = []
 
     /// A song is told apart by its title and its singer, since the address of the catalog is not a name and changes between
     /// the formats of the same audio.
@@ -31488,6 +31562,164 @@ final class Vibe: ObservableObject {
 
     func isDisliked(_ h: MusicHit) -> Bool { disliked.contains(Vibe.key(h)) }
 
+    /// The wave starts at once: one song plays and the player opens on it, and what comes after is picked behind it rather
+    /// than listed before it. A library with songs in it starts from one of them, so the player opens on a song the phone
+    /// already has instead of on a wait, and the wave's own first song is fetched while that one plays.
+    @MainActor
+    func start(_ st: AppState) {
+        Haptic.select()
+        state = st
+        watch()
+        on = true
+        open(st)
+        if let h = take() {
+            play(h, st)
+        } else if let t = st.tracks.randomElement() {
+            now = MusicHit(id: t.id.uuidString, title: t.title, artist: t.artist, art: "", link: "", duration: t.duration)
+            history = ([now].compactMap { $0 } + history).prefix(20).map { $0 }
+            queue = [t.id]
+            Player.shared.play(t)
+            prepare(st)
+        } else {
+            // A library with nothing in it and nothing picked yet: the first song of the wave is the only wait the wave has.
+            Task { @MainActor in
+                await fill(st)
+                if let h = take() { play(h, st) }
+            }
+        }
+    }
+
+    /// The page of the player, which a tap on the wave opens: a page that is already there stays as it is, so a second tap
+    /// on the wave does not open a second player over the first.
+    private func open(_ st: AppState) {
+        if let r = st.path.last, case .player = r.dest { return }
+        st.push(.player)
+    }
+
+    /// The next song of the wave: it starts as soon as it is in the library, and the ones after it are fetched behind it.
+    @MainActor
+    private func play(_ h: MusicHit, _ st: AppState) {
+        state = st
+        now = h
+        history = ([h] + history.filter { $0.id != h.id }).prefix(20).map { $0 }
+        if let t = track(h, st) {
+            queue = [t.id]
+            Player.shared.play(t)
+        } else {
+            // A song of the wave is downloaded once into the library, the way any song the app plays is: from there it plays
+            // without the service, and it is in the queue of the player like the rest.
+            queue = []
+            starting = true
+            TrackLoads.shared.start(h, st, play: true)
+        }
+        prepare(st)
+    }
+
+    /// The song after this one is fetched into the library and the one after that into the cache of streams, behind the song
+    /// that plays: the next one then starts at once when this one ends, which is what makes the wave a radio rather than a
+    /// list of waits. The file is fetched while the phone is in a pocket as well, since the wave keeps going there.
+    @MainActor
+    private func prepare(_ st: AppState) {
+        ahead?.cancel()
+        ahead = Task { @MainActor in
+            // A song of the wave that is coming into the library is not in the player for a few seconds: the queue is built
+            // once it plays, and the next song is fetched behind it right after.
+            var waited = 0.0
+            while starting, waited < 24 {
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                waited += 0.2
+            }
+            guard let cur = Player.shared.current ?? Player.shared.last else { return }
+            queue = [cur]
+            if songs.isEmpty { await fill(st) }
+            guard let h = take() else { return }
+            let hold = UIApplication.shared.beginBackgroundTask(withName: "vibe")
+            defer { UIApplication.shared.endBackgroundTask(hold) }
+            _ = await st.download(h)
+            if let t = track(h, st) { queue.append(t.id) }
+            link(st)
+            // The one after the next is warmed into the cache of streams, so its own file starts at once as well: the wave
+            // then runs two songs ahead rather than one.
+            if let h2 = songs.first {
+                Task { _ = await MusicSearch.audioFile(h2.id) }
+            }
+        }
+    }
+
+    /// The queue of the one player: the song that plays and the one of the wave fetched behind it. A song that is still
+    /// coming in is not in it, since a player can only play a file, and a song that ends without a next one stops there.
+    @MainActor
+    private func link(_ st: AppState) {
+        var ids: [UUID] = []
+        for id in queue where st.tracks.contains(where: { $0.id == id }) && !ids.contains(id) {
+            ids.append(id)
+        }
+        guard !ids.isEmpty else { return }
+        queue = ids
+        Player.shared.setContext(ids)
+    }
+
+    /// The player moving on to another song is what carries the wave on: the song after it is fetched, and the queue of the
+    /// player is widened with it. A song that was started from the library is not part of the wave, which ends there.
+    private func watch() {
+        guard bag.isEmpty else { return }
+        Player.shared.$current
+            .sink { [weak self] id in
+                guard let self, let id, self.state != nil else { return }
+                DispatchQueue.main.async {
+                    guard let st = self.state else { return }
+                    Task { @MainActor in self.moved(id, st) }
+                }
+            }
+            .store(in: &bag)
+    }
+
+    @MainActor
+    private func moved(_ id: UUID, _ st: AppState) {
+        if let i = queue.firstIndex(of: id), i > 0 {
+            advanced(id, st)
+            return
+        }
+        if queue.contains(id) { return }
+        if starting {
+            // The song of the wave that was coming into the library is the one that started: the wave goes on from it, and
+            // the task of the queue that was waiting for exactly this song carries it on.
+            starting = false
+            queue = [id]
+            on = true
+            return
+        }
+        // A song of the library was started: the listener left the wave for it, so nothing of the wave follows it.
+        on = false
+        ahead?.cancel()
+    }
+
+    @MainActor
+    private func advanced(_ id: UUID, _ st: AppState) {
+        guard queue.count > 1, let i = queue.firstIndex(of: id), i == 1 else { return }
+        queue.removeFirst(i)
+        if let t = st.tracks.first(where: { $0.id == id }) {
+            now = MusicHit(id: t.id.uuidString, title: t.title, artist: t.artist, art: "", link: "", duration: t.duration)
+            history = ([now].compactMap { $0 } + history.filter { $0.title != t.title })
+                .prefix(20).map { $0 }
+        }
+        prepare(st)
+    }
+
+    /// The track of the library a song of the wave stands for, when it is already there.
+    func track(_ h: MusicHit, _ st: AppState) -> Track? {
+        st.tracks.first {
+            $0.title.caseInsensitiveCompare(h.title) == .orderedSame
+                && $0.artist.caseInsensitiveCompare(h.artist) == .orderedSame
+        }
+    }
+
+    /// The song the wave plays next, which is never shown before it plays.
+    private func take() -> MusicHit? {
+        guard !songs.isEmpty else { return nil }
+        return songs.removeFirst()
+    }
+
     @MainActor
     func like(_ h: MusicHit, _ st: AppState) {
         liked.insert(Vibe.key(h))
@@ -31496,7 +31728,6 @@ final class Vibe: ObservableObject {
         save()
         drop(h)
         st.toast(tx("More of this in the wave"))
-        Task { await fill(st) }
     }
 
     @MainActor
@@ -31511,7 +31742,6 @@ final class Vibe: ObservableObject {
         save()
         drop(h)
         st.toast(tx("Not in the wave again"))
-        Task { await fill(st) }
     }
 
     private func save() {
@@ -31520,14 +31750,17 @@ final class Vibe: ObservableObject {
         store.set(taste, forKey: "vibe.taste")
     }
 
+    /// A song that was said to belong to the wave or not goes from what was picked and not played: a song already played
+    /// stays in the list of what was played, which is where the two arrows were pressed.
     private func drop(_ h: MusicHit) {
-        withAnimation(Anim.soft) { songs.removeAll { $0.id == h.id } }
+        withAnimation(Anim.soft) { songs.removeAll { $0.id == h.id && !h.id.isEmpty } }
     }
 
-    /// A new wave: what is on screen goes and the catalog is asked again, from the taste that was shown so far.
+    /// A new wave: what was picked and not played goes, and the catalog is asked again from the taste that was shown so far,
+    /// while the song that plays carries on.
     @MainActor
     func reset(_ st: AppState) {
-        guard !working else { return }
+        ahead?.cancel()
         withAnimation(Anim.soft) { songs = [] }
         why = nil
         Task { await fill(st) }
@@ -31649,7 +31882,7 @@ struct VibeScreen: View {
                 Text(tx("My vibe")).font(F(22, .bold)).foregroundColor(c.onPrimaryContainer)
                 Spacer(minLength: 4)
             }
-            Text(tx("The wave picks songs from the whole service for your taste. Like a song to hear more of it, dislike one to never hear it again."))
+            Text(tx("The wave plays one song at once and picks the next behind it: what comes next is a surprise, and a like or a dislike is what turns it."))
                 .font(F(13))
                 .foregroundColor(c.onPrimaryContainer.opacity(0.78))
                 .fixedSize(horizontal: false, vertical: true)
@@ -31658,7 +31891,7 @@ struct VibeScreen: View {
                 pill(.dislike, vibe.disliked.count, tx("Not for me"))
                 Spacer(minLength: 0)
             }
-            M3Button(title: tx("New wave"), icon: .loop, style: .filled, full: true) { vibe.reset(st) }
+            M3Button(title: tx("Play the wave"), icon: .play, style: .filled, full: true) { vibe.start(st) }
                 .padding(.top, 2)
         }
         .padding(16)
@@ -31733,46 +31966,38 @@ struct VibeScreen: View {
                 ScrollView {
                     VStack(spacing: 12) {
                         hero
-                        if vibe.busy && vibe.songs.isEmpty {
-                            HStack { Spacer(); M3Spinner(); Spacer() }.padding(.vertical, 40)
-                        } else {
-                            if let e = vibe.why {
-                                Text(e)
-                                    .font(F(14))
-                                    .foregroundColor(c.onErrorContainer)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(14)
-                                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.errorContainer))
+                        if let e = vibe.why {
+                            Text(e)
+                                .font(F(14))
+                                .foregroundColor(c.onErrorContainer)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(14)
+                                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.errorContainer))
+                        }
+                        if !vibe.history.isEmpty {
+                            HStack(spacing: 8) {
+                                Text(tx("Recently in the wave")).font(F(16, .semibold)).foregroundColor(c.onSurface)
+                                Spacer(minLength: 4)
+                                if vibe.busy { M3Spinner(size: 16) }
                             }
-                            if !vibe.songs.isEmpty {
-                                HStack(spacing: 8) {
-                                    Text(tx("For you")).font(F(16, .semibold)).foregroundColor(c.onSurface)
-                                    Spacer(minLength: 4)
-                                    if vibe.busy { M3Spinner(size: 16) }
-                                }
-                                .padding(.leading, 4)
-                            }
-                            ForEach(vibe.songs) { h in
+                            .padding(.leading, 4)
+                            ForEach(vibe.history) { h in
                                 row(h)
                                     .transition(.scale(scale: 0.96).combined(with: .opacity))
                             }
-                            if vibe.songs.isEmpty && vibe.why == nil && !vibe.busy {
-                                Text(tx("Tap New wave and the service is asked for songs that fit your taste."))
-                                    .font(F(14))
-                                    .foregroundColor(c.onSurfaceVariant)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.leading, 4)
-                                    .padding(.top, 8)
-                            }
+                        } else if !vibe.busy {
+                            Text(tx("Tap Play the wave and a song starts at once: the ones after it are picked behind the player."))
+                                .font(F(14))
+                                .foregroundColor(c.onSurfaceVariant)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.leading, 4)
+                                .padding(.top, 8)
                         }
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 80)
                 }
             }
-        }
-        .onAppear {
-            Task { await Vibe.shared.fill(st) }
         }
     }
 }
