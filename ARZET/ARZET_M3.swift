@@ -1411,7 +1411,17 @@ enum Tr {
         "No audio for this song": "Нет аудио для этой песни",
         "The service does not hand out its audio": "Сервис не отдаёт аудио",
         "Downloaded": "Скачано",
+        "Cover saved": "Обложка сохранена",
         "Already in the library": "Уже в библиотеке",
+        "Download": "Загрузка трека",
+        "Downloading": "Скачивание",
+        "Finding the audio": "Поиск аудио",
+        "In the library": "В библиотеке",
+        "Adding to the library": "Добавление в библиотеку",
+        "Not downloaded": "Не скачано",
+        "No downloads yet": "Загрузок пока нет",
+        "With time codes": "С тайм-кодами",
+        "Attach with time codes": "Прикрепить с тайм-кодами",
         "Piped and Invidious take no key: an address of an instance is enough, and the built-in ones are tried when it is left empty.": "Piped и Invidious не нужен ключ: достаточно адреса инстанса, а если поле пустое, пробуются встроенные."
     ]
 
@@ -2115,7 +2125,7 @@ struct AvatarCfg: Codable {
     }
 }
 
-enum Dest { case chat(UUID), info(UUID), note(UUID), avatar, player, eq, myProfile, music, qr, scan, search, wallpaper(UUID?), gifLibrary, security, folders, archive, comments(UUID, UUID), sessions, blocked, privacy, deleteAccount, members(UUID), invites(UUID), rights(UUID), modQueue(UUID), myReports, stickerShop, verify(UUID?), terms, templates, chatSound(UUID), rulesEdit(UUID), bubbleStyle, navSettings, settingsCat(Int), saved, myFrames, findMusic, shake }
+enum Dest { case chat(UUID), info(UUID), note(UUID), avatar, player, eq, myProfile, publicProfile, music, qr, scan, search, wallpaper(UUID?), gifLibrary, security, folders, archive, comments(UUID, UUID), sessions, blocked, privacy, deleteAccount, members(UUID), invites(UUID), rights(UUID), modQueue(UUID), myReports, stickerShop, verify(UUID?), terms, templates, chatSound(UUID), rulesEdit(UUID), bubbleStyle, navSettings, settingsCat(Int), saved, myFrames, findMusic, shake }
 
 struct Route: Identifiable {
     let id = UUID()
@@ -2336,6 +2346,17 @@ final class Player: NSObject, ObservableObject {
 
     @Published var current: UUID? = nil
     @Published var last: UUID? = nil
+    /// What stood in the way of a song being played, when a file would not open: the page of the player says it rather
+    /// than closing again without a word.
+    @Published var why: String? = nil
+    /// Whether the song of the moment is played by the player of the system rather than by the engine: the audio of the
+    /// video host is a live stream, which the engine of the library opens as no audio at all. The page of the player is
+    /// the same for both, and the keys that only the engine has are left out of it for such a song.
+    @Published private(set) var direct = false
+    private let av = AVPlayer()
+    private var avObs: Any? = nil
+    private var avEnd: NSObjectProtocol? = nil
+    private var avFail: NSObjectProtocol? = nil
     @Published var playing = false
     @Published var progress: Double = 0
     @Published var duration: Double = 0
@@ -2597,10 +2618,17 @@ final class Player: NSObject, ObservableObject {
     }
 
     func play(_ t: Track, reshuffle: Bool = true) {
-        // One song plays at a time: a song of the library takes the sound from a song being previewed.
-        StreamPreview.shared.stop()
+        // One song plays at a time, and it is this player that plays it: a song of the service goes into the library
+        // before it is listened to, so there is nothing else on the app that makes a sound.
         halt()
-        guard let f = try? AVAudioFile(forReading: Disk.url(t.file)) else { return }
+        // A file the engine cannot read is played by the player of the system rather than left silent: the audio of the
+        // video host is a live stream, which the engine of the library opens as no audio at all while the player of the
+        // system decodes it as it comes. A song whose file neither can open says why on the page of the player.
+        guard let f = try? AVAudioFile(forReading: Disk.url(t.file)) else {
+            directPlay(t)
+            return
+        }
+        why = nil
         let s = AVAudioSession.sharedInstance()
         try? s.setCategory(.playback)
         try? s.setActive(true)
@@ -2638,7 +2666,11 @@ final class Player: NSObject, ObservableObject {
     func pause() {
         guard playing else { return }
         endFade()
-        node.pause()
+        if direct {
+            av.pause()
+        } else {
+            node.pause()
+        }
         playing = false
         stopTimer()
         nowPlaying()
@@ -2648,6 +2680,12 @@ final class Player: NSObject, ObservableObject {
         guard current != nil else { return }
         endFade()
         try? AVAudioSession.sharedInstance().setActive(true)
+        if direct {
+            av.play()
+            playing = true
+            nowPlaying()
+            return
+        }
         var restarted = false
         if !engine.isRunning {
             try? engine.start()
@@ -2662,8 +2700,16 @@ final class Player: NSObject, ObservableObject {
     }
 
     func seek(_ f: Double) {
-        guard let file = file, current != nil else { return }
         let v = min(max(f, 0), 1)
+        if direct {
+            guard current != nil else { return }
+            av.seek(to: CMTime(seconds: v * duration, preferredTimescale: 600),
+                     toleranceBefore: .zero, toleranceAfter: .zero)
+            progress = v
+            nowPlaying()
+            return
+        }
+        guard let file = file, current != nil else { return }
         let target = min(AVAudioFramePosition(Double(file.length) * v), max(file.length - 1, 0))
         let was = playing
         endFade()
@@ -2676,9 +2722,58 @@ final class Player: NSObject, ObservableObject {
         nowPlaying()
     }
 
+    /// A song the engine cannot read, played by the player of the system as it comes. Its own clock says where the song
+    /// has got to, and its end moves on to the next one, so a song of the service behaves like a song of the library
+    /// on the page of the player and on the lock screen, without the pitch, the equaliser and the crossfade.
+    private func directPlay(_ t: Track) {
+        directStop()
+        let item = AVPlayerItem(url: Disk.url(t.file))
+        av.automaticallyWaitsToMinimizeStalling = false
+        av.replaceCurrentItem(with: item)
+        direct = true
+        avObs = av.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { [weak self] time in
+            guard let self else { return }
+            let d = item.duration.seconds
+            if d.isFinite, d > 0, abs(d - self.duration) > 0.5 { self.duration = d }
+            if self.duration > 0 { self.progress = min(max(time.seconds / self.duration, 0), 1) }
+        }
+        avEnd = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            self?.finished()
+        }
+        // A file that is neither audio nor a stream, which the system gives up on, says so rather than playing silence.
+        avFail = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            self.stop()
+            self.why = tx("This song cannot be played here")
+        }
+        let s = AVAudioSession.sharedInstance()
+        try? s.setCategory(.playback)
+        try? s.setActive(true)
+        av.play()
+        why = nil
+        current = t.id
+        last = t.id
+        playing = true
+        progress = 0
+        duration = max(t.duration, 0)
+        nowPlaying()
+    }
+
+    private func directStop() {
+        av.pause()
+        if let o = avObs { av.removeTimeObserver(o) }
+        avObs = nil
+        for e in [avEnd, avFail] { if let e { NotificationCenter.default.removeObserver(e) } }
+        avEnd = nil
+        avFail = nil
+        av.replaceCurrentItem(with: nil)
+        direct = false
+    }
+
     private func halt() {
         BassMeter.shared.release(engine)
         endFade()
+        directStop()
         token += 1
         node.stop()
         xnode.stop()
@@ -2862,6 +2957,16 @@ enum Meta {
         let arts = AVMetadataItem.metadataItems(from: items, filteredByIdentifier: .commonIdentifierArtwork)
         if let it = arts.first, let d = try? await it.load(.dataValue) { m.art = d }
         return m
+    }
+}
+
+/// A file the engine of the library can open. The audio of the video host is a live stream: an mp4 written in fragments,
+/// whose index the engine reads as no audio at all, so the index of such a song is played by the player of the system
+/// rather than by the engine, and the two say the same thing of it.
+enum Audio {
+    /// Whether the engine of the library opens a file at all.
+    static func readable(_ u: URL) -> Bool {
+        (try? AVAudioFile(forReading: u)) != nil
     }
 }
 
@@ -4833,12 +4938,69 @@ struct ChatRow: View {
     }
 }
 
+/// One circle of the frames row on its way out of the bar: at `t = 0` it sits (small) on the spot of its folded twin in
+/// the bar, at `t = 1` it is a tile of the row. `t` is the animated value, so every frame of the spring is computed here
+/// and the circles leave one after another instead of all at once. A little overshoot past 1 is what makes it spring.
+struct StoryFly: ViewModifier, Animatable {
+    var t: CGFloat
+    let index: Int
+    let dx: CGFloat
+    let dy: CGFloat
+    let miniCount: Int
+    let startScale: CGFloat
+    let anchorY: CGFloat
+
+    var animatableData: CGFloat {
+        get { t }
+        set { t = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let delay = 0.05 * CGFloat(min(index, 4))
+        let p = max((t - delay) / (1 - delay), 0)
+        let lead = index < miniCount
+        // The first circles trade places with their twins in the bar over the first few percent. The rest come out from
+        // behind the last of them: smaller, and only once they have left it, so they never show through it.
+        let swap = min(max(t / 0.06, 0), 1)
+        let grow = min(max((p - 0.35) * 3, 0), 1)
+        let from = lead ? startScale : startScale * 0.6
+        content
+            .scaleEffect(from + (1 - from) * p, anchor: UnitPoint(x: 0.5, y: anchorY))
+            .offset(x: dx * (1 - p), y: dy * (1 - p))
+            .opacity(Double(lead ? swap : grow))
+    }
+}
+
+/// Fades a piece in (or out, when `from > to`) between two points of the same animated `t`: the labels that come up
+/// once the circles are nearly in place, and the twins in the bar that give way at the very start.
+struct StoryStage: ViewModifier, Animatable {
+    var t: CGFloat
+    let from: CGFloat
+    let to: CGFloat
+
+    var animatableData: CGFloat {
+        get { t }
+        set { t = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.opacity(Double(min(max((t - from) / (to - from), 0), 1)))
+    }
+}
+
+/// How far the list of chats has been scrolled, which is what folds the top of it: the big top of the list rolls away
+/// with the list, and a bar of one line takes its place rather than being drawn over it half way.
 struct ChatsView: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
     @ObservedObject var spy = SpyGuard.shared
     @State var q = ""
     @State var fid: UUID? = nil
+    /// How far the list has been pulled down past its top, in points: it is what lifts the rail out of the bar.
+    @State var pull: CGFloat = 0
+    /// Whether the row of frames is out of the bar: a pull past the threshold opens it and it stays until the list is
+    /// scrolled away or the row is swiped up.
+    @State var railOpen = false
     var inSplit = false
     @Namespace var chipNS
     var folder: ChatFolder? { st.folders.first(where: { $0.id == fid }) }
@@ -4851,88 +5013,229 @@ struct ChatsView: View {
         let a = st.activeChats.filter { match($0) }
         return a.filter { $0.pinned } + a.filter { !$0.pinned }
     }
+
+    func searchCircle(_ d: CGFloat) -> some View {
+        IconView(ic: .search, size: 18, color: c.onSurfaceVariant)
+            .frame(width: d, height: d)
+            .background(Circle().fill(c.surfaceHigh))
+            .contentShape(Circle())
+            .onTapGesture { st.push(.search) }
+    }
+
+    var moreButton: some View {
+        IconView(ic: .more, size: 22, color: c.onSurfaceVariant)
+            .frame(width: 32, height: 38)
+            .contentShape(Rectangle())
+            .onTapGesture(coordinateSpace: .global) { p in
+                let any = st.chats.contains { $0.unread > 0 }
+                // The menu stands by the button that opened it, so the list under it is still read.
+                st.menu(nil, [M3MenuItem(title: tx("Read all"), icon: .check, disabled: !any) { st.readAllChats() }], at: p)
+            }
+            .accessibilityLabel(tx("Read all"))
+    }
+
+    /// A face of the rail, at the size the folded bar has room for: the ring follows the blob of the face, so it stays
+    /// the same distance from it all the way round. It has the proportions of a tile of the row, so the two trade
+    /// places without a jump.
+    func miniFace(_ key: String, _ hue: Double, _ kind: Kind) -> some View {
+        let shape = Blob(rawValue: (Int(hue) / 10) % 5) ?? .cookie12
+        let unseen = st.frameUnseen(key)
+        return ZStack {
+            BlobShape(kind: shape)
+                .stroke(unseen ? c.primary : c.outlineVariant.opacity(0.7), lineWidth: unseen ? 1.7 : 1.4)
+                .frame(width: 38, height: 38)
+            Avatar(name: st.frameAuthorName(key), hue: hue, kind: kind, size: 33)
+        }
+        .frame(width: 38, height: 38)
+    }
+
+    /// Where the folded circles start in the bar: the 16 points of its padding, the title and the 10 points after it.
+    /// It is worked out from the same font as the title rather than read back from the screen, so it is right from the
+    /// first frame and in every language.
+    var miniX: CGFloat {
+        let font = UIFont.systemFont(ofSize: 24, weight: .semibold)
+        let w = (tx("Chats") as NSString).size(withAttributes: [.font: font, .kern: -0.2]).width
+        return 16 + w + 10
+    }
+
+    /// How many circles the folded bar keeps: the way in to a shake, the user's own frame and, if there is one, somebody else's.
+    var miniCount: Int { st.frameAuthors.contains(where: { $0 != Identity.id }) ? 3 : 2 }
+
+    /// How far the row of frames is out of the bar: it follows the finger while the list is pulled, and once the pull has
+    /// opened it, it is 1. It is the one number the circles of the row and their twins in the bar are drawn from.
+    var railT: CGFloat { railOpen ? 1 : min(pull / 70, 1) }
+
+    func openRail() {
+        guard !railOpen else { return }
+        Haptic.select()
+        withAnimation(Anim.expressive) { railOpen = true }
+    }
+
+    func closeRail() {
+        guard railOpen else { return }
+        Haptic.light()
+        withAnimation(Anim.expressive) { railOpen = false }
+    }
+
+    /// The three circles the folded bar keeps: the way in to a shake, the user's own frame and one of somebody else's.
+    /// They sit still while the list moves under them, and each of them opens the frames of its author as a carousel.
+    @ViewBuilder var miniRail: some View {
+        HStack(spacing: 6) {
+            ZStack {
+                Circle().stroke(c.tertiaryContainer.opacity(0.9), lineWidth: 1.4).frame(width: 38, height: 38)
+                ZStack {
+                    Circle().fill(c.tertiaryContainer)
+                    IconView(ic: .shuffle, size: 15, color: c.onTertiaryContainer, w: 2)
+                }
+                .frame(width: 33, height: 33)
+            }
+            .frame(width: 38, height: 38)
+            .contentShape(Circle())
+            .onTapGesture {
+                Haptic.select()
+                st.push(.shake)
+            }
+            .accessibilityLabel(tx("Shake-shake"))
+            ZStack {
+                BlobShape(kind: Blob(rawValue: st.avatar.shape) ?? .cookie12)
+                    .stroke(c.outlineVariant.opacity(0.7), lineWidth: 1.4)
+                    .frame(width: 38, height: 38)
+                OwnAvatar(size: 33)
+            }
+            .frame(width: 38, height: 38)
+            .contentShape(Circle())
+            .onTapGesture {
+                Haptic.select()
+                st.openFrames(Identity.id)
+            }
+            .accessibilityLabel(tx("Your frame"))
+            if let other = st.frameAuthors.first(where: { $0 != Identity.id }) {
+                miniFace(other, st.frameAuthorHue(other), st.frameAuthorKind(other))
+                    .contentShape(Circle())
+                    .onTapGesture {
+                        Haptic.select()
+                        st.openFrames(other)
+                    }
+                    .accessibilityLabel(st.frameAuthorName(other))
+            }
+        }
+    }
+
+    /// The top of every screen of chats: one line with the title, the three circles of the rail, the search and the
+    /// menu, on a surface of its own so the rows that pass under it are not read through it.
+    var thinHead: some View {
+        HStack(spacing: 10) {
+            Text(tx("Chats"))
+                .font(.system(size: 24, weight: .semibold))
+                .kerning(-0.2)
+                .foregroundColor(c.onSurface)
+                .fixedSize()
+            miniRail
+                .modifier(StoryStage(t: railT, from: 0.06, to: 0))
+                .allowsHitTesting(railT < 0.02)
+            Spacer(minLength: 4)
+            searchCircle(38)
+            moreButton
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 56)
+        .background(
+            c.surface
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(c.outlineVariant.opacity(0.45)).frame(height: 1)
+                }
+                .ignoresSafeArea(edges: .top)
+        )
+    }
+
     var body: some View {
         let _ = CrashMark.set("screen.chats")
-        ZStack(alignment: .bottomTrailing) {
-            ScrollView {
-                LazyVStack(spacing: 4) {
-                    HStack(spacing: 10) {
-                        Text(tx("Chats")).font(F(28, .semibold)).kerning(-0.3).foregroundColor(c.onSurface).fixedSize()
-                        Spacer(minLength: 4)
-                        HStack(spacing: 7) {
-                            IconView(ic: .search, size: 17, color: c.onSurfaceVariant)
-                            Text(tx("Search")).font(F(14)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
-                            Spacer(minLength: 0)
+        VStack(spacing: 0) {
+            // The bar of one line is what the screen starts with, exactly as the app opens: the title, the three circles
+            // of the rail, the search and the menu. Pulling the list down lifts the whole rail of frames out under it and
+            // a pull past the end opens them as a carousel.
+            thinHead.zIndex(1)
+            // The row of frames. Folded, it is the three small circles of the bar; pulled, they come apart and fly out
+            // of the bar into a row with their names under them, and the list is pushed down by exactly that row.
+            // Closed, it takes no room and does not answer touches; the circles of the bar do.
+            FramesRail(t: railT, miniX: miniX, miniCount: miniCount)
+                .frame(height: FramesRail.height)
+                .frame(height: railOpen ? FramesRail.height : 0, alignment: .top)
+                .allowsHitTesting(railOpen)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 14)
+                        .onEnded { v in
+                            if v.translation.height < -22, abs(v.translation.height) > abs(v.translation.width) { closeRail() }
                         }
-                        .padding(.horizontal, 13)
-                        .frame(maxWidth: 186)
-                        .frame(height: 38)
-                        .background(Capsule().fill(c.surfaceHigh))
-                        .contentShape(Capsule())
-                        .onTapGesture { st.push(.search) }
-                        IconView(ic: .more, size: 22, color: c.onSurfaceVariant)
-                            .frame(width: 32, height: 38)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                let any = st.chats.contains { $0.unread > 0 }
-                                st.menu(nil, [M3MenuItem(title: tx("Read all"), icon: .check, disabled: !any) { st.readAllChats() }])
+                )
+                .zIndex(2)
+            ZStack(alignment: .bottomTrailing) {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        if st.hiddenOn {
+                            HStack(spacing: 10) {
+                                IconView(ic: .eye, size: 20, color: c.onSecondaryContainer)
+                                Text(tx("Hidden chats are visible")).font(F(14, .medium)).foregroundColor(c.onSecondaryContainer)
+                                Spacer()
+                                Text(tx("Hide")).font(F(14, .semibold)).foregroundColor(c.primary).onTapGesture { st.lockHidden() }
                             }
-                            .accessibilityLabel(tx("Read all"))
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 10)
-                    .padding(.bottom, 6)
-                    FramesRail()
-                    if st.hiddenOn {
-                        HStack(spacing: 10) {
-                            IconView(ic: .eye, size: 20, color: c.onSecondaryContainer)
-                            Text(tx("Hidden chats are visible")).font(F(14, .medium)).foregroundColor(c.onSecondaryContainer)
-                            Spacer()
-                            Text(tx("Hide")).font(F(14, .semibold)).foregroundColor(c.primary).onTapGesture { st.lockHidden() }
+                            .padding(.horizontal, 16)
+                            .frame(height: 46)
+                            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.secondaryContainer))
+                            .padding(.horizontal, 16)
                         }
-                        .padding(.horizontal, 16)
-                        .frame(height: 46)
-                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.secondaryContainer))
-                        .padding(.horizontal, 16)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                Chip(title: tx("All"), on: folder == nil, slide: chipNS) { fid = nil }
+                                ForEach(st.folders) { fo in
+                                    Chip(title: fo.name, on: fid == fo.id, slide: chipNS) { fid = fo.id }
+                                }
+                                HStack(spacing: 6) {
+                                    IconView(ic: .folder, size: 16, color: c.primary, w: 2.2)
+                                    Text(st.folders.isEmpty ? tx("New folder") : tx("Edit")).font(F(14, .medium)).foregroundColor(c.primary)
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(height: 34)
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(c.primary, lineWidth: 1))
+                                .onTapGesture { st.push(.folders) }
+                            }.padding(.horizontal, 16)
+                        }.padding(.vertical, 6)
+                        MiniBar()
+                        if !st.archivedChats.isEmpty && folder == nil && q.isEmpty { ArchiveRow() }
+                        ForEach(list) { ch in
+                            ChatRow(chat: ch, inSplit: inSplit)
+                                .blur(radius: spy.hidden ? 12 : 0)
+                                .animation(Anim.fade, value: spy.hidden)
+                                .transition(Trans.row)
+                        }
+                        if list.isEmpty { Text(tx("Nothing found")).font(F(15)).foregroundColor(c.onSurfaceVariant).padding(.top, 40) }
                     }
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            Chip(title: tx("All"), on: folder == nil, slide: chipNS) { fid = nil }
-                            ForEach(st.folders) { fo in
-                                Chip(title: fo.name, on: fid == fo.id, slide: chipNS) { fid = fo.id }
-                            }
-                            HStack(spacing: 6) {
-                                IconView(ic: .folder, size: 16, color: c.primary, w: 2.2)
-                                Text(st.folders.isEmpty ? tx("New folder") : tx("Edit")).font(F(14, .medium)).foregroundColor(c.primary)
-                            }
-                            .padding(.horizontal, 14)
-                            .frame(height: 34)
-                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(c.primary, lineWidth: 1))
-                            .onTapGesture { st.push(.folders) }
-                        }.padding(.horizontal, 16)
-                    }.padding(.vertical, 6)
-                    MiniBar()
-                    if !st.archivedChats.isEmpty && folder == nil && q.isEmpty { ArchiveRow() }
-                    ForEach(list) { ch in
-                        ChatRow(chat: ch, inSplit: inSplit)
-                            .blur(radius: spy.hidden ? 12 : 0)
-                            .animation(Anim.fade, value: spy.hidden)
-                            .transition(Trans.row)
-                    }
-                    if list.isEmpty { Text(tx("Nothing found")).font(F(15)).foregroundColor(c.onSurfaceVariant).padding(.top, 40) }
+                    .padding(.bottom, 160)
+                    .animation(Anim.soft, value: list.map { $0.id })
                 }
-                .padding(.bottom, 160)
-                .animation(Anim.soft, value: list.map { $0.id })
+                // A pull on the list is not a scroll: past the top it is a drag that brings the circles out of the bar,
+                // and past the threshold the row stays open. Scrolling the list away folds it back into the bar.
+                .onScrollGeometryChange(for: CGFloat.self) { geo in
+                    geo.contentOffset.y + geo.contentInsets.top
+                } action: { _, y in
+                    let n = max(-y, 0)
+                    if abs(n - pull) > 0.5 { pull = n }
+                    if n > 70, !railOpen {
+                        openRail()
+                    } else if railOpen, y > 10 {
+                        closeRail()
+                    }
+                }
+                Button { withAnimation(Anim.sheet) { st.newSheet = true } } label: {
+                    IconView(ic: .edit, size: 26, color: c.onPrimaryContainer)
+                        .frame(width: 60, height: 60)
+                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.primaryContainer))
+                        .shadow(color: Color.black.opacity(0.2), radius: 10, x: 0, y: 4)
+                }
+                .buttonStyle(Press())
+                .padding(.trailing, 20)
+                .padding(.bottom, 104)
             }
-            Button { withAnimation(Anim.sheet) { st.newSheet = true } } label: {
-                IconView(ic: .edit, size: 26, color: c.onPrimaryContainer)
-                    .frame(width: 60, height: 60)
-                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.primaryContainer))
-                    .shadow(color: Color.black.opacity(0.2), radius: 10, x: 0, y: 4)
-            }
-            .buttonStyle(Press())
-            .padding(.trailing, 20)
-            .padding(.bottom, 104)
         }
         .onAppear {
             CrashMark.set("chats")
@@ -6457,10 +6760,11 @@ struct MsgMenu: View {
     let op: (MsgOp) -> Void
     var saved = false
     static let emojis = ["👍", "❤️", "😂", "😮", "😢", "🙏", "🔥"]
-    static let cell: CGFloat = 42
-    static let barPad: CGFloat = 6
     static let cardW: CGFloat = 228
     static let rowH: CGFloat = 34
+    /// The height of the row of reactions at the top of the menu, and the divider under it.
+    static let reactH: CGFloat = 46
+    static let reactCell: CGFloat = 30
     @State var shown = false
 
     struct Item: Identifiable {
@@ -6499,42 +6803,29 @@ struct MsgMenu: View {
         return r
     }
 
-    var barW: CGFloat { CGFloat(MsgMenu.emojis.count) * MsgMenu.cell + MsgMenu.barPad * 2 }
-    var barH: CGFloat { MsgMenu.cell + MsgMenu.barPad * 2 }
-    var cardH: CGFloat { CGFloat(items.count) * MsgMenu.rowH + 8 + (plain.isEmpty || sharp.isEmpty ? 0 : 9) }
+    var cardH: CGFloat {
+        CGFloat(items.count) * MsgMenu.rowH + 8 + (plain.isEmpty || sharp.isEmpty ? 0 : 9)
+            + (m.sysNote == nil ? MsgMenu.reactH : 0)
+    }
 
     func clampX(_ x: CGFloat, _ w: CGFloat, _ total: CGFloat) -> CGFloat {
         max(12, min(x, total - 12 - w))
     }
 
-    func place(_ size: CGSize, _ rr: CGRect) -> (bar: CGPoint, card: CGPoint) {
+    func place(_ size: CGSize, _ rr: CGRect) -> CGPoint {
         let gap: CGFloat = 8
         let top: CGFloat = 12
         let bottom: CGFloat = size.height - 12
-        let bw = barW
-        let bh = barH
         let cw = MsgMenu.cardW
         let chh = cardH
-        let barX = clampX(right ? rr.maxX - bw : rr.minX, bw, size.width)
         let cardX = clampX(right ? rr.maxX - cw : rr.minX, cw, size.width)
-        let aBar = rr.minY - gap - bh
-        let aCard = rr.maxY + gap
-        if aBar >= top && aCard + chh <= bottom {
-            return (CGPoint(x: barX, y: aBar), CGPoint(x: cardX, y: aCard))
-        }
-        let bCard = rr.minY - gap - chh
-        let bBar = bCard - gap - bh
-        if bBar >= top {
-            return (CGPoint(x: barX, y: bBar), CGPoint(x: cardX, y: bCard))
-        }
-        let cBar = rr.maxY + gap
-        let cCard = cBar + bh + gap
-        if cCard + chh <= bottom {
-            return (CGPoint(x: barX, y: cBar), CGPoint(x: cardX, y: cCard))
-        }
-        let dCard = max(top + bh + gap, bottom - chh)
-        let dBar = dCard - gap - bh
-        return (CGPoint(x: barX, y: dBar), CGPoint(x: cardX, y: dCard))
+        // The menu of a message stands beside the message and nothing else is drawn: where it fits under the message it
+        // goes there, otherwise over it, otherwise at the nearest end of the screen.
+        let under = rr.maxY + gap
+        if under + chh <= bottom { return CGPoint(x: cardX, y: under) }
+        let over = rr.minY - gap - chh
+        if over >= top { return CGPoint(x: cardX, y: over) }
+        return CGPoint(x: cardX, y: max(top, bottom - chh))
     }
 
     func spot(_ size: CGSize) -> CGRect {
@@ -6548,7 +6839,7 @@ struct MsgMenu: View {
             p.addRect(CGRect(x: -4000, y: -4000, width: 9000, height: 9000))
             p.addRoundedRect(in: rr.insetBy(dx: -2, dy: -2), cornerSize: CGSize(width: r, height: r))
         }
-        .fill(Color.black.opacity(0.5), style: FillStyle(eoFill: true))
+        .fill(Color.black.opacity(0.42), style: FillStyle(eoFill: true))
         .allowsHitTesting(false)
         .opacity(shown ? 1 : 0)
         .animation(Anim.fade, value: shown)
@@ -6561,47 +6852,49 @@ struct MsgMenu: View {
             ZStack(alignment: .topLeading) {
                 Color.black.opacity(0.001).ignoresSafeArea().onTapGesture(perform: close)
                 dim(rr)
-                bar
-                    .scaleEffect(shown ? 1 : 0.8, anchor: UnitPoint(x: right ? 1 : 0, y: sp.bar.y < rr.minY ? 1 : 0))
+                // Only the list of actions: the menu of a message is its text, not a row of stickers, so a finger that
+                // came to pick a word is not invited to swipe the conversation or throw a reaction at it instead.
+                card
+                    .scaleEffect(shown ? 1 : 0.9, anchor: UnitPoint(x: right ? 1 : 0, y: sp.y > rr.minY ? 0 : 1))
                     .opacity(shown ? 1 : 0)
                     .animation(Anim.expressive, value: shown)
-                    .offset(x: sp.bar.x, y: sp.bar.y)
-                card
-                    .scaleEffect(shown ? 1 : 0.9, anchor: UnitPoint(x: right ? 1 : 0, y: sp.card.y > rr.minY ? 0 : 1))
-                    .opacity(shown ? 1 : 0)
-                    .animation(Anim.expressive.delay(0.04), value: shown)
-                    .offset(x: sp.card.x, y: sp.card.y)
+                    .offset(x: sp.x, y: sp.y)
             }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 12).onEnded { _ in close() })
         }
         .transition(.opacity)
         .onAppear { withAnimation(Anim.expressive) { shown = true } }
-    }
-
-    var bar: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(MsgMenu.emojis.enumerated()), id: \.element) { i, e in
-                EmojiView(e: e, size: 26)
-                    .scaleEffect(shown ? 1 : 0.4)
-                    .animation(Anim.bouncy.delay(0.02 * Double(i)), value: shown)
-                    .frame(width: MsgMenu.cell, height: MsgMenu.cell)
-                    .background(Circle().fill(m.myReact == e ? c.secondaryContainer : Color.clear))
-                    .contentShape(Circle())
-                    .onTapGesture {
-                        Haptic.light()
-                        react(e)
-                    }
-            }
-        }
-        .padding(MsgMenu.barPad)
-        .background(Capsule().fill(c.surfaceHigh))
-        .shadow(color: Color.black.opacity(0.25), radius: 12, x: 0, y: 5)
-        .frame(width: barW, height: barH)
     }
 
     /// The menu itself: one tight column of actions, the ones that do something irreversible set apart at the bottom,
     /// so it stays a context menu beside the message instead of a sheet over the whole screen.
     var card: some View {
         VStack(spacing: 0) {
+            // The reactions sit at the top of the menu, as one row of faces rather than a bar floating over the message:
+            // the menu of a message is one card, and a press on a face is a press on the message either way.
+            if m.sysNote == nil {
+                HStack(spacing: 0) {
+                    ForEach(Array(MsgMenu.emojis.enumerated()), id: \.element) { i, e in
+                        EmojiView(e: e, size: 22)
+                            .scaleEffect(shown ? 1 : 0.5)
+                            .animation(Anim.bouncy.delay(0.02 * Double(i)), value: shown)
+                            .frame(width: MsgMenu.reactCell, height: MsgMenu.reactCell)
+                            .background(Circle().fill(m.myReact == e ? c.secondaryContainer : Color.clear))
+                            .contentShape(Circle())
+                            .onTapGesture {
+                                Haptic.light()
+                                react(e)
+                            }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: MsgMenu.reactH)
+                Rectangle()
+                    .fill(c.outlineVariant.opacity(0.4))
+                    .frame(height: 1)
+                    .padding(.horizontal, 12)
+            }
             ForEach(plain) { it in row(it) }
             if !plain.isEmpty && !sharp.isEmpty {
                 Rectangle()
@@ -6687,7 +6980,11 @@ struct SheetFrame<Content: View>: View {
                                 Color.clear.preference(key: SheetNeed.self, value: inner.size.height)
                             })
                     }
-                    .frame(height: need > 0 ? min(need, room) : room)
+                    // The sheet is as tall as what it holds rather than as tall as the screen: before the inside is
+                    // measured it has no height at all, so a menu of three rows no longer opens as a window of empty
+                    // space with its last button under the home indicator.
+                    .frame(height: need > 0 ? min(need, room) : 1)
+                    .animation(Anim.soft, value: need)
                     .scrollDisabled(need <= room)
                     .clipped()
                 }
@@ -6700,6 +6997,11 @@ struct SheetFrame<Content: View>: View {
             }
             .frame(width: g.size.width, height: g.size.height)
         }
+        // A sheet is only as tall as the card it holds and the page behind it stays in sight, rather than the system
+        // handing the whole app over to a page of its own with a small card at the foot of it.
+        .presentationDetents([.height(max(need + 120, 220))])
+        .presentationDragIndicator(.hidden)
+        .presentationBackground(.clear)
     }
 }
 
@@ -7226,6 +7528,9 @@ struct ChatView: View {
     @State var exportFiles: ConversationExportFiles? = nil
     @State var saver: DispatchWorkItem? = nil
     @State var loaded = false
+    /// Whether the list of the conversation is at its end. It is what the count of unread follows: a message on the
+    /// screen is a message that has been read, whether the chat was opened at the end or scrolled there.
+    @State var atEnd = true
     @State var pinIx = 0
     @State var editQ: [UIImage] = []
     @State var editOut: [Att] = []
@@ -7265,15 +7570,6 @@ struct ChatView: View {
         pickWin = r
         pickRect = r.offsetBy(dx: -root.minX, dy: -root.minY)
         withAnimation(Anim.expressive) { pick = mid }
-    }
-
-    func reactSpot(_ m: Msg, _ ch: Chat) -> CGPoint? {
-        let r = pickWin
-        guard r.width > 1 else { return nil }
-        let right = m.mine && ch.kind != .channel
-        let x: CGFloat = right ? r.maxX - 26 : r.minX + 26
-        let y: CGFloat = m.reacts.isEmpty ? r.maxY + 16 : r.maxY - 14
-        return CGPoint(x: x, y: y)
     }
 
     func scrollEnd(_ proxy: ScrollViewProxy) {
@@ -7579,7 +7875,7 @@ struct ChatView: View {
     @ViewBuilder func list(_ ch: Chat, _ proxy: ScrollViewProxy) -> some View {
         let hits = matches(ch)
         let curID: UUID? = hits.isEmpty ? nil : hits[min(hit, hits.count - 1)]
-        let unreadID = st.unreadTarget(for: ch)
+        let unreadID = atEnd ? nil : st.unreadTarget(for: ch)
         ScrollView {
             LazyVStack(spacing: 2) {
                 Text(tx("Today")).font(F(12, .medium)).foregroundColor(c.onSurfaceVariant).padding(.horizontal, 12).padding(.vertical, 5).background(Capsule().fill(c.surfaceHigh)).padding(.vertical, 8)
@@ -7593,12 +7889,23 @@ struct ChatView: View {
             .padding(.horizontal, 12)
         }
         .scrollDismissesKeyboard(.interactively)
+        // A message that is on the screen has been read: the count goes the moment the last of them is seen, whether the
+        // chat was opened at the end or scrolled there, so the app never offers to show what is already in front of the
+        // eyes. A new message pulls the list down with it when the list was already at the end.
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            geo.contentOffset.y + geo.containerSize.height >= geo.contentSize.height - 90
+        } action: { _, end in
+            if end != atEnd {
+                atEnd = end
+                if end { st.markChatRead(ch.id) }
+            }
+        }
+        .scrollDisabled(pick != nil)
         .safeAreaInset(edge: .bottom, spacing: 0) { input(ch, proxy) }
         .overlay(alignment: .bottomTrailing) {
-            if ch.unread > 0, let unreadID {
+            if ch.unread > 0, let unreadID, !atEnd {
                 UnreadJumpControl(count: ch.unread, onUnread: {
                     withAnimation(Anim.soft) { proxy.scrollTo(unreadID, anchor: .top) }
-                    st.markChatRead(ch.id)
                 }, onLatest: {
                     scrollEnd(proxy)
                 })
@@ -7606,6 +7913,13 @@ struct ChatView: View {
                 .padding(.bottom, 88)
             }
         }
+        // The list follows a message that has just been written or has just arrived, unless the reader has scrolled up
+        // into the history on purpose: then it stays where it is and the pill is what brings them back down.
+        .onChange(of: ch.msgs.count) { n in
+            guard n > 0 else { return }
+            if atEnd || (ch.msgs.last?.mine ?? false) { scrollEnd(proxy) }
+        }
+        .onAppear { atEnd = true }
     }
 
     @ViewBuilder func row(_ ch: Chat, _ i: Int, _ m: Msg, _ cur: UUID?, _ proxy: ScrollViewProxy) -> some View {
@@ -8429,7 +8743,7 @@ struct ChatView: View {
                 rect: pickRect,
                 close: { closePick() },
                 react: { e in
-                    let spot = reactSpot(m, ch)
+                    let spot = CGPoint(x: pickWin.midX, y: pickWin.midY)
                     closePick()
                     st.react(ch.id, m.id, e, at: spot)
                 },
@@ -8718,7 +9032,21 @@ struct PlayerView: View {
     }
 
     var body: some View {
-        if let t = track {
+        if let w = pl.why {
+            // A song the engine of the library could not open says so here rather than closing the page at once: a page
+            // that disappeared under the finger looks like a button that does nothing.
+            VStack(spacing: 16) {
+                IconView(ic: .music, size: 34, color: c.onSurfaceVariant)
+                Text(w).font(F(15, .medium)).foregroundColor(c.onSurfaceVariant).multilineTextAlignment(.center)
+                M3Button(title: tx("Close"), style: .tonal) {
+                    pl.why = nil
+                    st.pop()
+                }
+            }
+            .padding(28)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(c.surface.ignoresSafeArea())
+        } else if let t = track {
             GeometryReader { g in
                 screen(t, g.size)
             }
@@ -9485,62 +9813,74 @@ struct ProfileView: View {
     }
 
     var mine: some View {
-        let lead: CGFloat = 20 + 112 + 14
-        return ZStack(alignment: .top) {
+        ZStack(alignment: .top) {
             ScrollView {
                 VStack(spacing: 0) {
+                    // The same page as the one in settings: a banner across the whole width that darkens into the page,
+                    // and the face and the three lines of the account as one row at one level. The handle is not left
+                    // floating under the ring with an arm of empty space above it.
                     VStack(spacing: 0) {
-                        ZStack(alignment: .bottomLeading) {
+                        ZStack(alignment: .bottom) {
                             ProfileBanner(image: st.banner, video: st.bannerVideo, hue: st.hue)
-                            scrim
-                            HStack(spacing: 8) {
-                                Text(st.name.isEmpty ? tx("Your name") : st.name)
-                                    .font(F(26, .bold))
-                                    .foregroundColor(Color.white)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
-                                if st.meVerified { VerifiedBadge(size: 20) }
-                            }
-                            .padding(.leading, lead)
-                            .padding(.trailing, 20)
-                            .padding(.bottom, 12)
+                                .frame(height: 210)
+                            LinearGradient(stops: [
+                                .init(color: Color.black.opacity(0.0), location: 0.0),
+                                .init(color: Color.black.opacity(0.10), location: 0.45),
+                                .init(color: Color.black.opacity(0.42), location: 0.80),
+                                .init(color: Color.black.opacity(0.66), location: 1.0)
+                            ], startPoint: .top, endPoint: .bottom)
+                            LinearGradient(colors: [Color.black.opacity(0), c.surface],
+                                           startPoint: .top, endPoint: .bottom)
+                                .frame(height: 54)
                         }
+                        .frame(height: 210)
                         .clipped()
                         .overlay(alignment: .bottomTrailing) {
                             bannerChips(st.banner != nil, { st.setBanner(nil) })
                                 .padding(.trailing, Sp.l)
-                                .padding(.bottom, 56)
+                                .padding(.bottom, Sp.l)
                         }
-                        .overlay(alignment: .bottomLeading) {
+                        HStack(alignment: .center, spacing: Sp.m) {
                             BlobRing(shape: Blob(rawValue: st.avatar.shape) ?? .cookie12,
-                                     size: 100, gap: 3, band: 3,
+                                     size: 92, gap: 3, band: 3,
                                      color: c.surface) {
-                                OwnAvatar(size: 100, live: true)
+                                OwnAvatar(size: 92, live: true)
                             }
                             .overlay(alignment: .bottomTrailing) {
-                                IconView(ic: .edit, size: 15, color: c.onPrimaryContainer, w: 2.4)
-                                    .frame(width: 32, height: 32)
+                                IconView(ic: .edit, size: 14, color: c.onPrimaryContainer, w: 2.4)
+                                    .frame(width: 30, height: 30)
                                     .background(Circle().fill(c.primaryContainer))
                                     .overlay(Circle().stroke(c.surface, lineWidth: 3))
-                                    .offset(x: 3, y: 1)
+                                    .offset(x: 2, y: 1)
                             }
-                            .offset(x: 20, y: 56)
                             .onTapGesture { st.push(.avatar) }
-                        }
-                        .zIndex(1)
-                        // The avatar hangs 56 below the banner, and this holds that room, so the handle under it
-                        // never lands on the ring.
-                        Color.clear.frame(height: 56)
-                        HStack(alignment: .top, spacing: 0) {
-                            Color.clear.frame(width: lead, height: 1)
-                            Text(st.username.isEmpty ? st.email : "@" + st.username)
-                                .font(F(15, .medium))
-                                .foregroundColor(c.primary)
-                                .lineLimit(1)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 7) {
+                                    Text(st.name.isEmpty ? tx("Your name") : st.name)
+                                        .font(F(23, .bold))
+                                        .kerning(-0.2)
+                                        .foregroundColor(c.onSurface)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.6)
+                                    if st.meVerified { VerifiedBadge(size: 17) }
+                                }
+                                Text(st.username.isEmpty ? st.email : "@" + st.username)
+                                    .font(F(14, .medium))
+                                    .foregroundColor(c.onSurfaceVariant)
+                                    .lineLimit(1)
+                                if !st.about.isEmpty {
+                                    Text(st.about)
+                                        .font(F(13.5))
+                                        .foregroundColor(c.onSurfaceVariant.opacity(0.85))
+                                        .lineLimit(2)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
                             Spacer(minLength: 0)
                         }
-                        .padding(.trailing, Sp.l)
-                        .frame(minHeight: 34, alignment: .top)
+                        .padding(.horizontal, Sp.l)
+                        .padding(.top, -44)
+                        Color.clear.frame(height: 16)
                     }
                     VStack(spacing: Sp.l) {
                         numbers
@@ -9658,29 +9998,32 @@ struct ProfileView: View {
     }
 
     @ViewBuilder func menuButton(_ ch: Chat) -> some View {
-        Button {
-            var items: [M3MenuItem] = []
-            if !ch.handle.isEmpty {
-                items.append(M3MenuItem(title: tx("Copy link"), icon: .link) {
-                    Clipboard.copy(linkFor(ch))
-                    st.toast("Copied")
-                })
-                items.append(M3MenuItem(title: tx("Share"), icon: .share) { sharing = true })
-            }
-            items.append(M3MenuItem(title: tx("Report"), icon: .info) { st.beginReport(ReportTarget.chat(ch, st)) })
-            if ch.kind == .direct {
-                if st.isBlocked(chat: ch) {
-                    items.append(M3MenuItem(title: tx("Unblock"), icon: .check) { st.unblock(st.peerID(ch)) })
-                } else {
-                    items.append(M3MenuItem(title: tx("Block"), icon: .close) { st.blockPeer(ch) })
+        IconView(ic: .more, size: 22, color: Color.white)
+            .frame(width: 44, height: 44)
+            .background(Circle().fill(Color.black.opacity(0.38)))
+            .contentShape(Circle())
+            .onTapGesture(coordinateSpace: .global) { p in
+                var items: [M3MenuItem] = []
+                if !ch.handle.isEmpty {
+                    items.append(M3MenuItem(title: tx("Copy link"), icon: .link) {
+                        Clipboard.copy(linkFor(ch))
+                        st.toast("Copied")
+                    })
+                    items.append(M3MenuItem(title: tx("Share"), icon: .share) { sharing = true })
                 }
+                items.append(M3MenuItem(title: tx("Report"), icon: .info) { st.beginReport(ReportTarget.chat(ch, st)) })
+                if ch.kind == .direct {
+                    if st.isBlocked(chat: ch) {
+                        items.append(M3MenuItem(title: tx("Unblock"), icon: .check) { st.unblock(st.peerID(ch)) })
+                    } else {
+                        items.append(M3MenuItem(title: tx("Block"), icon: .close) { st.blockPeer(ch) })
+                    }
+                }
+                items.append(M3MenuItem(title: ch.kind == .direct ? tx("Delete chat") : (ch.kind == .group ? tx("Leave group") : tx("Leave channel")),
+                                        icon: ch.kind == .direct ? .trash : .logout, destructive: true) { st.remove(ch.id) })
+                st.menu(ch.title, items, at: p)
             }
-            items.append(M3MenuItem(title: ch.kind == .direct ? tx("Delete chat") : (ch.kind == .group ? tx("Leave group") : tx("Leave channel")),
-                                    icon: ch.kind == .direct ? .trash : .logout, destructive: true) { st.remove(ch.id) })
-            st.menu(ch.title, items)
-        } label: {
-            glass(.more)
-        }
+            .accessibilityLabel(tx("More"))
     }
 
     @ViewBuilder func infoCard(_ ch: Chat) -> some View {
@@ -11157,6 +11500,7 @@ struct RouteView: View {
         case .player: PlayerView()
         case .eq: EqView()
         case .myProfile: ProfileView(id: nil)
+        case .publicProfile: PublicProfileView()
         case .music: MusicScreen()
         case .qr: QRPage()
         case .scan: ScanPage()
@@ -11197,6 +11541,10 @@ struct Shell: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
     @Environment(\.accessibilityReduceMotion) var rm
+    @ObservedObject var loads = TrackLoads.shared
+    /// The player is watched for the widget: the glance it reads carries the song of the moment, so it is written down
+    /// when a song starts rather than only when a chat does.
+    @ObservedObject var pl = Player.shared
     @State var drag: CGFloat = 0
     @State var armed = false
 
@@ -11529,10 +11877,21 @@ struct Shell: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 14)
                 .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(c.onSurface))
-                .padding(.bottom, 110)
+                // A song coming in holds the strip above the tab bar, so the toast goes over it rather than under it.
+                .padding(.bottom, loads.current == nil ? 110 : 168)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .allowsHitTesting(false)
                 .transition(.opacity.combined(with: .scale(scale: 0.9)))
+        }
+    }
+
+    /// A song that is coming into the library, over every screen of the app rather than only on the one the download
+    /// started from: the cover, the title and how much of the file has come in, just above the tab bar. A tap opens the
+    /// window of downloads, where the whole of it is said. Its absence is the end of it, so nothing is left to dismiss.
+    @ViewBuilder var loadBar: some View {
+        if loads.onWay > 0, let u = loads.current {
+            LoadBar(u: u)
+                .zIndex(520)
         }
     }
 
@@ -11569,7 +11928,13 @@ struct Shell: View {
             BannerCropView(d: bd).id(bd.id).transition(Trans.sheet).zIndex(355)
         }
         if let v = st.viewer { MediaViewer(v: v).id(v.id).zIndex(450) }
-        if let fv = st.frameView { FrameViewer(v: fv).id(fv.id).zIndex(470) }
+        if let fv = st.frameView {
+            // A carousel opens the way a story does: out of the circle that was tapped, rather than appearing at once.
+            FrameViewer(v: fv)
+                .id(fv.id)
+                .transition(.scale(scale: 0.92).combined(with: .opacity))
+                .zIndex(470)
+        }
         if let fd = st.frameDraft { FrameEditSheet(d: fd).id(fd.id).zIndex(480) }
         if let b = st.burst { BurstView(b: b).id(b.id).zIndex(460) }
         if let m = st.menuSpec { MenuLayer(spec: m).zIndex(600) }
@@ -11591,6 +11956,9 @@ struct Shell: View {
             sheets
             flyLayer(w)
             overlays
+            // A song that is coming into the library is the only thing that floats over the screens: what is being
+            // listened to is said by the player itself and by the strip of the list, not by a square over everything.
+            loadBar
         }
         .coordinateSpace(name: "shell")
         .background(keys)
@@ -11677,6 +12045,10 @@ struct Shell: View {
                 .onChange(of: g.size.width) { w in sync(w) }
         }
         .background(c.surface.ignoresSafeArea())
+        // The widget draws the song of the moment too, so the snapshot is written down when one starts or stops rather
+        // than only when the chats change.
+        .onChange(of: pl.current) { _ in st.queueGlance() }
+        .onChange(of: pl.playing) { _ in st.queueGlance() }
     }
 }
 
@@ -11691,6 +12063,7 @@ struct ContentView: View {
 
 struct RootView: View {
     @StateObject var st = AppState()
+    @ObservedObject var loads = TrackLoads.shared
     @Environment(\.colorScheme) var cs
     var body: some View {
         let _ = CrashMark.set("root.body")
@@ -11726,6 +12099,9 @@ struct RootView: View {
                 onCancel: { st.recoveredPhase = nil }
             )
         }
+        // The window of downloads is held by the whole app rather than by the screen a song was found on, so the strip
+        // above the tab bar opens it from wherever the user went on to while the file was coming in.
+        .sheet(isPresented: $loads.open) { TrackLoadSheet() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             guard !st.safeLaunch else { return }
             st.became()
@@ -15699,22 +16075,20 @@ struct MediaViewer: View {
 
     @ViewBuilder var toolsMenu: some View {
         if let a = current, v.once == nil {
-            Button {
-                var items: [M3MenuItem] = [
-                    M3MenuItem(title: tx("Save to Photos"), icon: .photo) { saveToLibrary(a) },
-                    M3MenuItem(title: tx("Share"), icon: .share) { share = true }
-                ]
-                if a.kind != .video {
-                    items.append(M3MenuItem(title: tx("Copy image"), icon: .copy) { copyImage(a) })
+            IconView(ic: .more, size: 22, color: Color.white, solid: true)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color.black.opacity(0.45)))
+                .contentShape(Circle())
+                .onTapGesture(coordinateSpace: .global) { p in
+                    var items: [M3MenuItem] = [
+                        M3MenuItem(title: tx("Save to Photos"), icon: .photo) { saveToLibrary(a) },
+                        M3MenuItem(title: tx("Share"), icon: .share) { share = true }
+                    ]
+                    if a.kind != .video {
+                        items.append(M3MenuItem(title: tx("Copy image"), icon: .copy) { copyImage(a) })
+                    }
+                    st.menu(nil, items, at: p)
                 }
-                st.menu(nil, items)
-            } label: {
-                IconView(ic: .more, size: 22, color: Color.white, solid: true)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(Color.black.opacity(0.45)))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
         }
     }
 
@@ -16080,30 +16454,36 @@ struct CommentsView: View {
         }
         .opacity(cm.isHidden ? 0.5 : 1)
         .onLongPressGesture {
-            var items: [M3MenuItem] = [
-                M3MenuItem(title: tx("Copy"), icon: .copy) { Clipboard.copy(msg) }
-            ]
-            if !cm.mine {
-                items.append(M3MenuItem(title: tx("Report"), icon: .info) { st.beginReport(ReportTarget.comment(ch, post, cm)) })
-                items.append(M3MenuItem(title: tx("Block"), icon: .close) { st.block(id: cm.authorKey, name: cm.who, hue: cm.whoHue) })
-            }
-            if staff && !cm.mine {
-                items.append(M3MenuItem(title: cm.isHidden ? tx("Show to everyone") : tx("Hide from members"), icon: .eyeOff) {
-                    st.hideComment(ch.id, post.id, cm.id, !cm.isHidden)
-                })
-                items.append(M3MenuItem(title: tx("Ban author"), icon: .close, destructive: true) {
-                    st.banUser(ch.id, id: cm.authorKey, name: cm.who, hue: cm.whoHue)
-                })
-            }
-            if cm.mine || staff {
-                items.append(M3MenuItem(title: tx("Delete"), icon: .trash, destructive: true) {
-                    st.deleteComment(ch.id, post.id, cm.id)
-                })
-            }
-            Haptic.light()
-            st.menu(nil, items)
+            openCommentMenu(cm, ch, post, name, msg, staff)
         }
         .transition(.scale(scale: 0.9, anchor: .bottomLeading).combined(with: .opacity))
+    }
+
+    /// The menu of a comment, opened where the finger was: a long press is a place on the screen, and the menu of what
+    /// was pressed stands by that place rather than in the middle of it.
+    func openCommentMenu(_ cm: Comment, _ ch: Chat, _ post: Msg, _ name: String, _ msg: String, _ staff: Bool) {
+        var items: [M3MenuItem] = [
+            M3MenuItem(title: tx("Copy"), icon: .copy) { Clipboard.copy(msg) }
+        ]
+        if !cm.mine {
+            items.append(M3MenuItem(title: tx("Report"), icon: .info) { st.beginReport(ReportTarget.comment(ch, post, cm)) })
+            items.append(M3MenuItem(title: tx("Block"), icon: .close) { st.block(id: cm.authorKey, name: cm.who, hue: cm.whoHue) })
+        }
+        if staff && !cm.mine {
+            items.append(M3MenuItem(title: cm.isHidden ? tx("Show to everyone") : tx("Hide from members"), icon: .eyeOff) {
+                st.hideComment(ch.id, post.id, cm.id, !cm.isHidden)
+            })
+            items.append(M3MenuItem(title: tx("Ban author"), icon: .close, destructive: true) {
+                st.banUser(ch.id, id: cm.authorKey, name: cm.who, hue: cm.whoHue)
+            })
+        }
+        if cm.mine || staff {
+            items.append(M3MenuItem(title: tx("Delete"), icon: .trash, destructive: true) {
+                st.deleteComment(ch.id, post.id, cm.id)
+            })
+        }
+        Haptic.light()
+        st.menu(nil, items)
     }
 
     var field: some View {
@@ -23650,8 +24030,6 @@ struct SettingsProfileCard: View {
     @EnvironmentObject var st: AppState
     @ObservedObject var pl = Player.shared
     @Environment(\.m3) var c
-    /// The name starts past the avatar, which hangs over the banner from the left corner.
-    let lead: CGFloat = 16 + 98 + 12
 
     var track: Track? {
         if let id = pl.current ?? pl.last, let t = st.tracks.first(where: { $0.id == id }) { return t }
@@ -23663,9 +24041,8 @@ struct SettingsProfileCard: View {
         return t.artist.isEmpty ? t.title : t.artist + " - " + t.title
     }
 
-    var handleLine: String {
-        let h: String = st.username.isEmpty ? st.email : "@" + st.username
-        return st.about.isEmpty ? h : h + "  ·  " + st.about
+    var handleText: String {
+        st.username.isEmpty ? st.email : "@" + st.username
     }
 
     var pill: some View {
@@ -23684,7 +24061,21 @@ struct SettingsProfileCard: View {
                 Text(st.tracks.isEmpty ? tx("Tap to add songs") : tx("Playlist in profile")).font(F(13)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
             }
             Spacer(minLength: Sp.s)
-            IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant.opacity(0.7))
+            // The song of the profile plays from here: the card of a public profile is where a visitor starts it.
+            if let t = track {
+                Button {
+                    Haptic.tap()
+                    pl.toggle(t)
+                } label: {
+                    PlayPauseIcon(playing: pl.current == t.id && pl.playing, size: 18, color: c.onPrimary)
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(c.primary))
+                }
+                .buttonStyle(Press())
+                .accessibilityLabel(pl.current == t.id && pl.playing ? tx("Pause") : tx("Play"))
+            } else {
+                IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant.opacity(0.7))
+            }
         }
         .padding(.leading, Sp.m)
         .padding(.trailing, Sp.l)
@@ -23695,53 +24086,271 @@ struct SettingsProfileCard: View {
     }
 
     var body: some View {
+        // The banner is the whole width of the screen and the card has no edges of its own. The face and the three lines
+        // of the account are one row on one level: the face hangs half out of the banner and the name, the handle and
+        // the words sit beside it, at the same height, rather than floating above it.
         VStack(spacing: 0) {
-            ZStack(alignment: .bottomLeading) {
+            ZStack(alignment: .bottom) {
                 ProfileBanner(image: st.banner, video: st.bannerVideo, hue: st.hue)
-                LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.5)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 90)
-                HStack(spacing: 6) {
-                    Text(st.name.isEmpty ? tx("Your name") : st.name)
-                        .font(F(22, .semibold))
-                        .kerning(-0.2)
-                        .foregroundColor(Color.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    if st.meVerified { VerifiedBadge(size: 18) }
-                }
-                .padding(.leading, lead)
-                .padding(.trailing, Sp.l)
-                .padding(.bottom, Sp.m)
+                    .frame(height: 210)
+                // The dark the banner passes into: a smooth run from the picture to the surface of the page, so the face
+                // and the first row of the page sit on something quiet rather than on the middle of a photo.
+                LinearGradient(stops: [
+                    .init(color: Color.black.opacity(0.0), location: 0.0),
+                    .init(color: Color.black.opacity(0.10), location: 0.45),
+                    .init(color: Color.black.opacity(0.42), location: 0.80),
+                    .init(color: Color.black.opacity(0.66), location: 1.0)
+                ], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [Color.black.opacity(0), c.surface],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 54)
             }
+            .frame(height: 210)
             .clipped()
             .contentShape(Rectangle())
             .onTapGesture { st.push(.myProfile) }
-            .overlay(alignment: .bottomLeading) {
+            HStack(alignment: .center, spacing: Sp.m) {
                 BlobRing(shape: Blob(rawValue: st.avatar.shape) ?? .cookie12,
                          size: 92, gap: 3, band: 3,
-                         color: c.surfaceLow) {
+                         color: c.surface) {
                     OwnAvatar(size: 92, live: true)
                 }
-                .offset(x: Sp.l, y: 46)
                 .onTapGesture { st.push(.myProfile) }
-            }
-            .zIndex(1)
-            // The avatar hangs 46 below the banner, and this holds that room exactly.
-            Color.clear.frame(height: 46)
-            HStack(alignment: .top, spacing: 0) {
-                Color.clear.frame(width: lead, height: 1)
-                Text(handleLine).font(F(14)).foregroundColor(c.onSurfaceVariant).lineLimit(2)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 7) {
+                        Text(st.name.isEmpty ? tx("Your name") : st.name)
+                            .font(F(23, .bold))
+                            .kerning(-0.2)
+                            .foregroundColor(c.onSurface)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                        if st.meVerified { VerifiedBadge(size: 17) }
+                    }
+                    Text(handleText)
+                        .font(F(14, .medium))
+                        .foregroundColor(c.onSurfaceVariant)
+                        .lineLimit(1)
+                    if !st.about.isEmpty {
+                        Text(st.about)
+                            .font(F(13.5))
+                            .foregroundColor(c.onSurfaceVariant.opacity(0.85))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 Spacer(minLength: 0)
             }
-            .padding(.trailing, Sp.l)
+            // The row is pulled up by half the face, so the face hangs over the bottom of the banner and the name sits
+            // at its middle instead of a hand's width above it.
+            .padding(.horizontal, Sp.l)
+            .padding(.top, -44)
+            Color.clear.frame(height: 18)
             pill
-                .padding(.horizontal, Sp.m)
-                .padding(.top, Sp.m)
+                .padding(.horizontal, Sp.l)
+                .padding(.top, Sp.s)
                 .padding(.bottom, Sp.m)
         }
+    }
+}
+
+/// The profile as a visitor sees it, rather than as its owner edits it: the banner, the face, the name, the handle and
+/// the words of the account, the song of the profile, and the link the page is reached by. Nothing here is edited, which
+/// is the point of it: it is the page the settings of the account add up to.
+struct PublicProfileView: View {
+    @EnvironmentObject var st: AppState
+    @ObservedObject var pl = Player.shared
+    @Environment(\.m3) var c
+    @State var sharing = false
+    /// The name starts past the avatar, which hangs over the banner from the left corner.
+    let lead: CGFloat = 20 + 112 + 14
+
+    var name: String { st.name.isEmpty ? tx("Your name") : st.name }
+    var handle: String { st.username.isEmpty ? st.email : "@" + st.username }
+    var link: String { QR.link(st.username.isEmpty ? "arzet" : st.username) }
+
+    var track: Track? {
+        if let id = pl.current ?? pl.last, let t = st.tracks.first(where: { $0.id == id }) { return t }
+        return st.tracks.first
+    }
+
+    var trackTitle: String {
+        guard let t = track else { return tx("Add your music") }
+        return t.artist.isEmpty ? t.title : t.artist + " - " + t.title
+    }
+
+    var hero: some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                ProfileBanner(image: st.banner, video: st.bannerVideo, hue: st.hue)
+                LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.55)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 120)
+                HStack(spacing: 8) {
+                    Text(name)
+                        .font(F(26, .bold))
+                        .foregroundColor(Color.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    if st.meVerified { VerifiedBadge(size: 20) }
+                }
+                .padding(.leading, lead)
+                .padding(.trailing, 20)
+                .padding(.bottom, 14)
+            }
+            .clipped()
+            .overlay(alignment: .bottomLeading) {
+                BlobRing(shape: Blob(rawValue: st.avatar.shape) ?? .cookie12,
+                         size: 100, gap: 3, band: 3,
+                         color: c.surface) {
+                    OwnAvatar(size: 100, live: true)
+                }
+                .offset(x: 20, y: 56)
+            }
+            .zIndex(1)
+            // The avatar hangs 56 below the banner, and this holds that room exactly.
+            Color.clear.frame(height: 56)
+            HStack(alignment: .top, spacing: 0) {
+                Color.clear.frame(width: lead, height: 1)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(handle).font(F(15, .medium)).foregroundColor(c.primary).lineLimit(1)
+                    Text(st.about.isEmpty ? tx("No description") : st.about)
+                        .font(F(14))
+                        .foregroundColor(c.onSurfaceVariant)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.trailing, 20)
+        }
+    }
+
+    @ViewBuilder func column(_ v: String, _ l: String) -> some View {
+        VStack(spacing: 2) {
+            Text(v).font(F(22, .semibold)).monospacedDigit().foregroundColor(c.primary)
+            Text(l).font(F(12, .medium)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    var numbers: some View {
+        HStack(spacing: 0) {
+            column("\(st.visibleChats.filter { $0.kind == .direct }.count)", tx("Chats"))
+            Rectangle().fill(c.outlineVariant.opacity(0.6)).frame(width: 1, height: 30)
+            column("\(st.visibleChats.filter { $0.kind == .group }.count)", tx("Groups"))
+            Rectangle().fill(c.outlineVariant.opacity(0.6)).frame(width: 1, height: 30)
+            column("\(st.visibleChats.filter { $0.kind == .channel }.count)", tx("Channels"))
+        }
+        .padding(.vertical, Sp.m)
         .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
-        .clipShape(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous))
-        .padding(.horizontal, Sp.l)
+    }
+
+    var playlist: some View {
+        HStack(spacing: Sp.m) {
+            if let t = track {
+                TrackCover(t: t, size: 48)
+            } else {
+                RoundedRectangle(cornerRadius: Rad.s, style: .continuous)
+                    .fill(c.primaryContainer)
+                    .frame(width: 48, height: 48)
+                    .overlay(IconView(ic: .music, size: 22, color: c.onPrimaryContainer, w: 2.2))
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(trackTitle).font(F(15, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                Text(st.tracks.isEmpty ? tx("Tap to add songs") : tx("Playlist in profile"))
+                    .font(F(13))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: Sp.s)
+            if let t = track {
+                Button {
+                    Haptic.tap()
+                    pl.toggle(t)
+                } label: {
+                    PlayPauseIcon(playing: pl.current == t.id && pl.playing, size: 18, color: c.onPrimary)
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(c.primary))
+                }
+                .buttonStyle(Press())
+            } else {
+                IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant.opacity(0.7))
+            }
+        }
+        .padding(Sp.m)
+        .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
+        .contentShape(Rectangle())
+        .onTapGesture { st.push(.music) }
+    }
+
+    var linkCard: some View {
+        HStack(spacing: 16) {
+            QRCode(text: link)
+                .frame(width: 92, height: 92)
+                .padding(8)
+                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(QRArt.paper))
+            VStack(alignment: .leading, spacing: 8) {
+                Text(tx("Public profile")).font(F(12, .semibold)).foregroundColor(c.primary)
+                Text(link).font(F(14, .medium)).foregroundColor(c.onSurface).lineLimit(2)
+                HStack(spacing: 8) {
+                    HStack(spacing: 6) {
+                        IconView(ic: .copy, size: 18, color: c.onSecondaryContainer)
+                        Text(tx("Copy link")).font(F(13, .medium)).foregroundColor(c.onSecondaryContainer).lineLimit(1)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 36)
+                    .background(Capsule().fill(c.secondaryContainer))
+                    .contentShape(Capsule())
+                    .onTapGesture {
+                        Clipboard.copy(link)
+                        st.toast("Copied")
+                    }
+                    HStack(spacing: 6) {
+                        IconView(ic: .share, size: 18, color: c.onSecondaryContainer)
+                        Text(tx("Share")).font(F(13, .medium)).foregroundColor(c.onSecondaryContainer).lineLimit(1)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(height: 36)
+                    .background(Capsule().fill(c.secondaryContainer))
+                    .contentShape(Capsule())
+                    .onTapGesture { sharing = true }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            ScrollView {
+                VStack(spacing: 0) {
+                    hero
+                    VStack(spacing: Sp.l) {
+                        numbers
+                        playlist
+                        linkCard
+                    }
+                    .padding(.horizontal, Sp.l)
+                    .padding(.top, Sp.m)
+                    .padding(.bottom, 40)
+                }
+            }
+            .ignoresSafeArea(edges: .top)
+            HStack {
+                Button { st.pop() } label: {
+                    IconView(ic: .back, size: 22, color: Color.white)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(Color.black.opacity(0.38)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(Press())
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+        }
+        .sheet(isPresented: $sharing) { ShareM3Sheet(items: [link]) }
     }
 }
 
@@ -23763,35 +24372,6 @@ struct SettingsView: View {
     ]
 
     var msgCount: Int { st.chats.reduce(0) { $0 + $1.msgs.count } }
-
-    func summary(_ id: Int) -> String {
-        switch id {
-        case 0:
-            let modes: [String] = [tx("System"), tx("Light"), tx("Dark")]
-            let m: String = modes[min(max(st.mode, 0), 2)]
-            return m + "  ·  \(Int(st.textSize))px  ·  " + (st.lang == .ru ? "Русский" : "English")
-        case 1:
-            return tx("Folders") + "  ·  " + tx("Archive") + " (\(st.archivedChats.count))  ·  " + tx("Templates") + " (\(st.templates.count))"
-        case 2:
-            return tx("GIF, sticker packs, video message shape")
-        case 3:
-            var on: [String] = []
-            if st.nPrivate { on.append(tx("Private")) }
-            if st.nGroups { on.append(tx("Groups")) }
-            if st.nChannels { on.append(tx("Channels")) }
-            return on.isEmpty ? tx("All off") : tx("On") + ": " + on.joined(separator: ", ")
-        case 4:
-            return tx("Sessions") + ": \(st.sessions.count)  ·  " + tx("Sign-in protection and status")
-        case 5:
-            let n: Int = msgCount
-            let word: String = Tr.lang == .ru ? plural(n, "сообщение", "сообщения", "сообщений") : (n == 1 ? "message" : "messages")
-            return ByteCountFormatter.string(fromByteCount: disk, countStyle: .file) + " " + tx("used") + "  ·  \(n) " + word
-        case 6:
-            return tx("My QR, scanner, join by link")
-        default:
-            return (st.email.isEmpty ? tx("Account") : st.email) + "  ·  " + (st.meVerified ? tx("Verified") : tx("Not verified"))
-        }
-    }
 
     func loadDisk() {
         let files: Set<String> = Set(st.tracks.map { $0.file })
@@ -23820,52 +24400,52 @@ struct SettingsView: View {
             Text(tx("Settings")).screenTitle().foregroundColor(c.onSurface)
             Spacer()
             round({ toggleTheme() }) { ThemeGlyph(dark: c.dark, color: c.onSecondaryContainer, size: 22) }
+            // The profile as a visitor sees it, still one tap away now that the banner is only a banner.
+            round({ st.push(.publicProfile) }) { IconView(ic: .eye, size: 22, color: c.onSecondaryContainer) }
             round({ st.push(.qr) }) { IconView(ic: .qr, size: 22, color: c.onSecondaryContainer) }
         }
         .padding(.horizontal, Sp.xl)
         .padding(.top, Sp.l)
     }
 
-    func row(_ k: SettingsCat) -> some View {
-        HStack(spacing: Sp.l) {
+    /// One settings category as a tile: the icon on a surface of its own with the name under it. Four of them sit in a
+    /// row across the screen, so a screen of settings is looked over in one glance rather than scrolled through.
+    @ViewBuilder func tile(_ k: SettingsCat) -> some View {
+        VStack(spacing: 8) {
             IconView(ic: k.ic, size: 22, color: c.onSecondaryContainer, w: 2)
-                .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: Rad.m, style: .continuous).fill(c.secondaryContainer.opacity(0.75)))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tx(k.title)).font(F(16, .medium)).foregroundColor(c.onSurface).lineLimit(1)
-                Text(summary(k.id)).font(F(13)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
-            }
-            Spacer(minLength: Sp.s)
-            IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant.opacity(0.7))
+                .frame(maxWidth: .infinity)
+                .frame(height: 58)
+                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceLow))
+            Text(tx(k.title))
+                .font(F(11, .medium))
+                .foregroundColor(c.onSurface)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, Sp.l)
-        .frame(height: 68)
         .contentShape(Rectangle())
         .onTapGesture {
             Haptic.select()
             st.push(.settingsCat(k.id))
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(tx(k.title))
     }
 
-    @ViewBuilder func card(_ ids: [Int]) -> some View {
-        VStack(spacing: 0) {
-            ForEach(Array(ids.enumerated()), id: \.element) { n, i in
-                row(SettingsView.cats[i])
-                if n < ids.count - 1 {
-                    Rectangle().fill(c.outlineVariant.opacity(0.6)).frame(height: 1).padding(.leading, 76)
-                }
+    /// Four tiles in a row, whatever the width of the screen, and never a fifth: the name of a category is under its
+    /// icon, so the grid reads as a set of buttons rather than as a list of rows.
+    @ViewBuilder func tileGrid(_ ids: [Int]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Sp.m), count: 4),
+                  spacing: Sp.l) {
+            // A tile is found by its id rather than by its place in the list, so a category is drawn once and once only.
+            ForEach(ids.compactMap { id in SettingsView.cats.first { $0.id == id } }) { k in
+                tile(k)
             }
         }
-        .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
         .padding(.horizontal, Sp.l)
-    }
-
-    /// A section of settings, as MD3 lists them: a name over the card it introduces, in the colour of the accent.
-    @ViewBuilder func section(_ title: String, _ ids: [Int]) -> some View {
-        VStack(alignment: .leading, spacing: Sp.s) {
-            Text(tx(title)).font(F(13, .semibold)).kerning(0.3).foregroundColor(c.primary).padding(.horizontal, Sp.xl)
-            card(ids)
-        }
     }
 
     var hits: [Int] {
@@ -23888,13 +24468,13 @@ struct SettingsView: View {
                 SettingsProfileCard()
                 SearchBar(text: $q, hint: hint).padding(.horizontal, 16)
                 if q.trimmingCharacters(in: .whitespaces).isEmpty {
-                    section("Personalization", [0, 1, 2])
-                    section("Communication and privacy", [3, 4])
-                    section("Data and account", [5, 6, 7])
+                    // No names over the rows: the icons and their words say what each one is, and a heading over a
+                    // set of eight buttons is a line of text that only makes the screen longer.
+                    tileGrid([0, 1, 2, 3, 4, 5, 6, 7])
                 } else if hits.isEmpty {
                     Text(tx("Nothing found")).font(F(15)).foregroundColor(c.onSurfaceVariant).padding(.top, 24)
                 } else {
-                    card(hits)
+                    tileGrid(hits)
                 }
             }
             .padding(.bottom, 150)
@@ -24054,6 +24634,11 @@ struct ArzetGlance: Codable {
     var hue: Double = 295
     var lang: String = "en"
     var at: Date = Date()
+    /// The song of the moment, so a widget can show what is playing and how far it has gone, rather than only chats.
+    var track: String = ""
+    var artist: String = ""
+    var playing: Bool = false
+    var part: Double = 0
 }
 
 enum Glance {
@@ -24088,9 +24673,15 @@ extension AppState {
         let top = live.first
         let tasks = notes.reduce(0) { s, n in s + n.items.filter { !$0.done }.count }
         let note = notes.first { !$0.title.isEmpty && !$0.locked }?.title ?? ""
+        let pl = Player.shared
+        let song = (pl.current ?? pl.last).flatMap { id in tracks.first { $0.id == id } }
         Glance.write(ArzetGlance(unread: unread, chats: live.count, tasks: tasks, note: note,
                                  chat: top?.title ?? "", preview: top?.msgs.last?.preview ?? "",
-                                 hue: hue, lang: Tr.lang.rawValue, at: Date()))
+                                 hue: hue, lang: Tr.lang.rawValue, at: Date(),
+                                 track: song?.title ?? "",
+                                 artist: song?.artist ?? "",
+                                 playing: pl.playing && pl.current != nil,
+                                 part: pl.current == nil ? 0 : min(max(pl.progress, 0), 1)))
     }
 }
 
@@ -25818,11 +26409,12 @@ extension AppState {
         }
         let s = start ?? list.first(where: { !$0.views.contains(Identity.id) })?.id
         Haptic.select()
-        withAnimation(Anim.fade) { frameView = FrameShow(authorKey: key, start: s) }
+        // The carousel comes in from a little closer and grows: the circles it was opened from stay where they are.
+        withAnimation(Anim.sheet) { frameView = FrameShow(authorKey: key, start: s) }
     }
 
     func closeFrames() {
-        withAnimation(Anim.fade) { frameView = nil }
+        withAnimation(Anim.sheet) { frameView = nil }
     }
 
     func composeFrame() {
@@ -25938,14 +26530,47 @@ extension AppState {
 }
 
 /// The circles above the chat list: your own frame first, then everyone who posted something new.
+///
+/// `t` is how far the row is out of the bar: at 0 every circle sits, small, on its folded twin in the bar and the labels
+/// are not there yet; at 1 it is a plain row. The circles are laid out as the row from the start and only moved from
+/// the bar, so the row itself never has to be rebuilt while it opens.
 struct FramesRail: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
+
+    /// How tall the row is when it is open.
+    static let height: CGFloat = 88
+
+    /// 0...1, a spring may carry it a little past 1: how far the row is out of the bar.
+    var t: CGFloat = 1
+    /// The left edge of the folded circles in the bar, in the coordinates of the screen of chats.
+    var miniX: CGFloat = 16
+    /// How many circles the folded bar keeps.
+    var miniCount: Int = 3
 
     var others: [String] { st.frameAuthors.filter { $0 != Identity.id } }
     /// The gap between a face and its ring, and the ring's width: the same for every circle in the rail.
     let face: CGFloat = 44
     let band: CGFloat = 1.8
+
+    /// Tile `i` of the row, moved onto the spot of its folded twin in the bar and made as small as that twin.
+    /// Tiles past the folded ones fly into the last of them and come out of it.
+    func flown<V: View>(_ i: Int, _ v: V) -> some View {
+        let openCenter = 16 + 29 + CGFloat(i) * 66
+        let foldedCenter = miniX + 19 + CGFloat(min(i, max(miniCount - 1, 0))) * 44
+        // The ring of a tile is 8 points below the top of the row and 25.5 tall; the bar is 56 tall, centred on 28 above it.
+        let ringMid: CGFloat = 8 + 25.5
+        return v.modifier(StoryFly(
+            t: t,
+            index: i,
+            dx: foldedCenter - openCenter,
+            dy: -28 - ringMid,
+            miniCount: miniCount,
+            startScale: 38 / (face + 7),
+            anchorY: 25.5 / 67
+        ))
+        .zIndex(-Double(i))
+    }
 
     /// The way in to Трях-Тряха: the first circle of the rail, the same size as a frame's face, since it is the same
     /// kind of thing — people met by chance rather than conversations that already exist.
@@ -25959,7 +26584,11 @@ struct FramesRail: View {
                 }
                 .frame(width: face, height: face)
             }
-            Text(tx("Shake-shake")).font(F(11, .medium)).foregroundColor(c.onSurface).lineLimit(1)
+            Text(tx("Shake-shake"))
+                .font(F(11, .medium))
+                .foregroundColor(c.onSurface)
+                .lineLimit(1)
+                .modifier(StoryStage(t: t, from: 0.45, to: 0.95))
         }
         .frame(width: 58)
         .contentShape(Rectangle())
@@ -25972,19 +26601,26 @@ struct FramesRail: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 8) {
-                shakeCircle
-                yourFrame
-                ForEach(others, id: \.self) { key in tile(key) }
+                flown(0, shakeCircle)
+                flown(1, yourFrame)
+                ForEach(Array(others.enumerated()), id: \.element) { pair in
+                    flown(2 + pair.offset, tile(pair.element))
+                }
                 if others.isEmpty {
                     Text(tx("Frames from chats appear here"))
                         .font(F(11.5))
                         .foregroundColor(c.onSurfaceVariant)
                         .multilineTextAlignment(.leading)
                         .frame(width: 132, height: 52, alignment: .leading)
+                        .modifier(StoryStage(t: t, from: 0.55, to: 1))
                 }
             }
             .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .frame(height: Self.height, alignment: .top)
         }
+        // The circles start out in the bar above the row, so the row must not cut them off on the way.
+        .scrollClipDisabled()
     }
 
     /// A ring that follows the face's own blob outline, so it stays the same distance from it all the way round
@@ -26011,11 +26647,13 @@ struct FramesRail: View {
                     .contentShape(Circle())
                     .onTapGesture { st.composeFrame() }
                     .accessibilityLabel(tx("New frame"))
+                    .modifier(StoryStage(t: t, from: 0.5, to: 1))
             }
             Text(tx("Your frame"))
                 .font(F(11, .medium))
                 .foregroundColor(c.onSurface)
                 .lineLimit(1)
+                .modifier(StoryStage(t: t, from: 0.45, to: 0.95))
         }
         .frame(width: 58)
     }
@@ -26039,6 +26677,7 @@ struct FramesRail: View {
                 .font(F(11, .medium))
                 .foregroundColor(unseen ? c.onSurface : c.onSurfaceVariant)
                 .lineLimit(1)
+                .modifier(StoryStage(t: t, from: 0.45, to: 0.95))
         }
         .frame(width: 58)
         .accessibilityElement(children: .combine)
@@ -27243,12 +27882,15 @@ struct M3MenuSpec: Identifiable {
     let id = UUID()
     var title: String? = nil
     var items: [M3MenuItem]
+    /// Where the button that opened it stands, in the coordinates of the window. A menu with a place stands by that
+    /// button; only a menu nobody gave a place to falls back to the middle of the screen.
+    var at: CGPoint? = nil
 }
 
 extension AppState {
-    func menu(_ title: String?, _ items: [M3MenuItem]) {
+    func menu(_ title: String?, _ items: [M3MenuItem], at: CGPoint? = nil) {
         guard !items.isEmpty else { return }
-        withAnimation(Anim.pop) { menuSpec = M3MenuSpec(title: title, items: items) }
+        withAnimation(Anim.pop) { menuSpec = M3MenuSpec(title: title, items: items, at: at) }
     }
 
     func closeMenu() {
@@ -27261,63 +27903,100 @@ struct MenuLayer: View {
     @Environment(\.m3) var c
     let spec: M3MenuSpec
 
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.42)
-                .ignoresSafeArea()
-                .background(Color.white.opacity(0.001))
-                .onTapGesture { st.closeMenu() }
-                .transition(.opacity)
-            VStack(spacing: 0) {
-                if let t = spec.title {
-                    Text(t)
-                        .font(F(13, .semibold))
-                        .foregroundColor(c.onSurfaceVariant)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 18)
-                        .padding(.top, 14)
-                        .padding(.bottom, 6)
-                }
-                ForEach(spec.items) { it in
-                    Button {
-                        guard !it.disabled else { return }
-                        Haptic.light()
-                        st.closeMenu()
-                        // After the menu is gone, so a sheet it opens is not fighting the closing menu.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { it.action() }
-                    } label: {
-                        HStack(spacing: 14) {
-                            if let ic = it.icon {
-                                IconView(ic: ic, size: 21, color: it.destructive ? c.error : c.onSurfaceVariant)
-                            }
-                            Text(it.title)
-                                .font(F(16, .medium))
-                                .foregroundColor(it.destructive ? c.error : c.onSurface)
-                                .lineLimit(1)
-                            Spacer(minLength: 8)
+    /// The card of the menu, which measures itself so a menu that stands by a button can be put on the side of it there
+    /// is room on, rather than on the middle of the screen.
+    @State var size: CGSize = .zero
+
+    var card: some View {
+        VStack(spacing: 0) {
+            if let t = spec.title {
+                Text(t)
+                    .font(F(13, .semibold))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 14)
+                    .padding(.bottom, 6)
+            }
+            ForEach(spec.items) { it in
+                Button {
+                    guard !it.disabled else { return }
+                    Haptic.light()
+                    st.closeMenu()
+                    // After the menu is gone, so a sheet it opens is not fighting the closing menu.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { it.action() }
+                } label: {
+                    HStack(spacing: 14) {
+                        if let ic = it.icon {
+                            IconView(ic: ic, size: 21, color: it.destructive ? c.error : c.onSurfaceVariant)
                         }
-                        .padding(.horizontal, 18)
-                        .frame(height: 50)
-                        .contentShape(Rectangle())
-                        .opacity(it.disabled ? 0.4 : 1)
+                        Text(it.title)
+                            .font(F(16, .medium))
+                            .foregroundColor(it.destructive ? c.error : c.onSurface)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
                     }
-                    .buttonStyle(Press(scale: 0.99, feel: false))
-                    if it.id != spec.items.last?.id {
-                        Rectangle()
-                            .fill(c.outlineVariant.opacity(0.35))
-                            .frame(height: 1)
-                            .padding(.leading, 18)
-                    }
+                    .padding(.horizontal, 18)
+                    .frame(height: 50)
+                    .contentShape(Rectangle())
+                    .opacity(it.disabled ? 0.4 : 1)
+                }
+                .buttonStyle(Press(scale: 0.99, feel: false))
+                if it.id != spec.items.last?.id {
+                    Rectangle()
+                        .fill(c.outlineVariant.opacity(0.35))
+                        .frame(height: 1)
+                        .padding(.leading, 18)
                 }
             }
-            .padding(.vertical, 4)
-            .frame(maxWidth: 320)
-            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(c.surfaceHigh))
-            .shadow(color: Color.black.opacity(c.dark ? 0.5 : 0.2), radius: 28, x: 0, y: 14)
-            .padding(.horizontal, 28)
-            .transition(.opacity.combined(with: .scale(scale: 0.94)))
         }
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(c.surfaceHigh))
+        .background(GeometryReader { g in
+            Color.clear.preference(key: MenuSizeKey.self, value: g.size)
+        })
+        .shadow(color: Color.black.opacity(c.dark ? 0.5 : 0.2), radius: 28, x: 0, y: 14)
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                Color.black.opacity(spec.at == nil ? 0.42 : 0.16)
+                    .ignoresSafeArea()
+                    .background(Color.white.opacity(0.001))
+                    .onTapGesture { st.closeMenu() }
+                    .transition(.opacity)
+                if let p = spec.at {
+                    // The menu of a button is a card beside it: under the button when there is room under it, over it
+                    // when the button is low on the screen, and never further than the edges of the window.
+                    let w = min(max(size.width, 180), 300)
+                    let h = max(size.height, 60)
+                    let x = min(max(p.x + w / 2 - 24, w / 2 + 10), g.size.width - w / 2 - 10)
+                    let y = p.y + 16 + h / 2 > g.size.height - 20 ? p.y - 16 - h / 2 : p.y + 16 + h / 2
+                    card
+                        .frame(width: size.width > 0 ? w : nil)
+                        .position(x: x, y: min(max(y, h / 2 + 60), g.size.height - h / 2 - 20))
+                        .transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .top)))
+                } else {
+                    card
+                        .frame(maxWidth: 320)
+                        .padding(.horizontal, 28)
+                        .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                }
+            }
+            .onPreferenceChange(MenuSizeKey.self) { v in
+                if abs(v.width - size.width) > 0.5 || abs(v.height - size.height) > 0.5 { size = v }
+            }
+        }
+    }
+}
+
+private struct MenuSizeKey: PreferenceKey {
+    static let defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
+        let n = nextValue()
+        if n.width > 0 { value = n }
     }
 }
 
@@ -27743,6 +28422,8 @@ struct LyricsHit: Identifiable {
     let title: String
     let artist: String
     let text: String
+    /// Whether every line of the text carries its time, which the player reads as a line lighting up on the beat.
+    var timed = false
 }
 
 enum MusicSearch {
@@ -27902,49 +28583,64 @@ enum MusicSearch {
         return bigCover(list.last?["url"] as? String ?? "")
     }
 
-    /// A thumbnail address with the size written as big as a cover is ever shown.
+    /// A thumbnail address with the size written as big as a cover is ever shown. The picture host writes the size as
+    /// "=w120-h120" and the catalog of the site as "-w120-h120", so both shapes are read: a size written one way and
+    /// looked for the other is why a cover used to stay at the size of a search row.
     static func bigCover(_ u: String) -> String {
-        guard let r = u.range(of: "-w[0-9]+-h[0-9]+", options: .regularExpression) else { return u }
-        return u.replacingCharacters(in: r, with: "-w544-h544")
+        guard let r = u.range(of: "[=-]w[0-9]+-h[0-9]+", options: .regularExpression) else { return u }
+        let sep = String(u[r]).hasPrefix("=") ? "=" : "-"
+        return u.replacingCharacters(in: r, with: sep + "w1000-h1000")
     }
 
-    /// Every address of one cover, best first: the picture at the largest size the service answers with, then the
-    /// smaller ones it certainly has. A download keeps the first one that answers, so a song a user keeps has its
-    /// cover at the size a full screen shows it at rather than the small one a search row was given.
-    static func coverSources(_ u: String) -> [String] {
-        guard !u.isEmpty else { return [] }
+    /// Every address of one cover, best first: the same picture at the largest sizes the service writes, then the
+    /// stills the video host keeps of the song itself. A download keeps the largest that answers, so a song a user keeps
+    /// has its cover at the size the player and the lock screen show it at, rather than the small one a search row was
+    /// given. The video is in the list because a row of the catalog often carries no picture at all.
+    static func coverSources(_ u: String, _ vid: String = "") -> [String] {
         var out: [String] = []
-        if let r = u.range(of: "-w[0-9]+-h[0-9]+", options: .regularExpression) {
-            out.append(u.replacingCharacters(in: r, with: "-w1000-h1000"))
-        }
-        if let r = u.range(of: "/vi/[A-Za-z0-9_-]+/[^/?]+\\.jpg", options: .regularExpression) {
-            let parts = String(u[r]).split(separator: "/")
-            let host = URLComponents(string: u)?.host ?? "i.ytimg.com"
-            if parts.count > 2 {
-                let vid = String(parts[2])
-                for q in ["maxresdefault", "sddefault", "hqdefault"] {
-                    out.append("https://" + host + "/vi/" + vid + "/" + q + ".jpg")
-                }
+        if !u.isEmpty, let r = u.range(of: "[=-]w[0-9]+-h[0-9]+", options: .regularExpression) {
+            // The size is written into the address of the picture, and the same picture answers at a size it was not
+            // written with: the largest first, which is what a full screen cover is drawn from.
+            let sep = String(u[r]).hasPrefix("=") ? "=" : "-"
+            for size in ["1080", "1000", "720", "544", "400"] {
+                out.append(u.replacingCharacters(in: r, with: sep + "w" + size + "-h" + size))
             }
         }
-        let big = bigCover(u)
-        if !out.contains(big) { out.append(big) }
-        if !out.contains(u) { out.append(u) }
+        if !vid.isEmpty {
+            for q in ["maxresdefault", "sddefault", "hqdefault", "mqdefault"] {
+                out.append("https://i.ytimg.com/vi/" + vid + "/" + q + ".jpg")
+            }
+        }
+        if !u.isEmpty {
+            let big = bigCover(u)
+            if !out.contains(big) { out.append(big) }
+            if !out.contains(u) { out.append(u) }
+        }
         return out
     }
 
-    /// The bytes of a cover, best size first: the small placeholder a service answers instead of a size it does
-    /// not have is skipped, so the fallbacks are tried until the picture itself answers.
-    static func coverData(_ u: String) async -> Data? {
-        for a in coverSources(u) {
+    /// The headers a picture is asked for with: the picture host answers a request that looks like a browser's and
+    /// hands back a placeholder for one it does not recognise.
+    static let coverHeaders: [String: String] = [
+        "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1",
+        "Referer": "https://music.youtube.com/",
+        "Accept": "image/avif,image/webp,image/*,*/*;q=0.8"
+    ]
+
+    /// The bytes of a cover, best size first: a picture the service has nothing bigger of is still kept, so a song
+    /// never comes into the library without art. What is kept is the largest that answered, not the first, since a
+    /// 1080 picture fills the player and the lock screen while the 120 one a search row was written with is soft there.
+    static func coverData(_ u: String, _ vid: String = "") async -> Data? {
+        var best: (Int, Data)? = nil
+        for a in coverSources(u, vid) {
             guard let url = URL(string: a) else { continue }
-            let (d, resp) = await request(url, ["User-Agent": "ARZET/1.0 (iOS)"])
-            guard let d, (resp as? HTTPURLResponse)?.statusCode == 200,
-                  let im = UIImage(data: d), im.size.width >= 480
-            else { continue }
-            return d
+            let (d, code) = await request(url, coverHeaders)
+            guard code == 200, let d, d.count > 1200, let im = UIImage(data: d) else { continue }
+            let side = Int(min(im.size.width, im.size.height))
+            if side >= 640 { return d }
+            if best == nil || side > best!.0 { best = (side, d) }
         }
-        return nil
+        return best?.1
     }
 
     /// A length written as minutes and seconds, as the catalog writes it.
@@ -27970,28 +28666,83 @@ enum MusicSearch {
         return 0
     }
 
-    /// The best audio an answer holds, by bitrate, and only one the library can decode: a song is listened to, so the
-    /// picture is left out, and an mp4 keeps the file one the player opens, unlike the webm stream beside it.
-    private static func bestAudio(_ list: [[String: Any]]) -> URL? {
-        let sorted = list.compactMap { o -> (Double, String)? in
+    /// Every audio address an answer holds, best first, and only ones the library can decode: a song is listened to, so
+    /// the picture is left out, and an mp4 keeps the file the player opens, unlike the webm stream beside it. An address
+    /// that carries "n" is throttled by the host to a crawl — a song that takes a minute over it comes in seconds from
+    /// one without — so those come last, and the bitrate decides among each group.
+    private static func bestAudios(_ list: [[String: Any]]) -> [URL] {
+        let found = list.compactMap { o -> (Bool, Double, String)? in
             guard let s = o["url"] as? String, !s.isEmpty else { return nil }
             let kind = (o["mimeType"] as? String) ?? (o["type"] as? String) ?? ""
             guard kind.contains("audio"), kind.contains("mp4") else { return nil }
-            return ((o["bitrate"] as? NSNumber)?.doubleValue ?? 0, s)
+            let slow = s.range(of: "[?&]n=", options: .regularExpression) != nil
+            return (slow, (o["bitrate"] as? NSNumber)?.doubleValue ?? 0, s)
         }
-        guard let top = sorted.max(by: { $0.0 < $1.0 }) else { return nil }
-        return URL(string: top.1)
+        let sorted = found.sorted { a, b in a.0 == b.0 ? a.1 > b.1 : !a.0 }
+        return sorted.compactMap { URL(string: $0.2) }
     }
 
     /// The songs of the catalog, asked for as the web player of YouTube Music asks: its answer holds the video, the artist,
     /// the cover and the length of every song, so nothing else is looked up for a row. A search of the site stands in when
-    /// the catalog answers nothing.
+    /// the catalog answers nothing, and the front-ends of the site come last: a 403 is a refusal of this connection, which
+    /// is what leaves the screen with nothing to download when the two players of the service are marked here.
     static func search(_ q: String) async -> ([MusicHit], String?) {
         let (songs, why) = await catalog(q)
         if !songs.isEmpty { return (songs, nil) }
         let (videos, other) = await site(q)
         if !videos.isEmpty { return (videos, nil) }
-        return ([], other ?? why ?? tx("Nothing found"))
+        let (mirror, last) = await mirrorSongs(q)
+        if !mirror.isEmpty { return (mirror, nil) }
+        return ([], last ?? other ?? why ?? tx("Nothing found"))
+    }
+
+    /// The songs through a front-end of the site, when both the catalog and the site have refused this connection. An
+    /// instance of Piped and one of Invidious answer a search as well as a song, each in the shape of its own answers.
+    private static func mirrorSongs(_ q: String) async -> ([MusicHit], String?) {
+        guard let e = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return ([], nil) }
+        var ways: [String] = []
+        for base in mirrorSearch { ways.append(base + "/search?q=" + e + "&filter=music_songs") }
+        for base in mirrorAudio { ways.append(base + "/api/v1/search?q=" + e + "&type=video") }
+        var why: String? = nil
+        for way in ways {
+            guard let u = URL(string: way) else { continue }
+            let (d, code) = await request(u, ["User-Agent": agent])
+            guard code == 200, let d, let root = try? JSONSerialization.jsonObject(with: d)
+            else {
+                why = why ?? failed(code)
+                continue
+            }
+            var out: [MusicHit] = []
+            if let list = root as? [[String: Any]] {
+                for o in list {
+                    guard let vid = o["videoId"] as? String, !vid.isEmpty,
+                          let title = o["title"] as? String, !title.isEmpty
+                    else { continue }
+                    let thumbs = o["videoThumbnails"] as? [[String: Any]]
+                    let thumb = thumbs?.last?["url"] as? String ?? ""
+                    out.append(MusicHit(id: vid, title: title,
+                                        artist: (o["author"] as? String) ?? "",
+                                        art: bigCover(thumb),
+                                        link: link(vid),
+                                        duration: (o["lengthSeconds"] as? NSNumber)?.doubleValue ?? 0))
+                }
+            } else if let root = root as? [String: Any], let list = root["items"] as? [[String: Any]] {
+                for o in list {
+                    guard let raw = o["url"] as? String,
+                          let cut = raw.components(separatedBy: "v=").last,
+                          let vid = cut.components(separatedBy: "&").first, !vid.isEmpty,
+                          let title = o["title"] as? String, !title.isEmpty
+                    else { continue }
+                    out.append(MusicHit(id: vid, title: title,
+                                        artist: (o["uploaderName"] as? String) ?? "",
+                                        art: bigCover((o["thumbnail"] as? String) ?? ""),
+                                        link: link(vid),
+                                        duration: (o["duration"] as? NSNumber)?.doubleValue ?? 0))
+                }
+            }
+            if !out.isEmpty { return (out, nil) }
+        }
+        return ([], why)
     }
 
     /// The second column of a row of the catalog holds the artist, the album and the length together; the artist is what
@@ -28046,102 +28797,417 @@ enum MusicSearch {
         return (out, out.isEmpty ? tx("Nothing found") : nil)
     }
 
-    /// A song's audio, fetched once into a file of the cache: the preview plays that file and a download copies it, so
-    /// the bytes are fetched once, a song already fetched plays at once, and the player never streams from the network.
-    /// Several ways of asking stand one after another, since YouTube sometimes refuses its own app client on an IP it has
-    /// marked for a while, while the same song is still offered by a headset client or through a front-end of the site.
-    /// A refuse from the player carries its reason, which is what comes back if every way has failed.
+    /// Front-ends of the site that hand out a song's audio without a key, in both kinds this app speaks to: an instance
+    /// of Piped or of Invidious, whose answers hold the same list of formats.
     static let mirrorSearch: [String] = [
         "https://pipedapi.ducks.party",
         "https://api.piped.private.coffee"
     ]
+    /// A front-end that fetches the audio through its own machine (Invidious does it for a "local" request), which is
+    /// the answer when the video host refuses this phone's address outright. More than one, since an instance that is
+    /// asleep is the usual way a song comes back with nothing.
     static let mirrorAudio: [String] = [
-        "https://yt.chocolatemoo53.com",
         "https://invidious.f5.si",
-        "https://invidious.nerdvpn.de"
+        "https://invidious.nerdvpn.de",
+        "https://yt.chocolatemoo53.com",
+        "https://inv.nadeko.net",
+        "https://invidious.private.coffee"
     ]
 
-    /// The address of a song's audio, asked for in every way there is, in the order they are worth trying: the phone
-    /// app on this IP, then the headset client on the same IP, then the front-ends. The preview streams straight from
-    /// this address, so a song starts while its first bytes are still coming in.
-    static func audioAddr(_ vid: String) async -> (URL?, String?) {
+    /// The headers the video host checks before it hands a file out, in the order they are worth trying. An address is
+    /// made for one client of the service, and the host looks for that client in the request itself: the user agent and
+    /// the referer are a pair, and a request that mixes them — the app of a phone asking with the referer of the music
+    /// site — is refused with HTTP 403, which is the error a download used to end with. A second set stands behind the
+    /// first, since an address that does not say which client signed it is one of two, and the wrong one is a refusal.
+    static func headerSets(_ link: URL) -> [[String: String]] {
+        let host = (link.host ?? "").lowercased()
+        let s = link.absoluteString
+        // A front-end answers for its own machine and takes a plain request: the referer of another site is what makes
+        // it refuse.
+        guard host.contains("googlevideo.com") || host.contains("youtube.com") else {
+            return [["User-Agent": browserAgent, "Accept": "*/*"], [:]]
+        }
+        let ios: [String: String] = ["User-Agent": agent, "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9"]
+        let headset: [String: String] = ["User-Agent": vrAgent, "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9"]
+        let web = mediaHeaders
+        // The client is written into the address itself as "c=IOS" or "c=ANDROID_VR": the same one is asked for first,
+        // then the other two, then the address is asked for with nothing added to it at all, which is what a player of
+        // the system sends and what some edges of a signed address take.
+        if s.range(of: "c=IOS", options: .caseInsensitive) != nil { return [ios, headset, web, [:]] }
+        if s.range(of: "c=ANDROID_VR", options: .caseInsensitive) != nil { return [headset, ios, web, [:]] }
+        if s.range(of: "c=WEB", options: .caseInsensitive) != nil { return [web, ios, headset, [:]] }
+        return [headset, ios, web, [:]]
+    }
+
+    /// The audio of a song from a front-end that hands the file over from its own machine, at a stable address that needs
+    /// nothing parsed out of an answer. It is the way left when every address of the video host refuses this phone, and
+    /// the one an instance that proxies its audio answers at once.
+    static func directMirrors(_ vid: String) -> [URL] {
+        guard !vid.isEmpty else { return [] }
+        return mirrorAudio.compactMap { URL(string: $0 + "/latest_version?id=" + vid + "&itag=140&local=true") }
+    }
+
+    /// The headers of the web player, for an address that was signed for the site rather than for a phone.
+    static let mediaHeaders: [String: String] = [
+        "User-Agent": browserAgent,
+        "Referer": "https://music.youtube.com/",
+        "Origin": "https://music.youtube.com",
+        "Accept": "*/*",
+        "Accept-Language": "en-US,en;q=0.9"
+    ]
+
+    /// A browser, which is what a front-end of the site and the picture host both expect.
+    static let browserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_3_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Mobile/15E148 Safari/604.1"
+
+    /// The client of a headset, which answers a song with an address of its audio and asks for no token of its own.
+    static let vrAgent = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 11; en_US; Quest 3 Build/RQ3A.211001.001; ) gzip"
+
+    /// Every address of a song's audio, best first, asked for in all the ways there are at the same time: the phone app
+    /// and the headset client of this connection, then the front-ends of the site. Each answer comes in about a second,
+    /// and a song one of them is refused on is still answered for another, so racing them costs one answer instead of
+    /// one timeout per way that fails: a refused client no longer adds its whole timeout before the one that works.
+    static func audioCandidates(_ vid: String) async -> ([URL], String?) {
+        guard !vid.isEmpty else { return ([], tx("No audio for this song")) }
+        var ways: [() async -> ([URL], String?)] = [
+            { await audioLinks(vid, phoneClient) },
+            { await audioLinks(vid, headsetClient) }
+        ]
+        for base in mirrorAudio { ways.append { await mirrorLinks(base + "/api/v1/videos/" + vid + "?local=true") } }
+        for base in mirrorSearch { ways.append { await mirrorLinks(base + "/streams/" + vid) } }
+        return await withTaskGroup(of: ([URL], String?).self) { group in
+            for way in ways { group.addTask { await way() } }
+            var why: String? = nil
+            for await (links, e) in group {
+                if !links.isEmpty {
+                    group.cancelAll()
+                    return (links, nil)
+                }
+                if why == nil { why = e }
+            }
+            return ([], why)
+        }
+    }
+
+    /// A song's audio, fetched once into a file of the cache: a download copies that file, so the bytes are fetched once
+    /// and a song already fetched starts at once. A song already on its way is followed rather than fetched a second time,
+    /// so nothing is fetched twice.
+    static func audioFile(_ vid: String, _ step: @escaping (Double) -> Void = { _ in }) async -> (URL?, String?) {
         guard !vid.isEmpty else { return (nil, tx("No audio for this song")) }
-        var paths: [(String, [String: Any]?)] = [("direct", phoneClient), ("direct", headsetClient)]
-        for base in mirrorAudio { paths.append((base + "/api/v1/videos/" + vid + "?local=true", nil)) }
-        for base in mirrorSearch { paths.append((base + "/streams/" + vid, nil)) }
+        if let kept = MusicStream.cached(vid) {
+            step(1)
+            return (kept, nil)
+        }
+        loadLock.lock()
+        if var one = loading[vid] {
+            one.steps.append(step)
+            loading[vid] = one
+            let running = one.task
+            loadLock.unlock()
+            return await running.value
+        }
+        loadLock.unlock()
+        let task = Task { await loadAudio(vid) { p in
+            loadLock.lock()
+            let steps = loading[vid]?.steps ?? []
+            loadLock.unlock()
+            for s in steps { s(p) }
+        } }
+        loadLock.lock()
+        loading[vid] = (task, [step])
+        loadLock.unlock()
+        let answer = await task.value
+        loadLock.lock()
+        loading[vid] = nil
+        loadLock.unlock()
+        if answer.0 != nil { step(1) }
+        return answer
+    }
+
+    private static let loadLock = NSLock()
+    private static var loading: [String: (task: Task<(URL?, String?), Never>, steps: [(Double) -> Void])] = [:]
+
+    /// The audio of a song, fetched in every way there is, best first. A refused address is answered by asking for a
+    /// fresh one, since an address of the video host is made for one client of the service and runs out; the second
+    /// round asks the ways in turn, and one of them usually answers.
+    private static func loadAudio(_ vid: String, _ step: @escaping (Double) -> Void) async -> (URL?, String?) {
+        var tried: Set<String> = []
         var why: String? = nil
-        for (path, client) in paths {
-            let link: URL?
-            let e: String?
-            if let client {
-                (link, e) = await audioLink(vid, client)
+        // The first round races every way of asking for the song, which is one answer and the first address to work. The
+        // second one asks the ways in turn instead, so an answer whose every address the host refused is left behind and
+        // the next one of the same song is taken: a 403 on a whole answer is what a download used to end with.
+        for round in 0..<2 {
+            let answers: [([URL], String?)]
+            if round == 0 {
+                answers = [await audioCandidates(vid)]
             } else {
-                (link, e) = await mirrorLink(path)
+                var all: [([URL], String?)] = []
+                // The headset first: its addresses are the ones the video host has kept open for a player that carries
+                // no token of its own, which is what a phone with no way to ask for one needs.
+                for client in [headsetClient, phoneClient] { all.append(await audioLinks(vid, client)) }
+                for base in mirrorAudio { all.append(await mirrorLinks(base + "/api/v1/videos/" + vid + "?local=true")) }
+                for base in mirrorSearch { all.append(await mirrorLinks(base + "/streams/" + vid)) }
+                // And the front-ends that hand the file over from their own machine, which is the last door.
+                all.append((directMirrors(vid), tx("No audio for this song")))
+                answers = all
             }
-            if let link { return (link, nil) }
-            why = why ?? e
-        }
-        return (nil, why)
-    }
-
-    static func audioFile(_ vid: String) async -> (URL?, String?) {
-        guard !vid.isEmpty else { return (nil, tx("No audio for this song")) }
-        if let kept = MusicStream.cached(vid) { return (kept, nil) }
-        let (link, why) = await audioAddr(vid)
-        guard let link else {
-            return (nil, (why ?? tx("No audio for this song")) + tx("\nTry a different network or wait an hour."))
-        }
-        return await fetch(link, vid)
-    }
-
-    /// A fetched song, moved into the cache: the address it came from is tied to this machine and lives for hours,
-    /// while the file is opened the way a song of the library is, so the bytes are fetched once. Used both by the
-    /// download of a song and by the keep that a preview starts in the background.
-    static func fetch(_ link: URL, _ vid: String) async -> (URL?, String?) {
-        do {
-            let (tmp, resp) = try await URLSession.shared.download(from: link)
-            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            guard code / 100 == 2 else {
-                return (nil, tx("Service error") + " · HTTP " + String(code))
+            for (links, e) in answers {
+                if links.isEmpty {
+                    if why == nil { why = e }
+                    continue
+                }
+                // The addresses of one answer are tried in turn, which costs a request each: the host refuses an address
+                // rather than the song, and the next one is another format of the same audio. An address refused as a
+                // client it was not signed for is asked for again as the other one before it is given up on.
+                for link in links where !tried.contains(link.absoluteString) {
+                    tried.insert(link.absoluteString)
+                    var file: URL? = nil
+                    var code = 0
+                    for set in headerSets(link) {
+                        let r = await fetchWhole(link, set, step)
+                        file = r.0
+                        code = r.1
+                        if file != nil || code == -1 || code != 403 { break }
+                    }
+                    if let file {
+                        if let kept = MusicStream.keep(file, vid) { return (kept, nil) }
+                        return (file, nil)
+                    }
+                    if code == -1 { return (nil, tx("No network")) }
+                    why = code > 0 ? (tx("Service error") + " · HTTP " + String(code)) : tx("No audio for this song")
+                }
             }
-            if let kept = MusicStream.keep(tmp, vid) { return (kept, nil) }
-            return (nil, tx("Service error"))
-        } catch {
-            return (nil, (error as NSError).localizedDescription)
         }
+        return (nil, why ?? tx("No audio for this song"))
     }
 
-    /// The address of a song's audio, as one of the players above asks for it. The reason the player gives for refusing
-    /// is passed through as-is, so "sign in to confirm you're not a bot" reaches the screen, not a generic error.
-    private static func audioLink(_ vid: String, _ client: [String: Any]) async -> (URL?, String?) {
+    /// A file from the video host, fetched whole. The host gives each connection its own share of what it can send, so
+    /// one file asked for in four parts at once comes in a few times faster than the same file over one connection. A
+    /// host that answers only whole files, or a share that failed, is asked once for all of it, the way it wants.
+    static func fetchWhole(_ link: URL, _ headers: [String: String],
+                           _ step: @escaping (Double) -> Void) async -> (URL?, Int) {
+        // The first byte alone tells the length of the whole file, and whether the host gives out a share of it. A host
+        // that answers the whole file to that asks nothing more: what it sent is the file itself. An address that already
+        // carries a range of its own is left alone, since its answer is a share even when the status says nothing of it.
+        let shareable = link.absoluteString.range(of: "[?&]range=", options: .regularExpression) == nil
+        // An address that carries its own range is asked for as it stands: a range header on top of it is a request the
+        // host did not sign, and one more reason to refuse. So is a front-end that hands a file over through its own
+        // machine, which answers a plain download rather than shares of one.
+        if !shareable || !(link.host ?? "").lowercased().contains("googlevideo.com") {
+            return await one(link, headers, step)
+        }
+        let (probe, code, total) = await MediaFetcher.shared.get(link, headers, range: "bytes=0-0")
+        if code == 200, let probe, shareable {
+            step(1)
+            return (probe, 200)
+        }
+        if let probe { try? FileManager.default.removeItem(at: probe) }
+        guard code == 206, total > 1_500_000, shareable
+        else { return await one(link, headers, step) }
+        let parts = 4
+        let share = (total + Int64(parts) - 1) / Int64(parts)
+        let meter = Meter(parts, step)
+        var got = [URL?](repeating: nil, count: parts)
+        await withTaskGroup(of: (Int, URL?, Int).self) { group in
+            for i in 0..<parts {
+                let from = Int64(i) * share
+                let to = min(total - 1, from + share - 1)
+                let range = "bytes=" + String(from) + "-" + String(to)
+                group.addTask {
+                    let (f, c, _) = await MediaFetcher.shared.get(link, headers, range: range) { p in
+                        meter.set(i, p)
+                    }
+                    return (i, f, c)
+                }
+            }
+            for await (i, f, c) in group {
+                if c == 206 {
+                    got[i] = f
+                } else if let f {
+                    try? FileManager.default.removeItem(at: f)
+                }
+            }
+        }
+        let files = got.compactMap { $0 }
+        guard files.count == parts else {
+            for f in files { try? FileManager.default.removeItem(at: f) }
+            return await one(link, headers, step)
+        }
+        // The parts are joined in the order of the bytes they carry, into one file the player opens like a song.
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("trk_" + UUID().uuidString + ".m4a")
+        try? FileManager.default.removeItem(at: out)
+        guard FileManager.default.createFile(atPath: out.path, contents: nil),
+              let dst = try? FileHandle(forWritingTo: out)
+        else {
+            for f in files { try? FileManager.default.removeItem(at: f) }
+            return await one(link, headers, step)
+        }
+        for f in files {
+            if let d = try? Data(contentsOf: f, options: .mappedIfSafe) { dst.write(d) }
+            try? FileManager.default.removeItem(at: f)
+        }
+        try? dst.close()
+        let size = (try? FileManager.default.attributesOfItem(atPath: out.path))?[.size] as? Int64 ?? 0
+        guard size >= total else {
+            try? FileManager.default.removeItem(at: out)
+            return await one(link, headers, step)
+        }
+        step(1)
+        return (out, 206)
+    }
+
+    /// One address fetched whole, or the status the host answered instead of a file.
+    private static func one(_ link: URL, _ headers: [String: String],
+                            _ step: @escaping (Double) -> Void) async -> (URL?, Int) {
+        let (file, code, _) = await MediaFetcher.shared.get(link, headers, step: step)
+        return (file, code)
+    }
+
+    /// The formats of a song, as one of the players of the service answers for it, best first. The reason a player gives
+    /// for refusing is passed through as it came, so "sign in to confirm you're not a bot" reaches the screen rather
+    /// than a generic error, and the window of a download can say what actually happened.
+    private static func audioLinks(_ vid: String, _ client: [String: Any]) async -> ([URL], String?) {
         let (d, code) = await ask(api + "/youtubei/v1/player?prettyPrint=false", client,
                                  ["videoId": vid, "contentCheckOk": true, "racyCheckOk": true],
                                  ["User-Agent": agent], 10)
         guard code == 200, let d,
               let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
-        else { return (nil, failed(code)) }
+        else { return ([], failed(code)) }
         if let state = root["playabilityStatus"] as? [String: Any],
            let status = state["status"] as? String, status != "OK" {
-            return (nil, (state["reason"] as? String) ?? tx("No audio for this song"))
+            return ([], (state["reason"] as? String) ?? tx("No audio for this song"))
         }
         guard let streaming = root["streamingData"] as? [String: Any],
-              let formats = streaming["adaptiveFormats"] as? [[String: Any]],
-              let u = bestAudio(formats)
-        else { return (nil, tx("No audio for this song")) }
-        return (u, nil)
+              let formats = streaming["adaptiveFormats"] as? [[String: Any]]
+        else { return ([], tx("No audio for this song")) }
+        let links = bestAudios(formats)
+        return (links, links.isEmpty ? tx("No audio for this song") : nil)
     }
 
-    /// The same song through a public front-end of YouTube: a different IP answers, which sometimes passes when the
-    /// player's own IP is refused. Both Piped and Invidious give the file on a different address; pick the mp4 audio.
-    private static func mirrorLink(_ url: String) async -> (URL?, String?) {
-        guard let u = URL(string: url) else { return (nil, nil) }
+    /// The same song through a public front-end of the site: a different machine answers, which sometimes passes when
+    /// this connection is refused. Both Piped and Invidious give the file on an address of their own; the mp4 is kept.
+    private static func mirrorLinks(_ url: String) async -> ([URL], String?) {
+        guard let u = URL(string: url) else { return ([], nil) }
         let (d, code) = await request(u, ["User-Agent": agent])
         guard code == 200, let d,
               let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
-        else { return (nil, failed(code)) }
+        else { return ([], failed(code)) }
         let formats = (root["adaptiveFormats"] as? [[String: Any]]) ?? (root["audioStreams"] as? [[String: Any]]) ?? []
-        guard let u = bestAudio(formats) else { return (nil, tx("No audio for this song")) }
-        return (u, nil)
+        let links = bestAudios(formats)
+        return (links, links.isEmpty ? tx("No audio for this song") : nil)
+    }
+}
+
+/// How much of a file has come in, over the parts fetched at the same time: each part reports its own share, and the
+/// window of a download shows the sum of them rather than the last one that happened to answer.
+final class Meter {
+    private let lock = NSLock()
+    private var part: [Double]
+    private let step: (Double) -> Void
+
+    init(_ count: Int, _ step: @escaping (Double) -> Void) {
+        part = [Double](repeating: 0, count: max(count, 1))
+        self.step = step
+    }
+
+    func set(_ i: Int, _ v: Double) {
+        lock.lock()
+        if i >= 0, i < part.count { part[i] = min(max(v, 0), 1) }
+        let all = part.reduce(0, +) / Double(part.count)
+        lock.unlock()
+        step(all)
+    }
+}
+
+/// A file fetched from the video host, with how much of it has come in. The session of the library reports no progress
+/// of its own, and a request without the headers of the client its address was made for is refused, so the requests of
+/// the app are handed to a session of its own, whose delegate reports both.
+final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
+    static let shared = MediaFetcher()
+    private let lock = NSLock()
+    private var live: [String: (step: (Double) -> Void, done: (URL?, Int, Int64) -> Void)] = [:]
+    private var session: URLSession!
+
+    override init() {
+        super.init()
+        let cfg = URLSessionConfiguration.default
+        // Each part of a file is a connection of its own, so more than the two the app keeps for what it browses.
+        cfg.httpMaximumConnectionsPerHost = 6
+        cfg.timeoutIntervalForRequest = 30
+        cfg.allowsExpensiveNetworkAccess = true
+        cfg.allowsConstrainedNetworkAccess = true
+        session = URLSession(configuration: cfg, delegate: self, delegateQueue: nil)
+    }
+
+    /// One address fetched into a file of the temporary folder, with the status the host answered with, and the whole
+    /// length of the file when the answer says it. A range asks for a share of it only, which is a part of a file.
+    func get(_ link: URL, _ headers: [String: String], range: String? = nil,
+             step: @escaping (Double) -> Void = { _ in }) async -> (URL?, Int, Int64) {
+        var r = URLRequest(url: link)
+        for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
+        if let range { r.setValue(range, forHTTPHeaderField: "Range") }
+        r.timeoutInterval = 30
+        let task = session.downloadTask(with: r)
+        let key = UUID().uuidString
+        task.taskDescription = key
+        return await withCheckedContinuation { cont in
+            lock.lock()
+            live[key] = (step, { url, code, total in cont.resume(returning: (url, code, total)) })
+            lock.unlock()
+            task.resume()
+        }
+    }
+
+    private func take(_ task: URLSessionTask) -> (step: (Double) -> Void, done: (URL?, Int, Int64) -> Void)? {
+        guard let key = task.taskDescription else { return nil }
+        lock.lock()
+        let one = live.removeValue(forKey: key)
+        lock.unlock()
+        return one
+    }
+
+    func urlSession(_ s: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        guard let key = downloadTask.taskDescription, totalBytesExpectedToWrite > 0 else { return }
+        lock.lock()
+        let step = live[key]?.step
+        lock.unlock()
+        step?(min(1, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
+    }
+
+    func urlSession(_ s: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        guard let one = take(downloadTask) else { return }
+        let answer = downloadTask.response as? HTTPURLResponse
+        let code = answer?.statusCode ?? 0
+        let total = MediaFetcher.total(answer)
+        // The system removes what it downloaded the moment this returns, so the file is moved away first.
+        let keep = FileManager.default.temporaryDirectory
+            .appendingPathComponent("got_" + UUID().uuidString + ".m4a")
+        try? FileManager.default.removeItem(at: keep)
+        if code == 200 || code == 206, (try? FileManager.default.moveItem(at: location, to: keep)) != nil {
+            one.done(keep, code, total)
+        } else {
+            one.done(nil, code, total)
+        }
+    }
+
+    func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let one = take(task) else { return }
+        if error != nil {
+            one.done(nil, -1, 0)
+        } else {
+            one.done(nil, (task.response as? HTTPURLResponse)?.statusCode ?? 0, 0)
+        }
+    }
+
+    /// The length of the whole file, as the host writes it: "bytes 0-0/12345" for a share of it, or the length of the
+    /// whole file when all of it was asked for.
+    static func total(_ answer: HTTPURLResponse?) -> Int64 {
+        guard let answer else { return 0 }
+        if let r = answer.value(forHTTPHeaderField: "Content-Range"),
+           let cut = r.split(separator: "/").last, let n = Int64(cut) { return n }
+        let n = answer.expectedContentLength
+        return n > 0 ? n : 0
     }
 }
 
@@ -28197,83 +29263,12 @@ enum MusicStream {
     }
 }
 
-/// A song found on YouTube Music is fetched once into a file of the cache and played from there, so the sound does not
-/// depend on the instance handing it out live. A song the user keeps is downloaded, and plays from the library.
-final class StreamPreview: ObservableObject {
-    static let shared = StreamPreview()
-    @Published var id: String? = nil
-    @Published var playing = false
-    @Published var progress: Double = 0
-    private let player = AVPlayer()
-    private var obs: Any? = nil
-    private var end: NSObjectProtocol? = nil
-
-    /// Asks for the address of the song's audio and streams it from there, the way the players of the service do: a song
-    /// starts while its first bytes are still coming in, instead of waiting for the whole file. What went wrong comes
-    /// back as a line to show, or nil.
-    func play(_ h: MusicHit) async -> String? {
-        stop()
-        // A song that was already fetched plays straight from its file, so nothing is asked of the service again.
-        let item: AVPlayerItem
-        if let kept = MusicStream.cached(h.id) {
-            item = AVPlayerItem(url: kept)
-        } else {
-            let (u, e) = await MusicSearch.audioAddr(h.id)
-            guard let u else { return e ?? tx("No audio for this song") }
-            item = AVPlayerItem(url: u)
-            // The bytes are kept while the song plays, so the next play and a download of it start at once.
-            Task { _ = await MusicSearch.fetch(u, h.id) }
-        }
-        // The engine of the library holds the audio session from the launch on, so it lets go before this one plays.
-        Player.shared.pause()
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default)
-        try? session.setActive(true)
-        // The stream is a song, not a film: a second of buffer is enough to go, so it starts while the rest is
-        // still coming in, rather than filling a buffer first or waiting to have enough to never stall.
-        item.preferredForwardBufferDuration = 1
-        player.automaticallyWaitsToMinimizeStalling = false
-        player.replaceCurrentItem(with: item)
-        id = h.id
-        progress = 0
-        obs = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { [weak self] t in
-            guard let self = self, let d = self.player.currentItem?.duration.seconds, d.isFinite, d > 0 else { return }
-            self.progress = min(max(t.seconds / d, 0), 1)
-        }
-        end = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-            self?.stop()
-        }
-        player.play()
-        playing = true
-        return nil
-    }
-
-    func pause() {
-        player.pause()
-        playing = false
-    }
-
-    func resume() {
-        player.play()
-        playing = true
-    }
-
-    func stop() {
-        player.pause()
-        if let o = obs { player.removeTimeObserver(o) }
-        obs = nil
-        if let e = end { NotificationCenter.default.removeObserver(e) }
-        end = nil
-        player.replaceCurrentItem(with: nil)
-        id = nil
-        playing = false
-        progress = 0
-    }
-}
-
 /// Songs words from LRCLIB, a free open lyrics database that needs no key. Nothing is downloaded: the words are kept
 /// next to a file the user already owns.
 enum LyricsWeb {
+    /// The words of a song, with the times the database keeps beside them, when it has them: a text with a time on
+    /// every line is what the player follows, so the line being sung lights up, and the plain text of the same song is
+    /// the stand-in of a record that was never timed. The timed ones come first, since they are worth more.
     static func find(_ title: String, _ artist: String) async -> [LyricsHit] {
         let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return [] }
@@ -28287,44 +29282,73 @@ enum LyricsWeb {
         guard code == 200, let d,
               let list = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]]
         else { return [] }
-        var out: [LyricsHit] = []
+        var timed: [LyricsHit] = []
+        var plain: [LyricsHit] = []
         for o in list {
-            let text = (o["plainLyrics"] as? String) ?? ""
+            // "syncedLyrics" is the same words as "[01:23.45] a line", which the player of the library reads as times.
+            let synced = ((o["syncedLyrics"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let text = synced.isEmpty
+                ? ((o["plainLyrics"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                : synced
             guard !text.isEmpty else { continue }
-            let id = (o["id"] as? NSNumber)?.intValue ?? out.count
-            out.append(LyricsHit(id: id, title: o["trackName"] as? String ?? t,
-                                 artist: o["artistName"] as? String ?? a, text: text))
+            let id = (o["id"] as? NSNumber)?.intValue ?? (timed.count + plain.count)
+            let hit = LyricsHit(id: id, title: o["trackName"] as? String ?? t,
+                                artist: o["artistName"] as? String ?? a, text: text, timed: !synced.isEmpty)
+            if synced.isEmpty { plain.append(hit) } else { timed.append(hit) }
         }
-        return out
+        return timed + plain
     }
 }
 
 extension AppState {
     /// A song is downloaded once and kept as a file beside the others of the library, so it plays without the service
     /// and stays when the address it came from has run out. The cover of its row is kept with it, since a service hands
-    /// that out by address too. What went wrong comes back as a line to show, or nil.
+    /// that out by address too. `step` says how much of the file has come in, which the window of downloads shows.
+    /// What went wrong comes back as a line to show, or nil.
     @MainActor
-    func download(_ h: MusicHit) async -> String? {
-        let same = tracks.contains {
+    func download(_ h: MusicHit, step: @escaping (Double) -> Void = { _ in }) async -> String? {
+        let same = tracks.firstIndex {
             $0.title.caseInsensitiveCompare(h.title) == .orderedSame
                 && $0.artist.caseInsensitiveCompare(h.artist) == .orderedSame
         }
-        if same { return tx("Already in the library") }
-        let (src, why) = await MusicSearch.audioFile(h.id)
-        guard let src else { return why ?? tx("No audio for this song") }
+        // A song already in the library keeps the file it has: what it may be missing is the cover, since a service hands
+        // that out by address and the address of a search row was written for a row. The cover is fetched and written
+        // under the id of the song that is already there, so the library fills in rather than staying a field of blobs.
+        if let i = same {
+            let cover = "trk_" + tracks[i].id.uuidString + ".jpg"
+            guard !Disk.exists(cover),
+                  let d = await MusicSearch.coverData(h.art, h.id),
+                  let im = UIImage(data: d),
+                  let j = im.fit(1000).jpegData(compressionQuality: 0.94)
+            else { return tx("Already in the library") }
+            Disk.write(j, cover)
+            return nil
+        }
+        // The cover comes in beside the audio rather than after it, and at the largest size the service answers with,
+        // so a full screen player and the lock screen draw the song at its own resolution and the wait is the audio's.
+        let art = Task { () -> Data? in
+            await MusicSearch.coverData(h.art, h.id)
+        }
+        let (src, why) = await MusicSearch.audioFile(h.id, step)
+        guard let src else {
+            art.cancel()
+            return why ?? tx("No audio for this song")
+        }
         let id = UUID()
         let file = "trk_" + id.uuidString + ".m4a"
+        let dest = Disk.url(file)
         do {
-            try FileManager.default.copyItem(at: src, to: Disk.url(file))
+            try FileManager.default.copyItem(at: src, to: dest)
         } catch {
             Disk.remove(file)
+            art.cancel()
             return tx("Service error")
         }
-        if !h.art.isEmpty, let d = await MusicSearch.coverData(h.art),
-           let im = UIImage(data: d), let j = im.fit(800).jpegData(compressionQuality: 0.9) {
+        if let d = await art.value, let im = UIImage(data: d),
+           let j = im.fit(1000).jpegData(compressionQuality: 0.94) {
             Disk.write(j, "trk_" + id.uuidString + ".jpg")
         }
-        let meta = await Meta.read(Disk.url(file), h.title)
+        let meta = await Meta.read(dest, h.title)
         let t = Track(id: id, title: h.title, artist: h.artist, file: file,
                        duration: meta.duration > 0 ? meta.duration : h.duration,
                        hue: Double(Int.random(in: 0..<36) * 10))
@@ -28353,6 +29377,692 @@ extension AppState {
     }
 }
 
+/// A song on its way into the library: the row the window of downloads shows while its file comes in.
+final class TrackLoad: ObservableObject, Identifiable {
+    enum Phase { case finding, loading, saving, done, failed }
+    let id = UUID()
+    let vid: String
+    let title: String
+    let artist: String
+    let art: String
+    let duration: Double
+    @Published var part: Double = 0
+    @Published var phase: Phase = .finding
+    @Published var why: String? = nil
+
+    init(vid: String, title: String, artist: String, art: String, duration: Double) {
+        self.vid = vid
+        self.title = title
+        self.artist = artist
+        self.art = art
+        self.duration = duration
+    }
+
+    /// Whether the song is still coming in: what the bar of downloads shows on every screen of the app.
+    var onWay: Bool { phase == .finding || phase == .loading || phase == .saving }
+
+    /// The line the bar and the window show: what is happening to the file right now, in words.
+    var state: String {
+        switch phase {
+        case .finding: return tx("Finding the audio")
+        case .loading: return tx("Downloading")
+        case .saving: return tx("Adding to the library")
+        case .done: return tx("In the library")
+        case .failed: return why ?? tx("Not downloaded")
+        }
+    }
+}
+
+/// The downloads of the app, and the window that shows them. A song is fetched once and kept as a file of the library,
+/// which takes a few seconds; the window says which song is coming in, how far it has come, and what the service
+/// answered when it refused, so the wait is never a spinner over nothing.
+final class TrackLoads: ObservableObject {
+    static let shared = TrackLoads()
+    @Published var open = false
+    @Published var items: [TrackLoad] = []
+    /// How many songs are coming in. A row and the bar follow the song itself, since a phase or a share of the file
+    /// changes on that object, while the screens of the app follow this one: it is what shows and hides the strip.
+    @Published var onWay = 0
+
+    /// The song that is coming in now, which the strip over every screen follows.
+    var current: TrackLoad? { items.first { $0.onWay } }
+
+    /// A song already in the library or already on its way is not asked for twice: its file is left where it is, and
+    /// what it may be missing — the cover of a song the service never gave a picture with — is fetched instead. With
+    /// `play`, the song starts as soon as it is in the library, so there is one player for everything the app plays and
+    /// a song of the service is listened to exactly the way a song of the library is.
+    func start(_ h: MusicHit, _ st: AppState, play: Bool = false) {
+        let known = st.tracks.firstIndex {
+            $0.title.caseInsensitiveCompare(h.title) == .orderedSame
+                && $0.artist.caseInsensitiveCompare(h.artist) == .orderedSame
+        }
+        if let i = known {
+            let t = st.tracks[i]
+            if play {
+                Player.shared.toggle(t)
+                return
+            }
+            Task { @MainActor in
+                let e = await st.download(h)
+                st.toast(e ?? tx("Cover saved"))
+            }
+            return
+        }
+        let same = items.contains { $0.vid == h.id && $0.onWay }
+        withAnimation(Anim.soft) {
+            // The rows of what came in before go: the window shows what is on its way now, not a list of old news.
+            items.removeAll { $0.phase == .done || $0.phase == .failed }
+        }
+        guard !same else { return }
+        let one = TrackLoad(vid: h.id, title: h.title, artist: h.artist, art: h.art, duration: h.duration)
+        withAnimation(Anim.soft) { items.insert(one, at: 0) }
+        count()
+        Task { @MainActor in await run(one, h, st, play: play) }
+    }
+
+    /// How many songs are coming in, written down for the strip over the app, which cannot watch a row of the window:
+    /// the strip slides in with the first one and slides away with the last.
+    private func count() {
+        let n = items.filter { $0.onWay }.count
+        guard n != onWay else { return }
+        withAnimation(Anim.soft) { onWay = n }
+    }
+
+    @MainActor
+    private func run(_ one: TrackLoad, _ h: MusicHit, _ st: AppState, play: Bool = false) async {
+        // The song keeps coming in when the app is sent to the background: a file takes a few seconds, and the system
+        // gives an app the time to finish what it started after it leaves the screen, rather than suspending it halfway.
+        let hold = UIApplication.shared.beginBackgroundTask(withName: "song")
+        defer { UIApplication.shared.endBackgroundTask(hold) }
+        let e = await st.download(h) { p in
+            Task { @MainActor in
+                // The host reports every chunk: the window is told only when the bar would visibly move, and a run that
+                // starts again from the beginning on another address is followed down as well. The last chunk is
+                // followed by the cover and the length of the file, which take a moment more to write down.
+                if p >= one.part, p < 1, p - one.part < 0.004 { return }
+                one.part = p
+                one.phase = p >= 1 ? .saving : .loading
+                self.count()
+            }
+        }
+        one.part = 1
+        one.why = e
+        one.phase = e == nil ? .done : .failed
+        count()
+        if let e {
+            st.toast(e)
+        } else if play, let t = st.tracks.first(where: { $0.title.caseInsensitiveCompare(h.title) == .orderedSame
+            && $0.artist.caseInsensitiveCompare(h.artist) == .orderedSame }) {
+            // A song asked for with the arrow of play goes straight into the one player the app has.
+            Player.shared.play(t)
+        } else {
+            st.toast(tx("Downloaded"))
+        }
+    }
+
+    /// The rows that are done or have failed go when the window closes: the ones still coming in stay.
+    func clear() {
+        withAnimation(Anim.soft) {
+            items.removeAll { $0.phase == .done || $0.phase == .failed }
+        }
+        count()
+    }
+}
+
+/// The cover of a song that is coming in, at the size a row of the window and the bar over the app show it at.
+struct LoadArt: View {
+    @Environment(\.m3) var c
+    let art: String
+    var size: CGFloat = 52
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.27, style: .continuous).fill(c.surfaceHighest)
+            if let url = URL(string: MusicSearch.bigCover(art)), !art.isEmpty {
+                AsyncImage(url: url) { im in
+                    im.resizable().scaledToFill()
+                } placeholder: {
+                    Color.clear
+                }
+            } else {
+                IconView(ic: .music, size: size * 0.38, color: c.onSurfaceVariant)
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+    }
+}
+
+/// A song in the window of downloads, which follows the song itself: the share of the file that has come in and the
+/// phase it is in change on the song, not on the list of downloads.
+struct TrackLoadRow: View {
+    @Environment(\.m3) var c
+    @ObservedObject var u: TrackLoad
+
+    func say() -> String {
+        u.phase == .loading ? u.state + " " + String(Int((u.part * 100).rounded())) + "%" : u.state
+    }
+
+    @ViewBuilder var bar: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(c.surfaceHighest)
+                Capsule()
+                    .fill(c.primary)
+                    .frame(width: max(0, g.size.width * min(max(u.part, 0), 1)))
+            }
+        }
+        .frame(height: 6)
+        .animation(Anim.tick, value: u.part)
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            LoadArt(art: u.art)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(u.title).font(F(15, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                Text(u.artist.isEmpty ? "YouTube Music" : u.artist)
+                    .font(F(13))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .lineLimit(1)
+                Text(say())
+                    .font(F(12, .medium))
+                    .foregroundColor(u.phase == .failed ? c.error : c.primary)
+                    .lineLimit(2)
+                if u.phase == .loading || u.phase == .saving { bar }
+                if u.phase == .failed, let why = u.why, !why.isEmpty {
+                    Text(why)
+                        .font(F(12))
+                        .foregroundColor(c.onErrorContainer)
+                        .lineLimit(4)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(c.errorContainer))
+                }
+            }
+            Spacer(minLength: 4)
+            if u.phase == .done {
+                IconView(ic: .check, size: 22, color: c.primary).frame(width: 34, height: 34)
+            } else if u.phase == .failed {
+                IconView(ic: .info, size: 22, color: c.onErrorContainer).frame(width: 34, height: 34)
+            } else {
+                M3Spinner(size: 20).frame(width: 34, height: 34)
+            }
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceLow))
+    }
+}
+
+/// The window of a download: the song, how far its file has come, and the line the service answered with when it
+/// refused. It opens by itself when a song is downloaded, and it stays while the file is written to the library.
+struct TrackLoadSheet: View {
+    @Environment(\.m3) var c
+    @ObservedObject var loads = TrackLoads.shared
+
+    var body: some View {
+        SheetFrame(tx("Download")) {
+            if loads.items.isEmpty {
+                Text(tx("No downloads yet"))
+                    .font(F(14))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 10)
+            } else {
+                ForEach(loads.items) { u in TrackLoadRow(u: u) }
+            }
+            M3Button(title: tx("Close"), style: .tonal, full: true) { loads.open = false }
+                .padding(.top, 4)
+        }
+        .onDisappear { loads.clear() }
+    }
+}
+
+/// The strip over every screen of the app while a song is coming into the library: the cover, the title and how much of
+/// the file has come in, just above the tab bar. It follows the song itself, so the share moves while the rest of the
+/// app is not drawn again, and a tap opens the window of downloads, where the whole of it is said.
+struct LoadBar: View {
+    @Environment(\.m3) var c
+    @ObservedObject var u: TrackLoad
+    @ObservedObject var loads = TrackLoads.shared
+
+    var body: some View {
+        HStack(spacing: 10) {
+            LoadArt(art: u.art, size: 36)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(u.title)
+                    .font(F(13, .semibold))
+                    .foregroundColor(c.onSurface)
+                    .lineLimit(1)
+                Text(u.state)
+                    .font(F(11))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .lineLimit(1)
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(c.surfaceHighest)
+                        Capsule()
+                            .fill(c.primary)
+                            .frame(width: max(0, g.size.width * min(max(u.part, 0), 1)))
+                    }
+                }
+                .frame(height: 3)
+                .animation(Anim.tick, value: u.part)
+            }
+            Spacer(minLength: 4)
+            if u.phase == .loading {
+                Text(String(Int((u.part * 100).rounded())) + "%")
+                    .font(F(12, .semibold))
+                    .foregroundColor(c.primary)
+                    .modifier(NumText(value: u.part * 100))
+            } else {
+                M3Spinner(size: 18).frame(width: 22, height: 22)
+            }
+        }
+        .padding(10)
+        .padding(.trailing, 4)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceHigh))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(c.outlineVariant.opacity(0.7), lineWidth: 1))
+        .shadow(color: Color.black.opacity(c.dark ? 0.45 : 0.14), radius: 16, x: 0, y: 6)
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .onTapGesture { loads.open = true }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 84)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .transition(Trans.slideUp)
+    }
+}
+
+/// The outline of a rounded square, drawn from the top middle and going round clockwise, so a share of it reads as a
+/// ring that fills around the cover rather than as a line growing out of a corner.
+struct SquareRing: Shape {
+    var radius: CGFloat = 20
+
+    func path(in r: CGRect) -> Path {
+        let rad = min(radius, min(r.width, r.height) / 2)
+        var p = Path()
+        p.move(to: CGPoint(x: r.midX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - rad, y: r.minY))
+        p.addArc(center: CGPoint(x: r.maxX - rad, y: r.minY + rad), radius: rad,
+                 startAngle: .degrees(-90), endAngle: .degrees(0), clockwise: false)
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - rad))
+        p.addArc(center: CGPoint(x: r.maxX - rad, y: r.maxY - rad), radius: rad,
+                 startAngle: .degrees(0), endAngle: .degrees(90), clockwise: false)
+        p.addLine(to: CGPoint(x: r.minX + rad, y: r.maxY))
+        p.addArc(center: CGPoint(x: r.minX + rad, y: r.maxY - rad), radius: rad,
+                 startAngle: .degrees(90), endAngle: .degrees(180), clockwise: false)
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + rad))
+        p.addArc(center: CGPoint(x: r.minX + rad, y: r.minY + rad), radius: rad,
+                 startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// The song of the moment in one small square: its cover, a white ring around the square that fills as the file comes in
+/// or as the song is listened to, and under it the share of the file or the two times of the song. Nothing else is on it,
+/// so it sits over a chat or a list without taking the screen, and a hand can put it wherever it reads best.
+struct MiniSquare: View {
+    @Environment(\.m3) var c
+    enum Mark { case download, listen }
+    var art: String = ""
+    var cover: String = ""
+    var part: Double = 0
+    var mark: Mark = .listen
+    /// Where the song has got to, in seconds, and how long it is: what a listening square says instead of a percent.
+    var at: Double = 0
+    var length: Double = 0
+    var onTap: () -> Void = {}
+    var side: CGFloat = 56
+
+    private var share: Double { min(max(part, 0), 1) }
+
+    @ViewBuilder var face: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 17, style: .continuous).fill(c.surfaceHighest)
+            if !cover.isEmpty, let im = Disk.cached(cover) {
+                Image(uiImage: im).resizable().scaledToFill()
+            } else if !art.isEmpty, let u = URL(string: MusicSearch.bigCover(art)) {
+                AsyncImage(url: u) { im in
+                    im.resizable().scaledToFill()
+                } placeholder: {
+                    Color.clear
+                }
+            } else {
+                IconView(ic: .music, size: 22, color: c.onSurfaceVariant, w: 2)
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: 17, style: .continuous))
+    }
+
+    /// What the corner of the square says: a download is a share of a file, a listen is a time in a song and its whole
+    /// length under it, which is what a player shows and what a listener reads.
+    @ViewBuilder var note: some View {
+        VStack(spacing: 0) {
+            if mark == .download {
+                Text(String(Int((share * 100).rounded())) + "%")
+                    .foregroundColor(.white)
+                Text("↓")
+                    .foregroundColor(.white.opacity(0.8))
+                    .font(.system(size: 8))
+            } else {
+                Text(clock(at))
+                    .foregroundColor(.white)
+                    .modifier(NumText(value: at))
+                Text(clock(max(length, 0)))
+                    .foregroundColor(.white.opacity(0.66))
+                    .modifier(NumText(value: length))
+            }
+        }
+        .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(Color.black.opacity(0.62)))
+    }
+
+    var body: some View {
+        Button {
+            Haptic.tap()
+            onTap()
+        } label: {
+            ZStack {
+                face
+                // The ring: what is drawn of it is how much of the file has come in, or how much of the song has been
+                // listened to. A white line on the app's own surface reads on any cover, light or dark.
+                SquareRing(radius: 22)
+                    .stroke(Color.white.opacity(0.24), lineWidth: 2.5)
+                    .frame(width: side + 9, height: side + 9)
+                SquareRing(radius: 22)
+                    .trim(from: 0, to: max(share, 0.004))
+                    .stroke(Color.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .frame(width: side + 9, height: side + 9)
+                    .animation(Anim.tick, value: share)
+                if mark == .download {
+                    Text("↓")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(Color.black.opacity(0.55)))
+                        .offset(x: -side / 2, y: -side / 2)
+                }
+            }
+            .frame(width: side + 9, height: side + 9)
+            .overlay(alignment: .bottomTrailing) {
+                note
+                    .offset(x: 6, y: 7)
+            }
+        }
+        .buttonStyle(Press(scale: 0.94))
+        .shadow(color: Color.black.opacity(c.dark ? 0.5 : 0.18), radius: 14, x: 0, y: 6)
+        .accessibilityLabel(mark == .download ? tx("Download") : tx("Now playing"))
+    }
+}
+
+/// What the square shows: a song that is coming into the library while one is, and otherwise the song that is playing,
+/// whether it is from the library or a preview of the service. It is over every screen of the app, so the wait and the
+/// listen are both watched from wherever the user went on to, and a hand can drag it to any corner of the screen.
+struct NowSquare: View {
+    @EnvironmentObject var st: AppState
+    @ObservedObject var loads = TrackLoads.shared
+    @ObservedObject var pl = Player.shared
+    /// Where the square has been put, counted from the top left corner of the window: kept while the app runs, since a
+    /// hand that moved it wants it where it left it.
+    @State var spot: CGPoint? = nil
+    /// The hand's travel while it is on the square. It is a gesture state rather than a change of the place, so the
+    /// square follows every frame of the finger instead of being thrown at each point of it.
+    @GestureState var drag: CGSize = .zero
+    @State var open = false
+
+    var track: Track? {
+        guard let id = pl.current ?? pl.last else { return nil }
+        return st.tracks.first { $0.id == id }
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            let here = place(g.size)
+            ZStack {
+                if let u = loads.current {
+                    square(downloading: u)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                } else if let t = track, pl.current != nil {
+                    // The square stays when the song is paused: a paused song is still the song of the moment, and a
+                    // square that vanished under the finger that had just stopped it was a thing that ran away.
+                    MiniSquare(cover: "trk_" + t.id.uuidString + ".jpg",
+                               part: pl.progress,
+                               mark: .listen,
+                               at: pl.progress * max(t.duration, pl.duration),
+                               length: max(t.duration, pl.duration)) {
+                        openSquare()
+                    }
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+            }
+            // The gesture belongs to the square and not to the screen it floats over: a drag on a chat row is a scroll,
+            // and only a hand that starts on the square moves it.
+            .gesture(
+                DragGesture(minimumDistance: 2)
+                    .updating($drag) { v, s, _ in s = v.translation }
+                    .onEnded { v in
+                        let moved = CGPoint(x: here.x + v.translation.width, y: here.y + v.translation.height)
+                        withAnimation(Anim.bouncy) { spot = edge(moved, g.size) }
+                    }
+            )
+            .position(here)
+            .offset(drag)
+            .animation(Anim.soft, value: loads.onWay)
+            .animation(Anim.soft, value: pl.current)
+            // The menu of the square stands beside the square, on the side of it there is room on, rather than in the
+            // middle of the screen where the thing it belongs to is not. It is taken out of the moved layer first, so a
+            // hand dragging the square does not drag its menu with it.
+            .overlay {
+                if open {
+                    NowCard(at: spot ?? here, room: g.size, close: { open = false })
+                        .offset(x: -drag.width, y: -drag.height)
+                }
+            }
+            // A full screen player already says everything the square says, so the square goes while it is open.
+            .opacity(fullScreen ? 0 : 1)
+            .allowsHitTesting(!fullScreen)
+        }
+    }
+
+    /// Whether the player is open as a page of the app: the square has nothing to add there and would only sit on it.
+    var fullScreen: Bool {
+        if let r = st.path.last, case .player = r.dest { return true }
+        return false
+    }
+
+    /// A tap on the square stops the song and opens its menu: the song is held where it is, and pressing play in the
+    /// menu carries on from the same second.
+    func openSquare() {
+        Haptic.light()
+        if pl.playing { pl.pause() }
+        open = true
+    }
+
+    @ViewBuilder func square(downloading u: TrackLoad) -> some View {
+        MiniSquare(art: u.art, part: u.part, mark: .download) { open = true }
+    }
+
+    /// Where the square sits: the place a hand put it, or the bottom corner of the screen it starts in — the right one,
+    /// except on the two lists that carry a button of their own there.
+    func place(_ s: CGSize) -> CGPoint {
+        if let spot { return spot }
+        let x: CGFloat = (st.path.isEmpty && (st.tab == 0 || st.tab == 1)) ? 52 : s.width - 52
+        return CGPoint(x: x, y: s.height - 122)
+    }
+
+    /// A square dropped anywhere is drawn to the nearest side, so it never ends up half under the tab bar or off the
+    /// edge, while the height it was dropped at is kept.
+    func edge(_ p: CGPoint, _ s: CGSize) -> CGPoint {
+        let left = p.x < s.width / 2
+        return CGPoint(x: left ? 52 : s.width - 52, y: min(max(p.y, 90), s.height - 110))
+    }
+}
+
+/// The card a tap on the square opens: the song, its cover, where it has got to, and the buttons that move through the
+/// library — next, play or pause, previous. It is a corner of the screen rather than a page, so the conversation that was
+/// under it is still there when it is closed.
+struct NowCard: View {
+    @EnvironmentObject var st: AppState
+    /// The middle of the square the card belongs to, and the room of the window it has to stay in.
+    var at: CGPoint = .zero
+    var room: CGSize = .zero
+    let close: () -> Void
+    @Environment(\.m3) var c
+    @ObservedObject var pl = Player.shared
+    @ObservedObject var loads = TrackLoads.shared
+
+    private let wide: CGFloat = 272
+
+    var track: Track? {
+        guard let id = pl.current ?? pl.last else { return nil }
+        return st.tracks.first { $0.id == id }
+    }
+
+    /// The song coming into the library is the one the card is about while there is one, since that is the thing the
+    /// user is waiting on.
+    var download: TrackLoad? { loads.items.first { $0.onWay } }
+
+    var title: String {
+        if let d = download { return d.title }
+        return track?.title ?? ""
+    }
+
+    var artist: String {
+        if let d = download { return d.artist.isEmpty ? "YouTube Music" : d.artist }
+        return track?.artist ?? ""
+    }
+
+    var elapsed: Double { (track?.duration ?? 0) * pl.progress }
+
+    var whole: Double { max(track?.duration ?? 0, pl.duration) }
+
+    var share: Double { pl.progress }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.35)
+                .ignoresSafeArea()
+                .onTapGesture { close() }
+            VStack(spacing: Sp.m) {
+                Capsule().fill(c.outline).frame(width: 34, height: 4)
+                HStack(spacing: Sp.m) {
+                    if let t = track, download == nil {
+                        TrackCover(t: t, size: 56)
+                    } else if let d = download {
+                        LoadArt(art: d.art, size: 56)
+                    } else {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(c.surfaceHighest).frame(width: 56, height: 56)
+                            .overlay(IconView(ic: .music, size: 22, color: c.onSurfaceVariant))
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(F(15, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                        Text(artist).font(F(12.5)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    IconView(ic: .close, size: 18, color: c.onSurfaceVariant)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(c.surfaceHigh))
+                        .contentShape(Circle())
+                        .onTapGesture { close() }
+                }
+                if let d = download {
+                    VStack(spacing: 6) {
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(c.surfaceHighest)
+                                Capsule().fill(c.primary)
+                                    .frame(width: max(0, g.size.width * min(max(d.part, 0), 1)))
+                            }
+                        }
+                        .frame(height: 5)
+                        HStack {
+                            Text(d.state).font(F(12)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                            Spacer()
+                            Text(String(Int((min(max(d.part, 0), 1) * 100).rounded())) + "%")
+                                .font(F(12, .semibold)).monospacedDigit().foregroundColor(c.primary)
+                        }
+                    }
+                    // The list of everything on its way, which is where the whole of a refusal is written down.
+                    M3Button(title: tx("Download"), icon: .down, style: .tonal, full: true) {
+                        close()
+                        loads.open = true
+                    }
+                } else {
+                    VStack(spacing: 6) {
+                        GeometryReader { g in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(c.surfaceHighest)
+                                Capsule().fill(c.primary)
+                                    .frame(width: max(0, g.size.width * min(max(share, 0), 1)))
+                            }
+                            .frame(height: 5)
+                            .contentShape(Rectangle())
+                            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                                pl.seek(Double(v.location.x / max(g.size.width, 1)))
+                            })
+                        }
+                        .frame(height: 14)
+                        HStack {
+                            Text(clock(elapsed)).font(F(11.5, .medium)).monospacedDigit().foregroundColor(c.onSurfaceVariant)
+                            Spacer()
+                            Text(clock(whole)).font(F(11.5, .medium)).monospacedDigit().foregroundColor(c.onSurfaceVariant)
+                        }
+                    }
+                    HStack(spacing: Sp.xl) {
+                        control(.prev, 26) {
+                            Haptic.light()
+                            pl.prev()
+                        }
+                        control(pl.playing ? .pause : .play, 34) {
+                            Haptic.select()
+                            if let t = track { pl.toggle(t) }
+                        }
+                        control(.next, 26) {
+                            Haptic.light()
+                            pl.next()
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(Sp.l)
+            .frame(width: wide)
+            .background(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(c.surfaceLow)
+            )
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(c.outlineVariant.opacity(0.5), lineWidth: 1))
+            .shadow(color: Color.black.opacity(c.dark ? 0.55 : 0.22), radius: 22, x: 0, y: 10)
+            .position(beside)
+        }
+        .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .center)))
+    }
+
+    /// Where the card stands: beside the square, on the side of it that has room. Above it when the square is low on the
+    /// screen, below it when it is high, and always pulled inside the window, so a card never half leaves the screen.
+    var beside: CGPoint {
+        let h: CGFloat = 176
+        let x = min(max(at.x, wide / 2 + 10), max(room.width, wide + 20) - wide / 2 - 10)
+        let above = at.y > room.height / 2
+        let y = above ? at.y - 46 - h / 2 : at.y + 46 + h / 2
+        return CGPoint(x: x, y: min(max(y, 96 + h / 2), max(room.height - 40, h) - h / 2))
+    }
+
+    @ViewBuilder func control(_ ic: Ic, _ size: CGFloat, _ a: @escaping () -> Void) -> some View {
+        IconView(ic: ic, size: size, color: size > 30 ? c.onPrimary : c.onSurfaceVariant, w: 2.2)
+            .frame(width: size + 22, height: size + 22)
+            .background(Circle().fill(size > 30 ? c.primary : c.surfaceHigh))
+            .contentShape(Circle())
+            .onTapGesture(perform: a)
+    }
+}
+
+
 /// Material 3 draws progress as an arc that travels around a circle, not as the system's spinner.
 struct M3Spinner: View {
     @Environment(\.m3) var c
@@ -28372,48 +30082,48 @@ struct M3Spinner: View {
 struct FindMusicView: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
-    @ObservedObject var sp = StreamPreview.shared
+    /// One player for the whole app: what is playing is what the library player is playing, and a row is marked as
+    /// playing only when that player has it.
+    @ObservedObject var pl = Player.shared
     @State var q = ""
     @State var hits: [MusicHit] = []
     @State var busy = false
     @State var loading: String? = nil
-    @State var saving: String? = nil
-    @State var saved: [String] = []
     @State var err: String? = nil
+    @ObservedObject var loads = TrackLoads.shared
+
+    /// The track of the library this row stands for, when it is already there.
+    func song(_ h: MusicHit) -> Track? {
+        st.tracks.first {
+            $0.title.caseInsensitiveCompare(h.title) == .orderedSame
+                && $0.artist.caseInsensitiveCompare(h.artist) == .orderedSame
+        }
+    }
 
     func open(_ s: String) {
         guard let u = URL(string: s) else { return }
         UIApplication.shared.open(u)
     }
 
-    /// A song plays right here: the address it plays from is asked for again every time, so the same song keeps working
-    /// after the last link has run out.
+    /// A song plays in the one player the app has: the arrow takes it into the library and starts it there, so there is
+    /// nothing that plays a song in one place and shows it in another.
     func preview(_ h: MusicHit) {
-        if sp.id == h.id {
-            if sp.playing { sp.pause() } else { sp.resume() }
+        if inLibrary(h), let t = st.tracks.first(where: {
+            $0.title.caseInsensitiveCompare(h.title) == .orderedSame
+                && $0.artist.caseInsensitiveCompare(h.artist) == .orderedSame
+        }) {
+            Player.shared.toggle(t)
             return
         }
-        loading = h.id
         err = nil
-        Task { @MainActor in
-            let e = await sp.play(h)
-            loading = nil
-            err = e
-        }
+        loads.start(h, st, play: true)
     }
 
     /// The song is downloaded once into the library: from there it plays without the service, and it stays when the
     /// address it came from has run out.
     func download(_ h: MusicHit) {
-        guard saving == nil else { return }
-        saving = h.id
         err = nil
-        Task { @MainActor in
-            let e = await st.download(h)
-            saving = nil
-            if e == nil, !saved.contains(h.id) { saved.append(h.id) }
-            st.toast(e ?? tx("Downloaded"))
-        }
+        loads.start(h, st)
     }
 
     func run() {
@@ -28453,7 +30163,7 @@ struct FindMusicView: View {
     @ViewBuilder func art(_ s: String) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: 14, style: .continuous).fill(c.surfaceHighest)
-            if let u = URL(string: s), !s.isEmpty {
+            if let u = URL(string: MusicSearch.bigCover(s)), !s.isEmpty {
                 AsyncImage(url: u) { im in
                     im.resizable().scaledToFill()
                 } placeholder: {
@@ -28472,12 +30182,25 @@ struct FindMusicView: View {
         return h.duration > 0 ? a + "  " + clock(h.duration) : a
     }
 
+    /// A song already in the library, or already on its way into it, is not asked for again: its row says so instead
+    /// of handing the same file over twice.
+    func inLibrary(_ h: MusicHit) -> Bool {
+        st.tracks.contains {
+            $0.title.caseInsensitiveCompare(h.title) == .orderedSame
+                && $0.artist.caseInsensitiveCompare(h.artist) == .orderedSame
+        }
+    }
+
+    func onWay(_ h: MusicHit) -> Bool {
+        loads.items.contains { $0.vid == h.id && $0.onWay }
+    }
+
     @ViewBuilder func action(_ h: MusicHit) -> some View {
-        if loading == h.id || saving == h.id {
+        if loading == h.id || onWay(h) {
             M3Spinner(size: 20).frame(width: 44, height: 44)
         } else {
-            IconBtn(ic: sp.id == h.id && sp.playing ? .pause : .play) { preview(h) }
-            if saved.contains(h.id) || st.tracks.contains(where: { $0.title == h.title && $0.artist == h.artist }) {
+            IconBtn(ic: pl.current == song(h)?.id && pl.playing ? .pause : .play) { preview(h) }
+            if inLibrary(h) {
                 IconView(ic: .check, size: 22, color: c.primary).frame(width: 44, height: 44)
             } else {
                 IconBtn(ic: .down) { download(h) }
@@ -28486,7 +30209,7 @@ struct FindMusicView: View {
     }
 
     func row(_ h: MusicHit) -> some View {
-        let on = sp.id == h.id
+        let on = pl.current == song(h)?.id
         return HStack(spacing: 12) {
             art(h.art)
             VStack(alignment: .leading, spacing: 3) {
@@ -28503,13 +30226,17 @@ struct FindMusicView: View {
                 Capsule()
                     .fill(c.primary)
                     .frame(height: 3)
-                    .scaleEffect(x: max(sp.progress, 0.002), anchor: .leading)
+                    .scaleEffect(x: max(pl.progress, 0.002), anchor: .leading)
                     .padding(.horizontal, 14)
                     .padding(.bottom, 2)
             }
         }
+        // The row itself plays a song rather than handing it to the browser: the arrows and the download are what a
+        // finger is aiming at, and a row-wide tap that opened the site swallowed the press on the arrow beside it. The
+        // song's page is still one long press away.
         .contentShape(Rectangle())
-        .onTapGesture { open(h.link) }
+        .onTapGesture { preview(h) }
+        .onLongPressGesture { open(h.link) }
     }
 
     @ViewBuilder var content: some View {
@@ -28547,7 +30274,6 @@ struct FindMusicView: View {
                 }
             }
         }
-        .onDisappear { sp.stop() }
     }
 }
 
@@ -28564,6 +30290,14 @@ struct TrackLyricsLookup: View {
         let ok = st.attachLyrics(text, title: q.title, artist: q.artist)
         close()
         st.toast(ok ? "Lyrics attached" : "Add the song file to the library first")
+    }
+
+    /// The first lines of a hit without their times, since the times are what the player reads rather than what a reader
+    /// wants to see in a row of four lines. A hit without them is shown as it came.
+    func preview(_ h: LyricsHit) -> String {
+        let lines = Lyrics.parse(h.text).prefix(6).map(\.text)
+        let shown = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return shown.isEmpty ? h.text : shown
     }
 
     var body: some View {
@@ -28585,15 +30319,28 @@ struct TrackLyricsLookup: View {
                     VStack(spacing: 10) {
                         ForEach(hits) { h in
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(h.title + (h.artist.isEmpty ? "" : " · " + h.artist))
-                                    .font(F(15, .semibold))
-                                    .foregroundColor(c.onSurface)
-                                    .lineLimit(1)
-                                Text(h.text)
+                                HStack(spacing: 8) {
+                                    Text(h.title + (h.artist.isEmpty ? "" : " · " + h.artist))
+                                        .font(F(15, .semibold))
+                                        .foregroundColor(c.onSurface)
+                                        .lineLimit(1)
+                                    Spacer(minLength: 4)
+                                    // A text with times follows the song; one without is only read.
+                                    if h.timed {
+                                        Text(tx("With time codes"))
+                                            .font(F(11, .semibold))
+                                            .foregroundColor(c.onPrimaryContainer)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 3)
+                                            .background(Capsule().fill(c.primaryContainer))
+                                    }
+                                }
+                                Text(preview(h))
                                     .font(F(13))
                                     .foregroundColor(c.onSurfaceVariant)
                                     .lineLimit(6)
-                                M3Button(title: tx("Attach lyrics"), icon: .check, style: .tonal, full: true) {
+                                M3Button(title: h.timed ? tx("Attach with time codes") : tx("Attach lyrics"),
+                                         icon: .check, style: h.timed ? .filled : .tonal, full: true) {
                                     attach(h.text)
                                 }
                             }
