@@ -2211,7 +2211,9 @@ func subtitle(_ ch: Chat, _ show: Bool) -> String {
 
 enum Disk {
     static var dir: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
-    static func url(_ n: String) -> URL { dir.appendingPathComponent(n) }
+    static func url(_ n: String) -> URL {
+        n.hasPrefix("stream_") ? MusicStream.file(String(n.dropFirst(7).dropLast(4))) : dir.appendingPathComponent(n)
+    }
     static func write(_ d: Data, _ n: String) {
         forget(n)
         try? d.write(to: url(n))
@@ -2934,6 +2936,10 @@ final class Player: NSObject, ObservableObject {
     }
 
     func next() {
+        if Vibe.shared.on, current == Vibe.shared.curID {
+            Task { @MainActor in Vibe.shared.skip() }
+            return
+        }
         guard let t = step(1, true) else { return }
         let cur = current ?? last
         let wrapped = shuffle && order.last?.id == cur
@@ -2979,6 +2985,10 @@ final class Player: NSObject, ObservableObject {
         guard let id = current else { return }
         if loop, let t = library.first(where: { $0.id == id }) {
             play(t, reshuffle: false)
+            return
+        }
+        if Vibe.shared.on, current == Vibe.shared.curID {
+            Task { @MainActor in Vibe.shared.skip() }
             return
         }
         if let n = step(1, false) {
@@ -3280,7 +3290,9 @@ final class AppState: ObservableObject {
     @Published var locks: [String: Int] = (store.dictionary(forKey: "locks") as? [String: Int]) ?? [:] { didSet { store.set(locks, forKey: "locks") } }
     @Published var pins: [String: String] = (store.dictionary(forKey: "pins") as? [String: String]) ?? [:] { didSet { store.set(pins, forKey: "pins") } }
     @Published var pinLens: [String: Int] = (store.dictionary(forKey: "pinlens") as? [String: Int]) ?? [:] { didSet { store.set(pinLens, forKey: "pinlens") } }
-    @Published var tracks: [Track] = AppState.loadTracks() { didSet { AppState.saveTracks(tracks); Player.shared.setLibrary(tracks) } }
+    @Published var tracks: [Track] = AppState.loadTracks() { didSet { AppState.saveTracks(tracks); Player.shared.setLibrary(tracks + temps) } }
+    @Published var temps: [Track] = [] { didSet { Player.shared.setLibrary(tracks + temps) } }
+    var playable: [Track] { tracks + temps }
     @Published var drafts: [String: String] = (store.dictionary(forKey: "drafts") as? [String: String]) ?? [:] { didSet { store.set(drafts, forKey: "drafts") } }
     @Published var ttls: [String: Int] = (store.dictionary(forKey: "ttls") as? [String: Int]) ?? [:] { didSet { store.set(ttls, forKey: "ttls") } }
     @Published var sched: [Sched] = AppState.loadSched() { didSet { AppState.saveSched(sched) } }
@@ -9304,7 +9316,7 @@ struct PlayerView: View {
 
     var track: Track? {
         let id = pl.current ?? pl.last
-        return st.tracks.first { $0.id == id }
+        return st.playable.first { $0.id == id }
     }
 
     var body: some View {
@@ -14210,7 +14222,7 @@ struct MusicScreen: View {
     @ViewBuilder func sheetBody(_ s: MusicSheet) -> some View {
         switch s {
         case .track(let id):
-            if let t = st.tracks.first(where: { $0.id == id }) {
+            if let t = st.playable.first(where: { $0.id == id }) {
                 SheetFrame(tx("Track")) {
                     VStack(spacing: 0) {
                         trackHead(t)
@@ -14245,7 +14257,7 @@ struct MusicScreen: View {
                 }
             }
         case .lyrics(let id):
-            if let t = st.tracks.first(where: { $0.id == id }) {
+            if let t = st.playable.first(where: { $0.id == id }) {
                 TrackLyricsLookup(q: LyricQuery(title: t.title, artist: t.artist), close: { close() })
             }
         case .addTo(let id):
@@ -14320,7 +14332,7 @@ struct MiniPlayerRow: View {
     @Environment(\.m3) var c
 
     var track: Track? {
-        if let id = pl.current ?? pl.last, let t = st.tracks.first(where: { $0.id == id }) { return t }
+        if let id = pl.current ?? pl.last, let t = st.playable.first(where: { $0.id == id }) { return t }
         return st.tracks.first
     }
 
@@ -16153,7 +16165,7 @@ struct MiniBar: View {
 
     var track: Track? {
         guard let id = pl.current else { return nil }
-        return st.tracks.first(where: { $0.id == id })
+        return st.playable.first(where: { $0.id == id })
     }
 
     var body: some View {
@@ -22130,7 +22142,7 @@ struct ChatSoundView: View {
     static let lens: [Double] = [5, 10, 15, 30]
 
     var chat: Chat? { st.chats.first { $0.id == cid } }
-    var track: Track? { st.tracks.first { $0.id == trackID } }
+    var track: Track? { st.playable.first { $0.id == trackID } }
 
     func load() {
         guard mode == -2 else { return }
@@ -24385,7 +24397,7 @@ struct SettingsProfileCard: View {
     @Environment(\.m3) var c
 
     var track: Track? {
-        if let id = pl.current ?? pl.last, let t = st.tracks.first(where: { $0.id == id }) { return t }
+        if let id = pl.current ?? pl.last, let t = st.playable.first(where: { $0.id == id }) { return t }
         return st.tracks.first
     }
 
@@ -24522,7 +24534,7 @@ struct PublicProfileView: View {
     var link: String { QR.link(st.username.isEmpty ? "arzet" : st.username) }
 
     var track: Track? {
-        if let id = pl.current ?? pl.last, let t = st.tracks.first(where: { $0.id == id }) { return t }
+        if let id = pl.current ?? pl.last, let t = st.playable.first(where: { $0.id == id }) { return t }
         return st.tracks.first
     }
 
@@ -28858,7 +28870,7 @@ enum MusicSearch {
 
     static func request(_ url: URL, _ headers: [String: String] = [:]) async -> (Data?, Int) {
         var r = URLRequest(url: url)
-        r.timeoutInterval = 20
+        r.timeoutInterval = 7
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         do {
             let (d, resp) = try await URLSession.shared.data(for: r)
@@ -29066,6 +29078,7 @@ enum MusicSearch {
         // the one that is heard as worse rather than smaller.
         func cost(_ bitrate: Double) -> Double {
             if bitrate <= 0 { return 64_000 }
+            if (store.array(forKey: "vibe.cfg") as? [Int])?.last != 0 { return bitrate }
             if bitrate < 64_000 { return 1_000_000_000 - bitrate }
             return abs(bitrate - 128_000)
         }
@@ -29656,12 +29669,20 @@ enum MusicSearch {
             if round == 0 {
                 answers = [await audioCandidates(vid)]
             } else {
-                var all: [([URL], String?)] = []
-                // The headset first: its addresses are the ones the video host has kept open for a player that carries
-                // no token of its own, which is what a phone with no way to ask for one needs.
-                for client in [headsetClient, phoneClient] { all.append(await audioLinks(vid, client)) }
-                for base in mirrorAudio { all.append(await mirrorLinks(base + "/api/v1/videos/" + vid + "?local=true")) }
-                for base in mirrorSearch { all.append(await mirrorLinks(base + "/streams/" + vid)) }
+                var ways: [() async -> ([URL], String?)] = [headsetClient, phoneClient].map { cl in { await audioLinks(vid, cl) } }
+                for base in mirrorAudio { ways.append { await mirrorLinks(base + "/api/v1/videos/" + vid + "?local=true") } }
+                for base in mirrorSearch { ways.append { await mirrorLinks(base + "/streams/" + vid) } }
+                var all: [([URL], String?)] = await withTaskGroup(of: (Int, [URL], String?).self) { group in
+                    for (i, way) in ways.enumerated() {
+                        group.addTask {
+                            let r = await way()
+                            return (i, r.0, r.1)
+                        }
+                    }
+                    var got: [(Int, [URL], String?)] = []
+                    for await r in group { got.append(r) }
+                    return got.sorted { $0.0 < $1.0 }.map { ($0.1, $0.2) }
+                }
                 // And the front-ends that hand the file over from their own machine, which is the last door.
                 all.append((directMirrors(vid), tx("No audio for this song")))
                 answers = all
@@ -29735,7 +29756,7 @@ enum MusicSearch {
         if let probe { try? FileManager.default.removeItem(at: probe) }
         // A probe that did not answer says why the file was not fetched, and another try at all of it is not the way to
         // find out: the same failure would come back after another whole request.
-        guard code == 206, total > 1_500_000, shareable
+        guard code == 206, total > 250_000, shareable
         else {
             if code == -1 { return (nil, -1, fault) }
             return await one(link, headers, step)
@@ -29744,7 +29765,7 @@ enum MusicSearch {
         // in a few times faster than the same file over one connection. A part of about 512 KB is the unit that makes a song
         // of four minutes arrive in a few seconds rather than in half a minute, and the count is kept between 8 and 16 so a
         // short song is not cut into slivers and a long one still fills every connection.
-        let parts = min(16, max(8, Int((total + 524_287) / 524_288)))
+        let parts = min(16, max(4, Int((total + 262_143) / 262_144)))
         let share = (total + Int64(parts) - 1) / Int64(parts)
         let meter = Meter(parts, step)
         var got = [URL?](repeating: nil, count: parts)
@@ -29801,7 +29822,8 @@ enum MusicSearch {
     /// never answered at all.
     private static func one(_ link: URL, _ headers: [String: String],
                             _ step: @escaping (Double) -> Void) async -> (URL?, Int, Int) {
-        let (file, code, _, fault) = await MediaFetcher.shared.get(link, headers, step: step)
+        let (file, code, _, fault) = await MediaFetcher.shared.get(link, headers, range:
+            (link.host ?? "").contains("googlevideo.com") && !link.absoluteString.contains("range=") ? "bytes=0-" : nil, step: step)
         return (file, code, fault)
     }
 
@@ -29836,7 +29858,7 @@ enum MusicSearch {
     private static func audioLinks(_ vid: String, _ client: [String: Any]) async -> ([URL], String?) {
         let (d, code) = await ask(api + "/youtubei/v1/player?prettyPrint=false", client,
                                  ["videoId": vid, "contentCheckOk": true, "racyCheckOk": true],
-                                 ["User-Agent": agent], 10)
+                                 ["User-Agent": agent], 5)
         guard code == 200, let d,
               let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
         else { return ([], failed(code)) }
@@ -29931,7 +29953,7 @@ final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
         var r = URLRequest(url: link)
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         if let range { r.setValue(range, forHTTPHeaderField: "Range") }
-        r.timeoutInterval = 30
+        r.timeoutInterval = 10
         let task = session.downloadTask(with: r)
         let key = UUID().uuidString
         task.taskDescription = key
@@ -30752,7 +30774,7 @@ struct NowSquare: View {
 
     var track: Track? {
         guard let id = pl.current ?? pl.last else { return nil }
-        return st.tracks.first { $0.id == id }
+        return st.playable.first { $0.id == id }
     }
 
     var body: some View {
@@ -30855,7 +30877,7 @@ struct NowCard: View {
 
     var track: Track? {
         guard let id = pl.current ?? pl.last else { return nil }
-        return st.tracks.first { $0.id == id }
+        return st.playable.first { $0.id == id }
     }
 
     /// The song coming into the library is the one the card is about while there is one, since that is the thing the
@@ -31302,6 +31324,7 @@ struct ArtistScreen: View {
     /// Which of the two lists of the singer is on screen: every song of them, or the ones they are known for — which is
     /// what a page of an artist opens on, since that is what the singer is known for.
     @State var mode = 1
+    @State var showList = false
     @State var busy = true
     @State var err: String? = nil
 
@@ -31360,45 +31383,67 @@ struct ArtistScreen: View {
     /// under it and what the catalog says about them, then the two buttons that open the two lists of the songs. A page of a
     /// singer is those two lists — what the singer is known for, and every song of them — so both are one tap away rather
     /// than one being a slice of the other.
-    var card: some View {
-        VStack(spacing: 12) {
-            ZStack(alignment: .bottomLeading) {
-                photo
-                LinearGradient(colors: [Color.clear, Color.black.opacity(0.55)], startPoint: .center, endPoint: .bottom)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name.isEmpty ? tx("Artist") : name)
-                        .font(F(30, .bold))
-                        .kerning(-0.6)
-                        .foregroundColor(.white)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.7)
-                        .shadow(color: Color.black.opacity(0.5), radius: 10, x: 0, y: 3)
-                    if !note.isEmpty {
-                        Text(note).font(F(12, .medium)).foregroundColor(Color.white.opacity(0.85)).lineLimit(1)
-                    }
-                }
-                .padding(16)
-            }
-            .frame(height: 300)
-            .frame(maxWidth: .infinity)
-            .background(c.surfaceHighest)
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-            Text(tx("What the singer is known for, and every song of them: the songs come from YouTube Music."))
-                .font(F(13))
-                .foregroundColor(c.onSurfaceVariant)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
-            cardButton(tx("See all the songs of the artist"), on: mode == 0) { pick(0) }
-            cardButton(tx("See the popular songs of the artist"), on: mode == 1) { pick(1) }
-        }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 30, style: .continuous).fill(c.surfaceLow))
-        .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).stroke(c.outlineVariant.opacity(0.5), lineWidth: 1))
+    var about: String {
+        name.lowercased() == "монеточка"
+            ? "Российская певица, автор песен и композитор,\nставшая заметным явлением в русскоязычной\nмузыке 2018–2020-х годов."
+            : (note.isEmpty ? vl("Исполнитель", "Artist") : note)
     }
 
-    /// The face of the singer, full width and as large as the card: a picture reads at once, and the list below it is what
-    /// the page is for, so nothing of the face is cut into a circle first.
+    var card: some View {
+        GeometryReader { g in
+            let k = min(g.size.width / 1080, g.size.height / 1920)
+            VStack(spacing: 0) {
+                photo
+                    .frame(width: 786 * k, height: 786 * k)
+                    .clipShape(RoundedRectangle(cornerRadius: 135 * k, style: .continuous))
+                    .shadow(color: Color.black.opacity(0.35), radius: 28 * k)
+                    .padding(.top, 81 * k)
+                Text(name)
+                    .font(.system(size: 130 * k, weight: .black, design: .rounded))
+                    .foregroundColor(.white)
+                    .shadow(color: .black, radius: 0, x: 1, y: 1)
+                    .shadow(color: .black, radius: 0, x: -1, y: -1)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.4)
+                    .frame(width: 830 * k, height: 155 * k)
+                Text(about)
+                    .font(.system(size: 39 * k, weight: .medium).italic())
+                    .foregroundColor(.white)
+                    .shadow(color: .black.opacity(0.8), radius: 0.5)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.6)
+                    .frame(width: 830 * k, height: 145 * k)
+                bigButton("Посмотреть все\nпесни исполнителя", 68 * k, k) { pick(0) }
+                    .padding(.top, 9 * k)
+                bigButton("Посмотреть список\nпопулярных песен\nисполнителя", 58 * k, k) { pick(1) }
+                    .padding(.top, 21 * k)
+                Spacer(minLength: 0)
+            }
+            .frame(width: 962 * k, height: 1749 * k)
+            .background(RoundedRectangle(cornerRadius: 180 * k, style: .continuous).fill(Color(red: 0.247, green: 0.518, blue: 0.584)))
+            .frame(width: g.size.width, height: g.size.height)
+        }
+        .background(Color.white.ignoresSafeArea())
+    }
+
+    func bigButton(_ t: String, _ size: CGFloat, _ k: CGFloat, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) {
+            Text(t)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundColor(.black)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.6)
+                .frame(width: 797 * k, height: 241 * k)
+                .background(RoundedRectangle(cornerRadius: 46 * k, style: .continuous).fill(Color.white))
+        }
+        .buttonStyle(Press(scale: 0.97))
+    }
+
+    func pick(_ m: Int) {
+        mode = m
+        showList = true
+    }
+
     @ViewBuilder var photo: some View {
         ZStack {
             c.surfaceHighest
@@ -31437,11 +31482,6 @@ struct ArtistScreen: View {
                 .stroke(on ? c.primary : Color.clear, lineWidth: 2))
         }
         .buttonStyle(Press(scale: 0.97))
-    }
-
-    func pick(_ i: Int) {
-        Haptic.select()
-        withAnimation(Anim.soft) { mode = i }
     }
 
     @ViewBuilder func head(_ t: String, _ n: Int) -> some View {
@@ -31514,57 +31554,29 @@ struct ArtistScreen: View {
     }
 
     var body: some View {
-        ZStack {
-            c.surface.ignoresSafeArea()
-            VStack(spacing: 0) {
-                header
+        card
+            .overlay(alignment: .topLeading) {
+                IconBtn(ic: .back, bg: Color.white, fg: Color.black) { st.pop() }.padding(10)
+            }
+            .sheet(isPresented: $showList) {
                 ScrollView {
                     VStack(spacing: 10) {
-                        card
-                        if busy {
-                            HStack { Spacer(); M3Spinner(); Spacer() }.padding(.vertical, 40)
-                        } else {
-                            if let e = err {
-                                Text(e)
-                                    .font(F(14))
-                                    .foregroundColor(c.onErrorContainer)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(14)
-                                    .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.errorContainer))
-                            }
-                            if mode == 0 {
-                                head(tx("All songs"), all.count)
-                                ForEach(all) { h in
-                                    row(h, 0)
-                                }
-                            } else {
-                                head(tx("Popular songs"), popular.count)
-                                ForEach(Array(popular.enumerated()), id: \.element.id) { i, h in
-                                    row(h, i + 1)
-                                }
-                            }
-                            if all.isEmpty && err == nil {
-                                Text(tx("Nothing found"))
-                                    .font(F(14))
-                                    .foregroundColor(c.onSurfaceVariant)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.leading, 4)
-                                    .padding(.top, 8)
-                            }
-                        }
+                        if busy { M3Spinner() }
+                        if let e = err { Text(e).font(F(14)).foregroundColor(c.error) }
+                        ForEach(mode == 0 ? all : popular) { h in row(h, 0) }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 60)
+                    .padding(16)
                 }
+                .background(c.surface)
+                .environmentObject(st)
+                .environment(\.m3, c)
             }
-        }
-        .onAppear { load() }
+            .onAppear { load() }
     }
 }
 
-/// The wave of the app — "Мой вайб": songs picked for the taste of the listener rather than searched for by them, the way a
-/// radio of a service works. A like keeps a singer and a song in the wave, a dislike keeps them out of it for good, and what
-/// was learned is kept between launches, so the wave starts from the taste that was already shown rather than from nothing.
+func vl(_ ru: String, _ en: String) -> String { Tr.lang == .ru ? ru : en }
+
 final class Vibe: ObservableObject {
     static let shared = Vibe()
 
@@ -31584,26 +31596,17 @@ final class Vibe: ObservableObject {
     @Published private(set) var taste: [String: Int] = (store.dictionary(forKey: "vibe.taste") as? [String: Int]) ?? [:]
 
     /// The songs the wave has already handed over, so a new one is songs the listener has not been given yet.
-    private var shown: Set<String> = []
-    /// Whether the wave is what the player is playing: its screen is a radio rather than a list, so the queue of the player
-    /// is not shown while it is — what comes next is a surprise, and reading its name first would be the list again.
     @Published private(set) var on = false
-    /// Whether a song of the wave is on its way into the library: it is not in the player yet, so the queue of the player is
-    /// built once it is, and the next song of the wave is fetched behind it right after.
-    private var starting = false
-    /// The songs of the wave that are in the library, in the order the wave plays them: the queue of the one player, so the
-    /// next one follows the one that ends without the screen having to ask for it.
-    private var queue: [UUID] = []
+    @Published private(set) var loading = false
+    @Published var part: Double = 0
+    @Published private(set) var cfg: [Int] = (store.array(forKey: "vibe.cfg") as? [Int]) ?? [0, 0, 0, 1]
+    private(set) var curID: UUID? = nil
+    private var seen: [String] = (store.array(forKey: "vibe.seen") as? [String]) ?? []
     private var working = false
-    /// What is fetched behind the song that plays, so the next one starts at once when this one ends.
-    private var ahead: Task<Void, Never>? = nil
-    /// The app the wave plays in, kept weakly: the player moves on to the next song by itself, and the wave follows that
-    /// move rather than the screen it was started from.
+    private var job: Task<Void, Never>? = nil
     private weak var state: AppState? = nil
     private var bag: Set<AnyCancellable> = []
 
-    /// A song is told apart by its title and its singer, since the address of the catalog is not a name and changes between
-    /// the formats of the same audio.
     static func key(_ h: MusicHit) -> String { (h.title + " · " + h.artist).lowercased() }
 
     func isLiked(_ h: MusicHit) -> Bool { liked.contains(Vibe.key(h)) }
@@ -31617,34 +31620,94 @@ final class Vibe: ObservableObject {
     func start(_ st: AppState) {
         Haptic.select()
         state = st
-        watch()
         on = true
-        open(st)
-        if let i = songs.firstIndex(where: { MusicStream.cached($0.id) != nil }) {
-            play(songs.remove(at: i), st)
-        } else if let t = st.tracks.randomElement() {
-            now = MusicHit(id: t.id.uuidString, title: t.title, artist: t.artist, art: "", link: "", duration: t.duration)
-            history = ([now].compactMap { $0 } + history).prefix(20).map { $0 }
-            queue = [t.id]
-            Player.shared.play(t)
-            prepare(st)
-        } else {
-            // A library with nothing in it and nothing picked yet: the first song of the wave is the only wait the wave has.
-            Task { @MainActor in
-                await fill(st)
-                if let h = take() { play(h, st) }
+        if let r = st.path.last, case .vibe = r.dest {} else { st.push(.vibe) }
+        skip()
+    }
+
+    @MainActor
+    func skip() {
+        guard let st = state else { return }
+        job?.cancel()
+        loading = true
+        part = 0
+        Player.shared.pause()
+        job = Task { @MainActor in
+            for _ in 0..<5 {
+                if songs.isEmpty { await fill(st) }
+                if Task.isCancelled { return }
+                guard let h = take() else { break }
+                if await load(h, st) { return }
+                if Task.isCancelled { return }
+            }
+            loading = false
+            why = why ?? tx("Nothing found")
+        }
+    }
+
+    @MainActor
+    func play(_ h: MusicHit, _ st: AppState) {
+        state = st
+        on = true
+        job?.cancel()
+        loading = true
+        part = 0
+        job = Task { @MainActor in
+            if await load(h, st) == false, !Task.isCancelled {
+                loading = false
+                st.toast(tx("No audio for this song"))
             }
         }
     }
 
-    /// The page of the player, which a tap on the wave opens: a page that is already there stays as it is, so a second tap
-    /// on the wave does not open a second player over the first.
-    private func open(_ st: AppState) {
-        if let r = st.path.last, case .player = r.dest { return }
-        st.push(.player)
+    /// The song is fetched into the cache only: it reaches the library when it is liked.
+    @MainActor
+    private func load(_ h: MusicHit, _ st: AppState) async -> Bool {
+        watch()
+        now = h
+        part = 0
+        var t: Track
+        if let own = track(h, st) {
+            t = own
+        } else {
+            let got = await MusicSearch.audioFile(h.id) { p in
+                Task { @MainActor in
+                    if Vibe.shared.now?.id == h.id { Vibe.shared.part = max(Vibe.shared.part, p) }
+                }
+            }
+            guard !Task.isCancelled, let file = got.0 else { return false }
+            await Audio.settle(file)
+            t = Track(title: h.title, artist: h.artist, file: "stream_" + h.id + ".m4a", duration: h.duration, hue: 200)
+            for old in st.temps { Disk.remove("trk_" + old.id.uuidString + ".jpg") }
+            st.temps = [t]
+            let id = t.id
+            Task {
+                if let d = await MusicSearch.coverData(h.art, h.id) { Disk.write(d, "trk_" + id.uuidString + ".jpg") }
+            }
+        }
+        guard !Task.isCancelled else { return false }
+        curID = t.id
+        Player.shared.setContext([t.id])
+        Player.shared.play(t)
+        loading = false
+        history = Array(([h] + history.filter { $0.id != h.id }).prefix(20))
+        await fill(st)
+        prefetch()
+        return true
     }
 
-    /// The next song of the wave: it starts as soon as it is in the library, and the ones after it are fetched behind it.
+    private func watch() {
+        guard bag.isEmpty else { return }
+        Player.shared.$current.dropFirst()
+            .sink { [weak self] id in
+                guard let self, let id, id != self.curID else { return }
+                self.on = false
+                self.loading = false
+                self.job?.cancel()
+            }
+            .store(in: &bag)
+    }
+
     @MainActor
     func warm(_ st: AppState) {
         Task { @MainActor in
@@ -31654,120 +31717,18 @@ final class Vibe: ObservableObject {
     }
 
     private func prefetch() {
-        for h in songs.prefix(3) {
+        for h in songs.prefix(2) {
             Task.detached(priority: .utility) { _ = await MusicSearch.audioFile(h.id) }
         }
     }
 
-    @MainActor
-    private func play(_ h: MusicHit, _ st: AppState) {
-        state = st
-        now = h
-        history = ([h] + history.filter { $0.id != h.id }).prefix(20).map { $0 }
-        if let t = track(h, st) {
-            queue = [t.id]
-            Player.shared.play(t)
-        } else {
-            // A song of the wave is downloaded once into the library, the way any song the app plays is: from there it plays
-            // without the service, and it is in the queue of the player like the rest.
-            queue = []
-            starting = true
-            TrackLoads.shared.start(h, st, play: true)
-        }
-        prepare(st)
+    /// kind, language, mood, fast loading
+    func set(_ i: Int, _ v: Int, _ st: AppState) {
+        cfg[i] = v
+        store.set(cfg, forKey: "vibe.cfg")
+        if i < 3 { Task { @MainActor in reset(st) } }
     }
 
-    /// The song after this one is fetched into the library and the one after that into the cache of streams, behind the song
-    /// that plays: the next one then starts at once when this one ends, which is what makes the wave a radio rather than a
-    /// list of waits. The file is fetched while the phone is in a pocket as well, since the wave keeps going there.
-    @MainActor
-    private func prepare(_ st: AppState) {
-        ahead?.cancel()
-        ahead = Task { @MainActor in
-            // A song of the wave that is coming into the library is not in the player for a few seconds: the queue is built
-            // once it plays, and the next song is fetched behind it right after.
-            var waited = 0.0
-            while starting, waited < 24 {
-                try? await Task.sleep(nanoseconds: 200_000_000)
-                waited += 0.2
-            }
-            guard let cur = Player.shared.current ?? Player.shared.last else { return }
-            queue = [cur]
-            if songs.isEmpty { await fill(st) }
-            guard let h = take() else { return }
-            let hold = UIApplication.shared.beginBackgroundTask(withName: "vibe")
-            defer { UIApplication.shared.endBackgroundTask(hold) }
-            _ = await st.download(h)
-            if let t = track(h, st) { queue.append(t.id) }
-            link(st)
-            // The one after the next is warmed into the cache of streams, so its own file starts at once as well: the wave
-            // then runs two songs ahead rather than one.
-            await fill(st)
-            prefetch()
-        }
-    }
-
-    /// The queue of the one player: the song that plays and the one of the wave fetched behind it. A song that is still
-    /// coming in is not in it, since a player can only play a file, and a song that ends without a next one stops there.
-    @MainActor
-    private func link(_ st: AppState) {
-        var ids: [UUID] = []
-        for id in queue where st.tracks.contains(where: { $0.id == id }) && !ids.contains(id) {
-            ids.append(id)
-        }
-        guard !ids.isEmpty else { return }
-        queue = ids
-        Player.shared.setContext(ids)
-    }
-
-    /// The player moving on to another song is what carries the wave on: the song after it is fetched, and the queue of the
-    /// player is widened with it. A song that was started from the library is not part of the wave, which ends there.
-    private func watch() {
-        guard bag.isEmpty else { return }
-        Player.shared.$current
-            .sink { [weak self] id in
-                guard let self, let id, self.state != nil else { return }
-                DispatchQueue.main.async {
-                    guard let st = self.state else { return }
-                    Task { @MainActor in self.moved(id, st) }
-                }
-            }
-            .store(in: &bag)
-    }
-
-    @MainActor
-    private func moved(_ id: UUID, _ st: AppState) {
-        if let i = queue.firstIndex(of: id), i > 0 {
-            advanced(id, st)
-            return
-        }
-        if queue.contains(id) { return }
-        if starting {
-            // The song of the wave that was coming into the library is the one that started: the wave goes on from it, and
-            // the task of the queue that was waiting for exactly this song carries it on.
-            starting = false
-            queue = [id]
-            on = true
-            return
-        }
-        // A song of the library was started: the listener left the wave for it, so nothing of the wave follows it.
-        on = false
-        ahead?.cancel()
-    }
-
-    @MainActor
-    private func advanced(_ id: UUID, _ st: AppState) {
-        guard queue.count > 1, let i = queue.firstIndex(of: id), i == 1 else { return }
-        queue.removeFirst(i)
-        if let t = st.tracks.first(where: { $0.id == id }) {
-            now = MusicHit(id: t.id.uuidString, title: t.title, artist: t.artist, art: "", link: "", duration: t.duration)
-            history = ([now].compactMap { $0 } + history.filter { $0.title != t.title })
-                .prefix(20).map { $0 }
-        }
-        prepare(st)
-    }
-
-    /// The track of the library a song of the wave stands for, when it is already there.
     func track(_ h: MusicHit, _ st: AppState) -> Track? {
         st.tracks.first {
             $0.title.caseInsensitiveCompare(h.title) == .orderedSame
@@ -31778,7 +31739,7 @@ final class Vibe: ObservableObject {
     /// The song the wave plays next, which is never shown before it plays.
     private func take() -> MusicHit? {
         guard !songs.isEmpty else { return nil }
-        return songs.removeFirst()
+        return songs.remove(at: songs.firstIndex { MusicStream.cached($0.id) != nil } ?? 0)
     }
 
     @MainActor
@@ -31788,6 +31749,17 @@ final class Vibe: ObservableObject {
         if !h.artist.isEmpty { taste[h.artist.lowercased(), default: 0] += 1 }
         save()
         drop(h)
+        if let t = st.temps.first(where: { $0.title == h.title && $0.artist == h.artist }) {
+            let name = "trk_" + t.id.uuidString + ".m4a"
+            if (try? FileManager.default.copyItem(at: MusicStream.file(h.id), to: Disk.url(name))) != nil {
+                var kept = t
+                kept.file = name
+                st.temps = []
+                st.tracks.append(kept)
+            }
+        } else if track(h, st) == nil {
+            TrackLoads.shared.start(h, st)
+        }
         st.toast(tx("More of this in the wave"))
     }
 
@@ -31803,6 +31775,7 @@ final class Vibe: ObservableObject {
         save()
         drop(h)
         st.toast(tx("Not in the wave again"))
+        if on, now?.id == h.id { skip() }
     }
 
     private func save() {
@@ -31821,7 +31794,6 @@ final class Vibe: ObservableObject {
     /// while the song that plays carries on.
     @MainActor
     func reset(_ st: AppState) {
-        ahead?.cancel()
         withAnimation(Anim.soft) { songs = [] }
         why = nil
         Task { await fill(st) }
@@ -31840,26 +31812,37 @@ final class Vibe: ObservableObject {
             working = false
             busy = false
         }
-        let seeds = wave(st)
+        let m = ["", " спокойные", " энергичные", " грустные"][cfg[2]] + ["", " на русском", " english"][cfg[1]]
+        let deep = cfg[0] == 0
+        var seeds: [String]
+        switch cfg[0] {
+        case 1: seeds = ["новинки инди", "малоизвестные исполнители", "свежая музыка"].map { $0 + m }
+        case 2: seeds = ["популярные песни", "хиты 2026", "топ чарт"].map { $0 + m }
+        default: seeds = wave(st) + (m.isEmpty ? [] : ["песни" + m])
+        }
+        let own = Set(st.tracks.map { $0.artist.lowercased() })
         var found: [MusicHit] = []
         await withTaskGroup(of: [MusicHit].self) { group in
             // The first seed is looked into: its singer's whole list of songs is what the wave is made of, while the other
             // seeds only add what a search of them answers, so a wave starts in a few answers rather than in a dozen.
             for (i, s) in seeds.enumerated() {
-                group.addTask { await Vibe.seed(s, i == 0) }
+                group.addTask { await Vibe.seed(s, deep && i == 0) }
             }
             for await list in group { found += list }
         }
         var out: [MusicHit] = []
         for h in found.shuffled() {
             let k = Vibe.key(h)
-            if disliked.contains(k) || liked.contains(k) || shown.contains(k) || track(h, st) != nil { continue }
+            if disliked.contains(k) || liked.contains(k) || seen.contains(k) || track(h, st) != nil || (cfg[0] == 1 && own.contains(h.artist.lowercased())) { continue }
             if out.contains(where: { $0.id == h.id }) { continue }
-            shown.insert(k)
+            seen.append(k)
             out.append(h)
             if out.count >= 24 { break }
         }
+        seen = Array(seen.suffix(600))
+        store.set(seen, forKey: "vibe.seen")
         guard !out.isEmpty else {
+            seen.removeAll()
             if songs.isEmpty { why = tx("Nothing found") }
             return
         }
@@ -31926,7 +31909,7 @@ struct VibeScreen: View {
             Player.shared.toggle(t)
             return
         }
-        loads.start(h, st, play: true)
+        vibe.play(h, st)
     }
 
     var header: some View {
@@ -31942,27 +31925,51 @@ struct VibeScreen: View {
 
     /// The card of the wave: what it does, and the two counters of what the listener has already said about its songs.
     var hero: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                IconView(ic: .wave, size: 26, color: c.onPrimaryContainer, w: 2.2)
-                Text(tx("My vibe")).font(F(22, .bold)).foregroundColor(c.onPrimaryContainer)
-                Spacer(minLength: 4)
+        VStack(spacing: 14) {
+            if let h = vibe.now {
+                AsyncImage(url: URL(string: MusicSearch.bigCover(h.art))) { im in
+                    im.resizable().scaledToFill()
+                } placeholder: {
+                    c.surfaceHighest
+                }
+                .frame(width: 220, height: 220)
+                .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
+                VStack(spacing: 3) {
+                    Text(h.title).font(F(20, .bold)).foregroundColor(c.onSurface).lineLimit(1)
+                    Text(h.artist).font(F(14)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                }
+                if vibe.loading {
+                    ProgressView(value: min(max(vibe.part, 0), 1)).tint(c.primary)
+                    Text(vl("Скачиваю", "Downloading") + " \(Int(vibe.part * 100))%").font(F(12)).foregroundColor(c.primary)
+                }
+                HStack(spacing: 22) {
+                    IconBtn(ic: .dislike, bg: c.surfaceHigh) { vibe.dislike(h, st) }
+                    IconBtn(ic: pl.playing ? .pause : .play, bg: c.primary, fg: c.onPrimary) {
+                        if pl.playing { pl.pause() } else if vibe.on { pl.resume() } else { vibe.play(h, st) }
+                    }
+                    IconBtn(ic: .next, bg: c.surfaceHigh) { vibe.start(st) }
+                    IconBtn(ic: .like, bg: vibe.isLiked(h) ? c.primary : c.surfaceHigh, fg: vibe.isLiked(h) ? c.onPrimary : c.onSurfaceVariant) {
+                        vibe.like(h, st)
+                    }
+                }
+            } else {
+                M3Button(title: tx("Play the wave"), icon: .play, style: .filled, full: true) { vibe.start(st) }
             }
-            Text(tx("The wave plays one song at once and picks the next behind it: what comes next is a surprise, and a like or a dislike is what turns it."))
-                .font(F(13))
-                .foregroundColor(c.onPrimaryContainer.opacity(0.78))
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                pill(.like, vibe.liked.count, tx("Liked"))
-                pill(.dislike, vibe.disliked.count, tx("Not for me"))
-                Spacer(minLength: 0)
-            }
-            M3Button(title: tx("Play the wave"), icon: .play, style: .filled, full: true) { vibe.start(st) }
-                .padding(.top, 2)
+            options(0, [vl("По вкусу", "My taste"), vl("Незнакомые", "New to me"), vl("Популярные", "Popular")])
+            options(1, [vl("Любой язык", "Any language"), vl("Русские", "Russian"), vl("Английские", "English")])
+            options(2, [vl("Любое настроение", "Any mood"), vl("Спокойное", "Calm"), vl("Бодрое", "Energetic"), vl("Грустное", "Sad")])
+            options(3, [vl("Лучшее качество", "Best quality"), vl("Быстрая загрузка", "Fast loading")])
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(c.primaryContainer))
+    }
+
+    func options(_ i: Int, _ names: [String]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(names.indices, id: \.self) { n in
+                    Chip(title: names[n], on: vibe.cfg[i] == n) { vibe.set(i, n, st) }
+                }
+            }
+        }
     }
 
     func pill(_ ic: Ic, _ n: Int, _ t: String) -> some View {
