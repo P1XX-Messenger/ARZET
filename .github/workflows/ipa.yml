@@ -60,11 +60,29 @@ jobs:
         run: |
           APP="$RUNNER_TEMP/ARZET.xcarchive/Products/Applications/ARZET.app"
           test -d "$APP"
+          rm -rf "$RUNNER_TEMP/Payload"
           mkdir -p "$RUNNER_TEMP/Payload"
-          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          # ditto keeps what a copy of a bundle would lose: the permissions, the symbolic links of its frameworks and the
+          # extended attributes of its files. A zip of a plain copy is the archive an unpacker on a phone refuses.
+          ditto "$APP" "$RUNNER_TEMP/Payload/ARZET.app"
           cd "$RUNNER_TEMP"
-          zip -qry "$GITHUB_WORKSPACE/ARZET-unsigned.ipa" Payload
-          ls -lh "$GITHUB_WORKSPACE/ARZET-unsigned.ipa"
+          rm -f "$GITHUB_WORKSPACE/ARZET-unsigned.ipa" "$GITHUB_WORKSPACE/ARZET-app.zip"
+          ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/ARZET-unsigned.ipa"
+          # The .ipa is itself a zip of a Payload folder, and the Files app of a phone opens a .zip but not a .ipa: the
+          # same bundle is written again without the wrapping folder, so it can be unpacked and looked at anywhere.
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/ARZET-app.zip"
+          ls -lh "$GITHUB_WORKSPACE/ARZET-unsigned.ipa" "$GITHUB_WORKSPACE/ARZET-app.zip"
+
+      # An archive a phone refuses is usually one that was cut short or made of a copy rather than of a bundle: both are
+      # tested, and their checksums are written into the summary of the run, so a file that was downloaded can be compared
+      # with the one that was built.
+      - name: Check the archives
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          unzip -t ARZET-unsigned.ipa | tail -3
+          unzip -t ARZET-app.zip | tail -3
+          file ARZET-unsigned.ipa ARZET-app.zip
+          shasum -a 256 ARZET-unsigned.ipa ARZET-app.zip | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Collect the build log on failure
         if: failure()
@@ -74,7 +92,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ARZET-unsigned-ipa
-          path: ARZET-unsigned.ipa
+          path: |
+            ARZET-unsigned.ipa
+            ARZET-app.zip
           if-no-files-found: error
 
       # The file of the run is kept for 90 days and is only reachable behind the page of the run; a release is a link
@@ -84,6 +104,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" ARZET-unsigned.ipa \
+          gh release create "build-${{ github.run_number }}" ARZET-unsigned.ipa ARZET-app.zip \
             --title "ARZET build ${{ github.run_number }}" \
-            --notes "An unsigned ARZET.ipa of commit ${{ github.sha }}. It is not signed: AltStore, Sideloadly or ESign is what installs it on a phone."
+            --notes "An unsigned ARZET.ipa of commit ${{ github.sha }}, and the same app as ARZET-app.zip for a phone whose unpacker refuses a .ipa. It is not signed: AltStore, Sideloadly or ESign is what installs the .ipa on a phone."
