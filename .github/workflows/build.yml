@@ -1,0 +1,95 @@
+name: Build
+
+# A compile check of the project: every push and every pull request is built for the simulator, so a break is seen in a few
+# minutes rather than only in the signed archive of ipa.yml. Every run leaves a build report and the whole log behind as the
+# files of the run, which is what says why a build failed without a Mac to open it on.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+# macOS runners are handed out slowly, so a run that is waiting for one is dropped as soon as the next push comes in: the
+# queue would otherwise fill with runs of code that is already out of date.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # The same image as the archive: Xcode 26 is what the iOS 26 SDK this app targets needs, and macos-15 brings it with
+    # far more capacity than the arm64 runners of the newest label.
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        run: |
+          XCODE_APP="$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | sort -V | tail -1)"
+          if [ -z "$XCODE_APP" ]; then
+            echo "No Xcode 26 on this image; the iOS 26 SDK needs it." >&2
+            ls -d /Applications/Xcode*.app >&2
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+
+      # The build is allowed to fail so that the two steps under it always run: a report of what broke is worth more than a
+      # run that ends on the first error and leaves nothing to read. The last step is what turns the run red.
+      - name: Build for the simulator
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project ARZET.xcodeproj \
+            -scheme ARZET \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      # The report is a file of its own as well as a summary of the run, since a summary is read in the browser and a file is
+      # what is kept when the run is old and its page is gone.
+      - name: Write the build report
+        if: always()
+        run: |
+          LOG="$RUNNER_TEMP/build.log"
+          REPORT="$RUNNER_TEMP/build-report.txt"
+          {
+            echo "Build report"
+            echo "result: ${{ steps.build.outcome }}"
+            echo "commit: $GITHUB_SHA"
+            echo "ref: $GITHUB_REF"
+            echo "xcode: $(xcodebuild -version | tr '\n' ' ')"
+            echo
+            echo "Errors:"
+            grep -E "(error|fatal error): " "$LOG" 2>/dev/null | sed 's/^ *//' | sort -u | head -50
+            echo
+            echo "Warnings: $(grep -cE "warning: " "$LOG" 2>/dev/null || true)"
+            echo
+            echo "Last lines of the log:"
+            tail -40 "$LOG" 2>/dev/null
+          } > "$REPORT"
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+          echo "--- report ---"
+          head -40 "$REPORT"
+
+      - name: Keep the report and the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-report
+          path: |
+            ${{ runner.temp }}/build-report.txt
+            ${{ runner.temp }}/build.log
+          if-no-files-found: warn
+
+      - name: Fail when the build did not pass
+        if: steps.build.outcome == 'failure'
+        run: |
+          echo "The project did not compile; the report above and the artifact of this run say why." >&2
+          exit 1
