@@ -1407,6 +1407,11 @@ enum Tr {
         "API keys": "Ключи API",
         "Service error": "Ошибка сервиса",
         "No network": "Нет сети",
+        "The service did not answer": "Сервис не ответил",
+        "The download was interrupted": "Загрузка прервана",
+        "The service is not reachable": "Сервис недоступен",
+        "The service refused the connection": "Сервис отклонил подключение",
+        "The connection is not secure": "Небезопасное соединение",
         "Piped instance": "Адрес Piped",
         "Invidious instance": "Адрес Invidious",
         "Instance is not answering": "Инстанс не отвечает",
@@ -28566,7 +28571,9 @@ enum MusicSearch {
             let (d, resp) = try await URLSession.shared.data(for: r)
             return (d, (resp as? HTTPURLResponse)?.statusCode ?? 0)
         } catch {
-            return (nil, -1)
+            // A request that never answered comes back as the code of its network error, turned negative, so a phone that
+            // is offline is told apart from a host that timed out or was cut off: both used to say "no network".
+            return (nil, -max((error as? URLError)?.code.rawValue ?? 1, 1))
         }
     }
 
@@ -28588,13 +28595,14 @@ enum MusicSearch {
             let (d, resp) = try await URLSession.shared.data(for: r)
             return (d, (resp as? HTTPURLResponse)?.statusCode ?? 0)
         } catch {
-            return (nil, -1)
+            return (nil, -max((error as? URLError)?.code.rawValue ?? 1, 1))
         }
     }
 
-    /// What an attempt is reported as when it did not answer with a list.
+    /// What an attempt is reported as when it did not answer with a list. A code below zero is the fault of a request
+    /// that never answered, which is said in the words of that fault rather than as a phone with no network.
     private static func failed(_ code: Int) -> String {
-        if code == -1 { return tx("No network") }
+        if code < 0 { return reason(-code) }
         if code == 200 { return tx("Nothing found") }
         return tx("Service error") + " · HTTP " + String(code)
     }
@@ -29043,11 +29051,15 @@ enum MusicSearch {
                     tried.insert(link.absoluteString)
                     var file: URL? = nil
                     var code = 0
+                    var fault = 0
                     for set in headerSets(link) {
                         let r = await fetchWhole(link, set, step)
                         file = r.0
                         code = r.1
-                        if file != nil || code == -1 || code != 403 { break }
+                        fault = r.2
+                        // An address that failed to answer is still an address to leave for the next one, and only a
+                        // phone that is plainly offline ends the whole thing at once.
+                        if file != nil || code == -1 || code != 403 || offline(fault) { break }
                     }
                     // An answer that is no audio is the same as a refusal: the next address is the one to try.
                     if let bad = file, MusicStream.isJunk(bad) {
@@ -29059,8 +29071,11 @@ enum MusicSearch {
                         if let kept = MusicStream.keep(file, vid) { return (kept, nil) }
                         return (file, nil)
                     }
-                    if code == -1 { return (nil, tx("No network")) }
-                    why = code > 0 ? (tx("Service error") + " · HTTP " + String(code)) : tx("No audio for this song")
+                    // A phone that is plainly offline has nothing to try: a request that was cut off, timed out or could
+                    // not find its host is not that, and "no network" for it was a lie about a phone that had one.
+                    if code == -1, offline(fault) { return (nil, tx("No network")) }
+                    why = code > 0 ? (tx("Service error") + " · HTTP " + String(code))
+                        : (code == -1 ? reason(fault) : tx("No audio for this song"))
                 }
             }
         }
@@ -29070,8 +29085,10 @@ enum MusicSearch {
     /// A file from the video host, fetched whole. The host gives each connection its own share of what it can send, so
     /// one file asked for in four parts at once comes in a few times faster than the same file over one connection. A
     /// host that answers only whole files, or a share that failed, is asked once for all of it, the way it wants.
+    /// The fault of a request that never answered comes back with its status: a phone that is plainly offline and a
+    /// request that was cut off or timed out are not the same thing, and only the first one is "no network".
     static func fetchWhole(_ link: URL, _ headers: [String: String],
-                           _ step: @escaping (Double) -> Void) async -> (URL?, Int) {
+                           _ step: @escaping (Double) -> Void) async -> (URL?, Int, Int) {
         // The first byte alone tells the length of the whole file, and whether the host gives out a share of it. A host
         // that answers the whole file to that asks nothing more: what it sent is the file itself. An address that already
         // carries a range of its own is left alone, since its answer is a share even when the status says nothing of it.
@@ -29082,14 +29099,19 @@ enum MusicSearch {
         if !shareable || !(link.host ?? "").lowercased().contains("googlevideo.com") {
             return await one(link, headers, step)
         }
-        let (probe, code, total) = await MediaFetcher.shared.get(link, headers, range: "bytes=0-0")
+        let (probe, code, total, fault) = await MediaFetcher.shared.get(link, headers, range: "bytes=0-0")
         if code == 200, let probe, shareable {
             step(1)
-            return (probe, 200)
+            return (probe, 200, 0)
         }
         if let probe { try? FileManager.default.removeItem(at: probe) }
+        // A probe that did not answer says why the file was not fetched, and another try at all of it is not the way to
+        // find out: the same failure would come back after another whole request.
         guard code == 206, total > 1_500_000, shareable
-        else { return await one(link, headers, step) }
+        else {
+            if code == -1 { return (nil, -1, fault) }
+            return await one(link, headers, step)
+        }
         let parts = 4
         let share = (total + Int64(parts) - 1) / Int64(parts)
         let meter = Meter(parts, step)
@@ -29100,7 +29122,7 @@ enum MusicSearch {
                 let to = min(total - 1, from + share - 1)
                 let range = "bytes=" + String(from) + "-" + String(to)
                 group.addTask {
-                    let (f, c, _) = await MediaFetcher.shared.get(link, headers, range: range) { p in
+                    let (f, c, _, _) = await MediaFetcher.shared.get(link, headers, range: range) { p in
                         meter.set(i, p)
                     }
                     return (i, f, c)
@@ -29140,14 +29162,40 @@ enum MusicSearch {
             return await one(link, headers, step)
         }
         step(1)
-        return (out, 206)
+        return (out, 206, 0)
     }
 
-    /// One address fetched whole, or the status the host answered instead of a file.
+    /// One address fetched whole, or the status the host answered instead of a file, with the fault of a request that
+    /// never answered at all.
     private static func one(_ link: URL, _ headers: [String: String],
-                            _ step: @escaping (Double) -> Void) async -> (URL?, Int) {
-        let (file, code, _) = await MediaFetcher.shared.get(link, headers, step: step)
-        return (file, code)
+                            _ step: @escaping (Double) -> Void) async -> (URL?, Int, Int) {
+        let (file, code, _, fault) = await MediaFetcher.shared.get(link, headers, step: step)
+        return (file, code, fault)
+    }
+
+    /// Whether a phone is plainly offline, which is the only case that is "no network": a request that was cut off, timed
+    /// out, found no host or was refused over TLS is a failure of one address rather than of the phone's connection.
+    static func offline(_ fault: Int) -> Bool {
+        [NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost,
+         NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff,
+         NSURLErrorCallIsActive].contains(fault)
+    }
+
+    /// The line a request that never answered is shown with, told apart from a phone that has no network.
+    static func reason(_ fault: Int) -> String {
+        switch fault {
+        case NSURLErrorTimedOut: return tx("The service did not answer")
+        case NSURLErrorCancelled: return tx("The download was interrupted")
+        case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed: return tx("The service is not reachable")
+        case NSURLErrorCannotConnectToHost: return tx("The service refused the connection")
+        case NSURLErrorSecureConnectionFailed, NSURLErrorServerCertificateUntrusted,
+             NSURLErrorServerCertificateHasBadDate, NSURLErrorServerCertificateHasUnknownRoot,
+             NSURLErrorServerCertificateNotYetValid: return tx("The connection is not secure")
+        case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost,
+             NSURLErrorDataNotAllowed, NSURLErrorInternationalRoamingOff,
+             NSURLErrorCallIsActive: return tx("No network")
+        default: return tx("The service did not answer")
+        }
     }
 
     /// The formats of a song, as one of the players of the service answers for it, best first. The reason a player gives
@@ -29212,7 +29260,7 @@ final class Meter {
 final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
     static let shared = MediaFetcher()
     private let lock = NSLock()
-    private var live: [String: (step: (Double) -> Void, done: (URL?, Int, Int64) -> Void)] = [:]
+    private var live: [String: (step: (Double) -> Void, done: (URL?, Int, Int64, Int) -> Void)] = [:]
     private var session: URLSession!
 
     override init() {
@@ -29227,9 +29275,11 @@ final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
     }
 
     /// One address fetched into a file of the temporary folder, with the status the host answered with, and the whole
-    /// length of the file when the answer says it. A range asks for a share of it only, which is a part of a file.
+    /// length of the file when the answer says it. A range asks for a share of it only, which is a part of a file. The
+    /// last of the four is the fault of a request that never answered, which is what tells a phone that is plainly
+    /// offline from one whose host was cut off or timed out.
     func get(_ link: URL, _ headers: [String: String], range: String? = nil,
-             step: @escaping (Double) -> Void = { _ in }) async -> (URL?, Int, Int64) {
+             step: @escaping (Double) -> Void = { _ in }) async -> (URL?, Int, Int64, Int) {
         var r = URLRequest(url: link)
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         if let range { r.setValue(range, forHTTPHeaderField: "Range") }
@@ -29239,13 +29289,13 @@ final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
         task.taskDescription = key
         return await withCheckedContinuation { cont in
             lock.lock()
-            live[key] = (step, { url, code, total in cont.resume(returning: (url, code, total)) })
+            live[key] = (step, { url, code, total, fault in cont.resume(returning: (url, code, total, fault)) })
             lock.unlock()
             task.resume()
         }
     }
 
-    private func take(_ task: URLSessionTask) -> (step: (Double) -> Void, done: (URL?, Int, Int64) -> Void)? {
+    private func take(_ task: URLSessionTask) -> (step: (Double) -> Void, done: (URL?, Int, Int64, Int) -> Void)? {
         guard let key = task.taskDescription else { return nil }
         lock.lock()
         let one = live.removeValue(forKey: key)
@@ -29272,18 +29322,20 @@ final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
             .appendingPathComponent("got_" + UUID().uuidString + ".m4a")
         try? FileManager.default.removeItem(at: keep)
         if code == 200 || code == 206, (try? FileManager.default.moveItem(at: location, to: keep)) != nil {
-            one.done(keep, code, total)
+            one.done(keep, code, total, 0)
         } else {
-            one.done(nil, code, total)
+            one.done(nil, code, total, 0)
         }
     }
 
     func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard let one = take(task) else { return }
-        if error != nil {
-            one.done(nil, -1, 0)
+        if let error {
+            // What went wrong is kept as the code of the network error itself: a request that was cut off and a phone that
+            // is offline are both "no answer", but only one of them is "no network".
+            one.done(nil, -1, 0, (error as? URLError)?.code.rawValue ?? -1)
         } else {
-            one.done(nil, (task.response as? HTTPURLResponse)?.statusCode ?? 0, 0)
+            one.done(nil, (task.response as? HTTPURLResponse)?.statusCode ?? 0, 0, 0)
         }
     }
 
