@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit.UIGestureRecognizerSubclass
 import Combine
 import Darwin
 import CryptoKit
@@ -181,7 +182,7 @@ enum Anim {
 
     // ---- base set (kept 1:1 for existing call sites) ----
     static var fade: Animation { Animation.easeInOut(duration: 0.22) }
-    static var nav: Animation { reduce ? fade : Animation.timingCurve(0.2, 0.85, 0.25, 1.0, duration: 0.45) }
+    static var nav: Animation { reduce ? fade : Animation.timingCurve(0.2, 0.85, 0.25, 1.0, duration: 0.38) }
     static var soft: Animation { reduce ? fade : Animation.spring(response: 0.4, dampingFraction: 0.86) }
     static var pop: Animation { reduce ? fade : Animation.spring(response: 0.34, dampingFraction: 0.72) }
     static var sheet: Animation { reduce ? fade : Animation.spring(response: 0.42, dampingFraction: 0.9) }
@@ -222,7 +223,7 @@ enum Trans {
     static var slideUp: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.move(edge: .bottom).combined(with: AnyTransition.opacity) }
     static var dropTop: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.move(edge: .top).combined(with: AnyTransition.opacity) }
     /// Tabs only cross-fade: any scale here shrinks the whole screen and uncovers the backdrop at the top and bottom.
-    static var tab: AnyTransition { AnyTransition.opacity }
+    static var tab: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.97).combined(with: AnyTransition.opacity) }
     static var cover: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.88).combined(with: AnyTransition.opacity) }
     static var row: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.96).combined(with: AnyTransition.opacity) }
     static var swap: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.4).combined(with: AnyTransition.opacity) }
@@ -1839,63 +1840,65 @@ struct IconShape: Shape {
     }
 }
 
-struct IconPressedKey: EnvironmentKey { static let defaultValue = false }
-extension EnvironmentValues {
-    var iconPressed: Bool {
-        get { self[IconPressedKey.self] }
-        set { self[IconPressedKey.self] = newValue }
+/// The outline of one icon unwinds while the outline of the next one is drawn.
+struct IconMorph: Shape {
+    let from: Ic
+    let to: Ic
+    var t: CGFloat
+    var animatableData: CGFloat {
+        get { t }
+        set { t = newValue }
+    }
+    func path(in r: CGRect) -> Path {
+        let new = IconShape(ic: to).path(in: r)
+        if t >= 1 { return new }
+        var p = IconShape(ic: from).path(in: r).trimmedPath(from: 0, to: max(0, 1 - t))
+        p.addPath(new.trimmedPath(from: 0, to: max(0, t)))
+        return p
     }
 }
 
-/// Every icon of the app is alive: it draws itself when it shows up, squashes under a finger,
-/// hops when its colour changes (selected, liked) and morphs into the icon that replaces it.
+/// Icons stand still. They move only when one icon has to become another.
 struct IconView: View {
     let ic: Ic
     var size: CGFloat = 24
     let color: Color
     var w: CGFloat = 2
     var solid = false
-    @Environment(\.iconPressed) private var pressed
-    @State private var drawn: CGFloat = 1
-    @State private var hop = false
+    @State private var from: Ic? = nil
+    @State private var current: Ic? = nil
+    @State private var t: CGFloat = 1
 
     var body: some View {
-        let squash = pressed && !Anim.reduce
+        // The first frame after a change still has to show the old outline.
+        let fresh = current != nil && current != ic
+        let old: Ic = fresh ? (current ?? ic) : (from ?? ic)
+        let p: CGFloat = fresh ? 0 : t
         return ZStack {
             if ic == .play || ic == .pause {
                 PlayPauseIcon(playing: ic == .pause, size: size, color: color)
             } else {
-                Group {
-                    if solid {
-                        IconShape(ic: ic).fill(color)
-                    } else {
-                        IconShape(ic: ic)
-                            .trim(from: 0, to: drawn)
-                            .stroke(color, style: StrokeStyle(lineWidth: w * size / 24, lineCap: .round, lineJoin: .round))
-                    }
+                IconMorph(from: old, to: ic, t: p)
+                    .stroke(color, style: StrokeStyle(lineWidth: w * size / 24, lineCap: .round, lineJoin: .round))
+                    .opacity(solid ? Double(1 - p) : 1)
+                if solid {
+                    IconShape(ic: ic).fill(color).opacity(Double(p))
                 }
-                .id(ic)
-                .transition(.scale(scale: 0.3).combined(with: .opacity))
             }
         }
         .frame(width: size, height: size)
-        .scaleEffect(squash ? 0.74 : (hop ? 1.22 : 1))
-        .rotationEffect(.degrees(squash ? -12 : (hop ? 8 : 0)))
-        .animation(Anim.bouncy, value: pressed)
-        .animation(Anim.bouncy, value: hop)
-        .animation(Anim.soft, value: ic)
-        .onAppear {
-            // Small marks (time, checks) stay still so long chats scroll smoothly.
-            guard !Anim.reduce, !solid, size >= 18 else { return }
-            drawn = 0
-            DispatchQueue.main.async {
-                withAnimation(.easeOut(duration: 0.45)) { drawn = 1 }
+        .onAppear { current = ic }
+        .onChange(of: ic) { new in
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                from = current ?? new
+                current = new
+                t = 0
             }
-        }
-        .onChange(of: color) { _ in
-            guard !Anim.reduce else { return }
-            hop = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { hop = false }
+            DispatchQueue.main.async {
+                withAnimation(.easeInOut(duration: 0.32)) { t = 1 }
+            }
         }
     }
 }
@@ -2904,14 +2907,25 @@ final class Player: NSObject, ObservableObject {
     /// on the page of the player and on the lock screen, without the pitch, the equaliser and the crossfade.
     private func directPlay(_ t: Track) {
         directStop()
-        let item = AVPlayerItem(url: Disk.url(t.file))
-        av.automaticallyWaitsToMinimizeStalling = false
+        var item = AVPlayerItem(url: Disk.url(t.file))
+        var streaming = false
+        if t.file.hasPrefix("stream_"), !FileManager.default.fileExists(atPath: Disk.url(t.file).path),
+           let r = MusicStream.remote[String(t.file.dropFirst(7).dropLast(4))] {
+            item = AVPlayerItem(asset: AVURLAsset(url: r.link, options: ["AVURLAssetHTTPHeaderFieldsKey": r.headers]))
+            streaming = true
+            // Network audio of this kind may report twice its length, so the catalogue's length rules.
+            if t.duration > 0 {
+                item.forwardPlaybackEndTime = CMTime(seconds: Double(t.duration), preferredTimescale: 600)
+                duration = Double(t.duration)
+            }
+        }
+        av.automaticallyWaitsToMinimizeStalling = streaming
         av.replaceCurrentItem(with: item)
         direct = true
         avObs = av.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.1, preferredTimescale: 600), queue: .main) { [weak self] time in
             guard let self else { return }
             let d = item.duration.seconds
-            if d.isFinite, d > 0, abs(d - self.duration) > 0.5 { self.duration = d }
+            if !streaming, d.isFinite, d > 0, abs(d - self.duration) > 0.5 { self.duration = d }
             if self.duration > 0 { self.progress = min(max(time.seconds / self.duration, 0), 1) }
         }
         avEnd = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
@@ -4220,8 +4234,6 @@ struct PressBody: View {
     var body: some View {
         let down = configuration.isPressed
         configuration.label
-            .environment(\.iconPressed, down)
-            .scaleEffect(down && !rm ? scale : 1)
             .opacity(down ? (rm ? 0.7 : 0.88) : 1)
             .animation(down ? Anim.press : Anim.release, value: down)
             .onChange(of: down) { v in
@@ -4995,8 +5007,7 @@ struct NavBar: View {
                         if on {
                             Capsule().fill(c.secondaryContainer).frame(maxWidth: compact ? 52 : 58).frame(height: compact ? 34 : 32).matchedGeometryEffect(id: "pill", in: ns)
                         }
-                        IconView(ic: TabMeta.icon(t), size: on ? 23 : 22, color: on ? c.onSecondaryContainer : c.onSurfaceVariant, w: on ? 2.6 : 1.9)
-                            .scaleEffect(on ? 1 : 0.96)
+                        IconView(ic: TabMeta.icon(t), size: 22, color: on ? c.onSecondaryContainer : c.onSurfaceVariant, w: 2.2)
                         if t == 0 && unread > 0 {
                             Text(unread > 99 ? "99+" : "\(unread)")
                                 .font(F(10, .bold))
@@ -8590,8 +8601,6 @@ struct ChatView: View {
     func clipButton(_ ch: Chat, _ proxy: ScrollViewProxy, _ rec: Bool) -> some View {
         ZStack {
             IconView(ic: rec ? .trash : .clip, size: 22, color: rec ? c.onErrorContainer : c.onSecondaryContainer)
-                .id(rec)
-                .transition(Trans.spin)
         }
         .frame(width: 46, height: 46)
         .background(Circle().fill(rec ? c.errorContainer : c.secondaryContainer))
@@ -8684,8 +8693,6 @@ struct ChatView: View {
         let on = isEdit ? !empty : true
         return ZStack {
             IconView(ic: ic, size: 21, color: on ? c.onPrimary : c.onSurfaceVariant, solid: ic == .send)
-                .id(ic)
-                .transition(Trans.spin)
         }
         .frame(width: 46, height: 46)
         .background(Circle().fill(on ? c.primary : c.secondaryContainer))
@@ -11903,6 +11910,64 @@ struct RouteView: View {
     }
 }
 
+/// Watches where the finger lands, without taking the touch away from anything, so a screen can grow out of it.
+final class TouchSpot: UIGestureRecognizer {
+    static var point = CGPoint(x: 200, y: 400)
+    private static var origins: [String: CGPoint] = [:]
+
+    static func origin(_ id: String) -> CGPoint {
+        if let p = origins[id] { return p }
+        origins[id] = point
+        return point
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let p = touches.first?.location(in: nil) { TouchSpot.point = p }
+        state = .failed
+    }
+
+    static func install() {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+        for w in windows where !(w.gestureRecognizers ?? []).contains(where: { $0 is TouchSpot }) {
+            let g = TouchSpot(target: nil, action: nil)
+            g.cancelsTouchesInView = false
+            g.delaysTouchesEnded = false
+            w.addGestureRecognizer(g)
+        }
+    }
+}
+
+struct GrowShape: Shape {
+    var t: CGFloat
+    let from: CGPoint
+    var animatableData: CGFloat {
+        get { t }
+        set { t = newValue }
+    }
+    func path(in r: CGRect) -> Path {
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * t }
+        let frame = CGRect(x: mix(from.x - 70, r.minX), y: mix(from.y - 28, r.minY), width: mix(140, r.width), height: mix(56, r.height))
+        return Path(roundedRect: frame, cornerRadius: max(0, 44 * (1 - t)), style: .continuous)
+    }
+}
+
+/// The tapped element opens into the screen: a tinted container grows and the content shows through it.
+struct GrowMod: ViewModifier, Animatable {
+    var t: CGFloat
+    let from: CGPoint
+    let tint: Color
+    var animatableData: CGFloat {
+        get { t }
+        set { t = newValue }
+    }
+    func body(content: Content) -> some View {
+        content
+            .overlay(tint.opacity(Double(max(0, 1 - t * 1.35))).ignoresSafeArea().allowsHitTesting(false))
+            .mask(GrowShape(t: t, from: from).ignoresSafeArea())
+            .opacity(Double(min(1, t * 5)))
+    }
+}
+
 struct Shell: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
@@ -12150,7 +12215,7 @@ struct Shell: View {
     /// k = 1 -> screen fully revealed, k = 0 -> screen is buried under the page above it.
     @ViewBuilder func base(_ n: Int, _ p: CGFloat, _ w: CGFloat) -> some View {
         let k: CGFloat = n == 0 ? 1 : (n == 1 ? p : 0)
-        let off: CGFloat = rm ? 0 : -w * 0.28 * (1 - k)
+        let off: CGFloat = rm || drag == 0 ? 0 : -w * 0.28 * (1 - k)
         let dim: Double = 0.22 * Double(1 - k)
         // No scaling and no rounded corner masks: shrinking a page leaves strips of the backdrop at the top and bottom
         // (outside the safe area) that the dimming does not cover, which looked like the screen being cropped.
@@ -12187,7 +12252,7 @@ struct Shell: View {
         let top = i == n - 1
         let below = i == n - 2
         let k: CGFloat = top ? 1 : (below ? p : 0)
-        let x: CGFloat = top ? drag : (rm ? 0 : -w * 0.28 * (1 - k))
+        let x: CGFloat = top ? drag : (rm || drag == 0 ? 0 : -w * 0.28 * (1 - k))
         let dim: Double = top ? 0 : 0.2 * Double(1 - k)
         let sc: CGFloat = 1
         let rad: CGFloat = 0
@@ -12202,7 +12267,9 @@ struct Shell: View {
             .offset(x: x)
             .opacity(i >= n - 2 ? 1 : 0)
             .allowsHitTesting(top)
-            .transition(Trans.push)
+            .transition(rm ? AnyTransition.opacity : AnyTransition.modifier(
+                active: GrowMod(t: 0, from: TouchSpot.origin("\(r.id)"), tint: c.primary),
+                identity: GrowMod(t: 1, from: TouchSpot.origin("\(r.id)"), tint: c.primary)))
             .zIndex(Double(i + 1))
             // Swipe back from the left edge, on every page that has one below it.
             .simultaneousGesture(edge(w), including: top ? GestureMask.all : GestureMask.none)
@@ -12328,6 +12395,7 @@ struct Shell: View {
         }
         .coordinateSpace(name: "shell")
         .background(keys)
+        .onAppear { TouchSpot.install() }
     }
 
     var live: Bool { st.authed && !st.appLocked && st.gate == nil && st.setup == nil && st.codeSheet == nil }
@@ -29803,7 +29871,15 @@ enum MusicSearch {
         if !shareable || !(link.host ?? "").lowercased().contains("googlevideo.com") {
             return await one(link, headers, step)
         }
-        let (probe, code, total, fault) = await MediaFetcher.shared.get(link, headers, range: "bytes=0-0")
+        let clen = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name == "clen" }?.value.flatMap { Int64($0) } ?? 0
+        var probe: URL? = nil
+        var code = 206
+        var total = clen
+        var fault = 0
+        if clen <= 0 {
+            (probe, code, total, fault) = await MediaFetcher.shared.get(link, headers, range: "bytes=0-0")
+        }
         if code == 200, let probe, shareable {
             step(1)
             return (probe, 200, 0)
@@ -30109,6 +30185,9 @@ enum MusicStream {
     }
 
     static func file(_ vid: String) -> URL { dir.appendingPathComponent(vid + ".m4a") }
+
+    /// Links of songs that may be played from the network while their file is still on the way.
+    static var remote: [String: (link: URL, headers: [String: String])] = [:]
 
     /// Whether a file is plainly no audio: empty, or the page or the answer of a service that said 200 and handed over
     /// text. A front-end of the site does that when it cannot give the song, and a file like that used to be kept as
@@ -31153,6 +31232,9 @@ struct FindMusicView: View {
             // that many songs hold is not cut to the twenty rows of one answer.
             let found = await MusicSearch.find(t)
             hits = found.songs
+            for h in found.songs.prefix(4) {
+                Task.detached(priority: .utility) { _ = await MusicSearch.audioCandidates(h.id) }
+            }
             artists = found.artists
             busy = false
             err = found.isEmpty ? (found.why ?? tx("Nothing found")) : nil
@@ -31727,13 +31809,21 @@ final class Vibe: ObservableObject {
         if let own = track(h, st) {
             t = own
         } else {
-            let got = await MusicSearch.audioFile(h.id) { p in
-                Task { @MainActor in
-                    if Vibe.shared.now?.id == h.id { Vibe.shared.part = max(Vibe.shared.part, p) }
-                }
+            var streaming = false
+            if MusicStream.cached(h.id) == nil, let link = await MusicSearch.audioCandidates(h.id).0.first {
+                MusicStream.remote[h.id] = (link, MusicSearch.headerSets(link).first ?? [:])
+                streaming = true
             }
-            guard !Task.isCancelled, let file = got.0 else { return false }
-            await Audio.settle(file)
+            if !streaming {
+                let got = await MusicSearch.audioFile(h.id) { p in
+                    Task { @MainActor in
+                        if Vibe.shared.now?.id == h.id { Vibe.shared.part = max(Vibe.shared.part, p) }
+                    }
+                }
+                guard let file = got.0 else { return false }
+                await Audio.settle(file)
+            }
+            guard !Task.isCancelled else { return false }
             t = Track(title: h.title, artist: h.artist, file: "stream_" + h.id + ".m4a", duration: h.duration, hue: 200)
             for old in st.temps { Disk.remove("trk_" + old.id.uuidString + ".jpg") }
             st.temps = [t]
@@ -31748,6 +31838,14 @@ final class Vibe: ObservableObject {
         Player.shared.play(t)
         why = nil
         loading = false
+        if MusicStream.remote[h.id] != nil, MusicStream.cached(h.id) == nil {
+            // Keep the file coming for likes and replays; if the stream was refused, play it once it lands.
+            let song = t
+            Task { @MainActor in
+                guard await MusicSearch.audioFile(h.id).0 != nil else { return }
+                if curID == song.id, Player.shared.why != nil { Player.shared.play(song) }
+            }
+        }
         history = Array(([h] + history.filter { $0.id != h.id }).prefix(20))
         await fill(st)
         prefetch()
@@ -31808,11 +31906,14 @@ final class Vibe: ObservableObject {
         save()
         drop(h)
         if let t = st.temps.first(where: { $0.title == h.title && $0.artist == h.artist }) {
-            let name = "trk_" + t.id.uuidString + ".m4a"
-            if (try? FileManager.default.copyItem(at: MusicStream.file(h.id), to: Disk.url(name))) != nil {
+            Task { @MainActor in
+                let name = "trk_" + t.id.uuidString + ".m4a"
+                guard await MusicSearch.audioFile(h.id).0 != nil,
+                      (try? FileManager.default.copyItem(at: MusicStream.file(h.id), to: Disk.url(name))) != nil
+                else { return }
                 var kept = t
                 kept.file = name
-                st.temps = []
+                st.temps.removeAll { $0.id == t.id }
                 st.tracks.append(kept)
             }
         } else if track(h, st) == nil {
