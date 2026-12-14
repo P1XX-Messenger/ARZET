@@ -182,7 +182,7 @@ enum Anim {
 
     // ---- base set (kept 1:1 for existing call sites) ----
     static var fade: Animation { Animation.easeInOut(duration: 0.22) }
-    static var nav: Animation { reduce ? fade : Animation.timingCurve(0.2, 0.85, 0.25, 1.0, duration: 0.38) }
+    static var nav: Animation { reduce ? fade : Animation.timingCurve(0.2, 0.8, 0.2, 1.0, duration: 0.42) }
     static var soft: Animation { reduce ? fade : Animation.spring(response: 0.4, dampingFraction: 0.86) }
     static var pop: Animation { reduce ? fade : Animation.spring(response: 0.34, dampingFraction: 0.72) }
     static var sheet: Animation { reduce ? fade : Animation.spring(response: 0.42, dampingFraction: 0.9) }
@@ -4235,6 +4235,11 @@ struct PressBody: View {
         let down = configuration.isPressed
         configuration.label
             .opacity(down ? (rm ? 0.7 : 0.88) : 1)
+            .background(GeometryReader { g in
+                Color.clear.onChange(of: down) { v in
+                    if v { TouchSpot.pressed = g.frame(in: .global) }
+                }
+            })
             .animation(down ? Anim.press : Anim.release, value: down)
             .onChange(of: down) { v in
                 if v && feel { Haptic.tap() }
@@ -7093,7 +7098,7 @@ struct MsgRow: View {
     }
 }
 
-enum MsgOp { case reply, copy, forward, translate, edit, delete, pin, report, hide, ban, select, save, unsave, remind }
+enum MsgOp { case reply, copy, forward, translate, edit, delete, pin, report, hide, ban, select, save, unsave, remind, saveRound }
 
 struct MsgMenu: View {
     @Environment(\.m3) var c
@@ -7138,6 +7143,9 @@ struct MsgMenu: View {
         if canPin { add(.pin, ch.pins.contains(m.id) ? tx("Unpin") : tx("Pin"), nil, .pin) }
         if !m.shown.isEmpty { add(.copy, tx("Copy"), nil, .copy) }
         if m.once != true && m.sysNote == nil { add(.forward, tx("Forward"), nil, .forward) }
+        if m.once != true && m.atts.count == 1 && m.atts[0].kind == .video && m.atts[0].shape != nil {
+            add(.down, tx("Save to Photos"), nil, .saveRound)
+        }
         if !m.shown.isEmpty { add(.translate, tx("Translate"), nil, .translate) }
         if !m.shown.isEmpty && m.sysNote == nil { add(.bell, tx("Remind me"), nil, .remind) }
         if canEdit { add(.edit, tx("Edit"), nil, .edit) }
@@ -9067,6 +9075,13 @@ struct ChatView: View {
             st.toast("Copied")
         case .forward:
             withAnimation(Anim.sheet) { sheet = .forward(m.id) }
+        case .saveRound:
+            if let a = m.atts.first {
+                st.toast(vl("Готовлю видео…", "Preparing the video…"))
+                PhotoSave.save(a) { ok in
+                    st.toast(ok ? "Saved to Photos" : "Could not save to Photos")
+                }
+            }
         case .translate:
             if #available(iOS 17.4, *) { tr = m.shown } else { st.toast("Translation requires iOS 17.4 or later") }
         case .remind:
@@ -11913,12 +11928,19 @@ struct RouteView: View {
 /// Watches where the finger lands, without taking the touch away from anything, so a screen can grow out of it.
 final class TouchSpot: UIGestureRecognizer {
     static var point = CGPoint(x: 200, y: 400)
-    private static var origins: [String: CGPoint] = [:]
+    private static var origins: [String: CGRect] = [:]
+    /// The frame of the button that was pressed last.
+    static var pressed = CGRect.zero
 
-    static func origin(_ id: String) -> CGPoint {
-        if let p = origins[id] { return p }
-        origins[id] = point
-        return point
+    /// Where a page grows from: the pressed button itself, or a row under the finger. Kept, so it goes back there.
+    static func origin(_ id: String) -> CGRect {
+        if let r = origins[id] { return r }
+        let width = UIScreen.main.bounds.width
+        let r = pressed.insetBy(dx: -4, dy: -4).contains(point)
+            ? pressed
+            : CGRect(x: 12, y: max(0, point.y - 32), width: width - 24, height: 64)
+        origins[id] = r
+        return r
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
@@ -11937,34 +11959,36 @@ final class TouchSpot: UIGestureRecognizer {
     }
 }
 
+/// One straight path from the source card to the whole screen: position, size and corners move together.
 struct GrowShape: Shape {
     var t: CGFloat
-    let from: CGPoint
+    let from: CGRect
     var animatableData: CGFloat {
         get { t }
         set { t = newValue }
     }
     func path(in r: CGRect) -> Path {
         func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * t }
-        let frame = CGRect(x: mix(from.x - 70, r.minX), y: mix(from.y - 28, r.minY), width: mix(140, r.width), height: mix(56, r.height))
-        return Path(roundedRect: frame, cornerRadius: max(0, 44 * (1 - t)), style: .continuous)
+        let frame = CGRect(x: mix(from.minX, r.minX), y: mix(from.minY, r.minY),
+                           width: mix(from.width, r.width), height: mix(from.height, r.height))
+        let radius: CGFloat = t >= 0.999 ? 0 : mix(min(from.height / 2, 28), 48)
+        return Path(roundedRect: frame, cornerRadius: radius, style: .continuous)
     }
 }
 
-/// The tapped element opens into the screen: a tinted container grows and the content shows through it.
+/// No scaling and no tint: the page rides with the top of the card and the card uncovers it.
 struct GrowMod: ViewModifier, Animatable {
     var t: CGFloat
-    let from: CGPoint
-    let tint: Color
+    let from: CGRect
     var animatableData: CGFloat {
         get { t }
         set { t = newValue }
     }
     func body(content: Content) -> some View {
         content
-            .overlay(tint.opacity(Double(max(0, 1 - t * 1.35))).ignoresSafeArea().allowsHitTesting(false))
+            .offset(y: from.minY * (1 - t))
             .mask(GrowShape(t: t, from: from).ignoresSafeArea())
-            .opacity(Double(min(1, t * 5)))
+            .opacity(Double(min(1, max(0, t) * 6)))
     }
 }
 
@@ -12216,24 +12240,18 @@ struct Shell: View {
     @ViewBuilder func base(_ n: Int, _ p: CGFloat, _ w: CGFloat) -> some View {
         let k: CGFloat = n == 0 ? 1 : (n == 1 ? p : 0)
         let off: CGFloat = rm || drag == 0 ? 0 : -w * 0.28 * (1 - k)
-        let dim: Double = 0.22 * Double(1 - k)
-        // No scaling and no rounded corner masks: shrinking a page leaves strips of the backdrop at the top and bottom
-        // (outside the safe area) that the dimming does not cover, which looked like the screen being cropped.
-        let sc: CGFloat = 1
-        let rad: CGFloat = 0
+        let dim: Double = drag == 0 ? 0 : 0.22 * Double(1 - k)
         ZStack {
             c.surface.ignoresSafeArea()
             tabs.animation(Anim.fade, value: st.tab)
             VStack {
                 Spacer()
                 NavBar()
-                    .offset(y: rm ? 0 : 28 * (1 - k))
-                    .opacity(Double(k))
+                    .offset(y: rm || drag == 0 ? 0 : 28 * (1 - k))
+                    .opacity(drag == 0 ? 1 : Double(k))
             }
         }
         .overlay(Color.black.opacity(dim).ignoresSafeArea().allowsHitTesting(false))
-        .overlay(CornerWedges(radius: rad).fill(c.surface, style: FillStyle(eoFill: true)).ignoresSafeArea().allowsHitTesting(false))
-        .scaleEffect(sc)
         .offset(x: off)
         .opacity(n >= 2 ? 0 : 1)
         .allowsHitTesting(n == 0)
@@ -12253,23 +12271,19 @@ struct Shell: View {
         let below = i == n - 2
         let k: CGFloat = top ? 1 : (below ? p : 0)
         let x: CGFloat = top ? drag : (rm || drag == 0 ? 0 : -w * 0.28 * (1 - k))
-        let dim: Double = top ? 0 : 0.2 * Double(1 - k)
-        let sc: CGFloat = 1
-        let rad: CGFloat = 0
+        let dim: Double = top || drag == 0 ? 0 : 0.2 * Double(1 - k)
         let lift: Double = top ? Double(min(1, drag / 30)) * Double(1 - 0.6 * p) : 0
         return RouteView(r: r)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(c.surface.ignoresSafeArea())
             .overlay(Color.black.opacity(dim).ignoresSafeArea().allowsHitTesting(false))
-            .overlay(CornerWedges(radius: rad).fill(c.surface, style: FillStyle(eoFill: true)).ignoresSafeArea().allowsHitTesting(false))
             .overlay(alignment: .leading) { edgeShade(lift) }
-            .scaleEffect(sc)
             .offset(x: x)
             .opacity(i >= n - 2 ? 1 : 0)
             .allowsHitTesting(top)
             .transition(rm ? AnyTransition.opacity : AnyTransition.modifier(
-                active: GrowMod(t: 0, from: TouchSpot.origin("\(r.id)"), tint: c.primary),
-                identity: GrowMod(t: 1, from: TouchSpot.origin("\(r.id)"), tint: c.primary)))
+                active: GrowMod(t: 0, from: TouchSpot.origin("\(r.id)")),
+                identity: GrowMod(t: 1, from: TouchSpot.origin("\(r.id)"))))
             .zIndex(Double(i + 1))
             // Swipe back from the left edge, on every page that has one below it.
             .simultaneousGesture(edge(w), including: top ? GestureMask.all : GestureMask.none)
@@ -16450,8 +16464,79 @@ struct ViewerVideoWatch: UIViewRepresentable {
 }
 
 /// Saving to the photo library is the one thing a viewer must offer; everything else can go through the share sheet.
+/// A video circle leaves the app as a 1:1 movie: the same VidShape and the same centre crop as in the chat, on white.
+enum RoundExport {
+    static func square(_ src: URL, _ k: Int) async -> URL? {
+        let asset = AVURLAsset(url: src)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let natural = try? await track.load(.naturalSize),
+              let turn = try? await track.load(.preferredTransform) else { return nil }
+        let turned = natural.applying(turn)
+        let side = CGFloat(Int(min(abs(turned.width), abs(turned.height)) / 2) * 2)
+        guard side > 0, let mask = mask(k, side) else { return nil }
+        let box = CGRect(x: 0, y: 0, width: side, height: side)
+        let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1)).cropped(to: box)
+
+        let comp = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { req in
+            let frame = req.sourceImage
+            let e = frame.extent
+            let cut = frame.transformed(by: CGAffineTransform(translationX: -(e.midX - side / 2), y: -(e.midY - side / 2)))
+                .cropped(to: box)
+            let f = CIFilter.blendWithMask()
+            f.inputImage = cut
+            f.backgroundImage = white
+            f.maskImage = mask
+            req.finish(with: (f.outputImage ?? white).cropped(to: box), context: nil)
+        })
+        comp.renderSize = box.size
+
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("circle_" + UUID().uuidString + ".mp4")
+        guard let ex = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else { return nil }
+        ex.videoComposition = comp
+        ex.outputURL = out
+        ex.outputFileType = .mp4
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            ex.exportAsynchronously { c.resume() }
+        }
+        return ex.status == .completed ? out : nil
+    }
+
+    private static func mask(_ k: Int, _ side: CGFloat) -> CIImage? {
+        let box = CGRect(x: 0, y: 0, width: side, height: side)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: box.size, format: format).image { g in
+            UIColor.black.setFill()
+            g.fill(box)
+            UIColor.white.setFill()
+            g.cgContext.addPath(VidShape(k: k).path(in: box).cgPath)
+            g.cgContext.fillPath()
+        }
+        return image.cgImage.map { CIImage(cgImage: $0) }
+    }
+}
+
 enum PhotoSave {
     static func save(_ a: Att, _ done: @escaping (Bool) -> Void) {
+        guard a.kind == .video, let k = a.shape else {
+            write(a, Disk.url(a.file), done)
+            return
+        }
+        Task { @MainActor in
+            // Never fall back to the raw rectangular file.
+            guard let u = await RoundExport.square(Disk.url(a.file), k) else {
+                done(false)
+                return
+            }
+            write(a, u) { ok in
+                try? FileManager.default.removeItem(at: u)
+                done(ok)
+            }
+        }
+    }
+
+    private static func write(_ a: Att, _ video: URL, _ done: @escaping (Bool) -> Void) {
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             let ok = status == .authorized || status == .limited
             DispatchQueue.main.async {
@@ -16461,7 +16546,7 @@ enum PhotoSave {
                 }
                 PHPhotoLibrary.shared().performChanges {
                     if a.kind == .video {
-                        PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: Disk.url(a.file))
+                        PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: video)
                     } else if let im = Disk.image(a.file) {
                         PHAssetChangeRequest.creationRequestForAsset(from: im)
                     }
@@ -16482,6 +16567,7 @@ struct MediaViewer: View {
     @State var chrome = true
     @State var ocrText: String? = nil
     @State var ocrBusy = false
+    @State var shareURL: URL? = nil
     @State var share = false
 
     init(v: ViewerState) {
@@ -16513,7 +16599,7 @@ struct MediaViewer: View {
         .simultaneousGesture(drag)
         .overlay { ocrLayer }
         .sheet(isPresented: $share) {
-            if let a = current { ShareM3Sheet(items: [Disk.url(a.file)]) }
+            if let a = current { ShareM3Sheet(items: [shareURL ?? Disk.url(a.file)]) }
         }
         .transition(.opacity)
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
@@ -16555,13 +16641,29 @@ struct MediaViewer: View {
                 .onTapGesture(coordinateSpace: .global) { p in
                     var items: [M3MenuItem] = [
                         M3MenuItem(title: tx("Save to Photos"), icon: .photo) { saveToLibrary(a) },
-                        M3MenuItem(title: tx("Share"), icon: .share) { share = true }
+                        M3MenuItem(title: tx("Share"), icon: .share) { shareMedia(a) }
                     ]
                     if a.kind != .video {
                         items.append(M3MenuItem(title: tx("Copy image"), icon: .copy) { copyImage(a) })
                     }
                     st.menu(nil, items, at: p)
                 }
+        }
+    }
+
+    func shareMedia(_ a: Att) {
+        shareURL = nil
+        guard a.kind == .video, let k = a.shape else {
+            share = true
+            return
+        }
+        Task { @MainActor in
+            if let u = await RoundExport.square(Disk.url(a.file), k) {
+                shareURL = u
+                share = true
+            } else {
+                st.toast(vl("Не удалось подготовить видео", "Could not prepare the video"))
+            }
         }
     }
 
