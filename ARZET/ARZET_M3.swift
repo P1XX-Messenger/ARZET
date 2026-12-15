@@ -358,7 +358,6 @@ struct PlayPauseIcon: View {
             PlayPauseShape(t: playing ? 1 : 0).stroke(color, style: StrokeStyle(lineWidth: size * 0.05, lineJoin: .round))
         }
         .frame(width: size, height: size)
-        .animation(Anim.morph, value: playing)
     }
 }
 
@@ -1461,7 +1460,70 @@ enum Tr {
         "Recently in the wave": "Недавно в волне",
         "The wave plays one song at once and picks the next behind it: what comes next is a surprise, and a like or a dislike is what turns it.": "Волна играет одну песню сразу и подбирает следующую за ней: что будет дальше — сюрприз, а лайк или дизлайк меняет подбор.",
         "Tap Play the wave and a song starts at once: the ones after it are picked behind the player.": "Нажмите «Запустить волну» — песня начнёт играть сразу, а следующие подберутся за плеером.",
-        "Piped and Invidious take no key: an address of an instance is enough, and the built-in ones are tried when it is left empty.": "Piped и Invidious не нужен ключ: достаточно адреса инстанса, а если поле пустое, пробуются встроенные."
+        "Piped and Invidious take no key: an address of an instance is enough, and the built-in ones are tried when it is left empty.": "Piped и Invidious не нужен ключ: достаточно адреса инстанса, а если поле пустое, пробуются встроенные.",
+        "Channel settings": "Настройки канала",
+        "Channel profile": "Профиль канала",
+        "Public link": "Публичная ссылка",
+        "Leave the link empty for a private channel": "Оставьте ссылку пустой для закрытого канала",
+        "Channel color": "Цвет канала",
+        "Publishing": "Публикация",
+        "Sign posts": "Подписывать посты",
+        "Shows the author under the channel name": "Показывает автора под названием канала",
+        "Reactions": "Реакции",
+        "Allow reactions": "Разрешить реакции",
+        "Comments on posts": "Комментарии к постам",
+        "Comments are turned off": "Комментарии отключены",
+        "Content protection": "Защита контента",
+        "Forbids forwarding, copying and saving posts": "Запрещает пересылать, копировать и сохранять посты",
+        "This content is protected": "Этот контент защищён",
+        "Add administrator": "Добавить администратора",
+        "Administrator": "Администратор",
+        "Admin rights": "Права администратора",
+        "Admin rights changed": "Права администратора изменены",
+        "Rights updated": "Права обновлены",
+        "Reset to role rights": "Сбросить к правам роли",
+        "Action log": "Журнал действий",
+        "What admins have done in this chat": "Что делали администраторы в этом чате",
+        "Nothing has happened yet": "Пока ничего не происходило",
+        "Transfer ownership": "Передать права владельца",
+        "Ownership transferred": "Права владельца переданы",
+        "Administrator added": "Администратор добавлен",
+        "Delete messages": "Удалять сообщения",
+        "Delete posts of others": "Удалять чужие сообщения",
+        "Add administrators": "Добавлять администраторов",
+        "Hide the author of posts": "Скрывать автора постов",
+        "Publish without the name of the author": "Публиковать без имени автора",
+        "Channel info updated": "Информация о канале обновлена",
+        "Channel color updated": "Цвет канала обновлён",
+        "Enter a name": "Введите название",
+        "Saved": "Сохранено",
+        "Enabled": "Включено",
+        "Disabled": "Отключено",
+        "Role changed": "Роль изменена",
+        "Permissions changed": "Права изменены",
+        "User unbanned": "Пользователь разбанен",
+        "People": "Люди",
+        "Members of the chat": "Участники чата",
+        "Other people": "Другие люди",
+        "Choose who to add": "Выберите, кого добавить",
+        "Only the owner can do this": "Это может только владелец",
+        "Channel link": "Ссылка канала",
+        "Open channel": "Открыть канал",
+        "Add a post": "Написать пост",
+        "Appoint administrators and change their rights": "Назначать администраторов и менять их права",
+        "Administrators and their rights": "Администраторы и их права",
+        "Group settings": "Настройки группы",
+        "Profile, posts, comments and admins": "Профиль, посты, комментарии и админы",
+        "A channel is published by its administrators: the owner decides what each of them may do.": "Канал ведут его администраторы: владелец решает, что кому можно.",
+        "An administrator answers to the level of their role, and may be given rights of their own.": "Администратор подчиняется уровню своей роли, и ему можно дать собственные права.",
+        "The chat stays with them and you stay an administrator.": "Чат останется с ним, а вы останетесь администратором.",
+        "A right left as the role gives stays with the role; a switch turns it into this administrator's own.": "Право, оставленное как у роли, следует за ролью; переключатель делает его собственным правом этого администратора.",
+        "Channel settings saved": "Настройки канала сохранены",
+        "Group profile": "Профиль группы",
+        "Group color": "Цвет группы",
+        "Channel permissions": "Права канала",
+        "Protection": "Защита",
+        "Own rights": "Свои права"
     ]
 
     static let ru: [String: String] = ruBase
@@ -1840,66 +1902,26 @@ struct IconShape: Shape {
     }
 }
 
-/// The outline of one icon unwinds while the outline of the next one is drawn.
-struct IconMorph: Shape {
-    let from: Ic
-    let to: Ic
-    var t: CGFloat
-    var animatableData: CGFloat {
-        get { t }
-        set { t = newValue }
-    }
-    func path(in r: CGRect) -> Path {
-        let new = IconShape(ic: to).path(in: r)
-        if t >= 1 { return new }
-        var p = IconShape(ic: from).path(in: r).trimmedPath(from: 0, to: max(0, 1 - t))
-        p.addPath(new.trimmedPath(from: 0, to: max(0, t)))
-        return p
-    }
-}
-
-/// Icons stand still. They move only when one icon has to become another.
+/// Icons stand still: an icon is the outline of its shape and it changes with the shape, with no animation of its own —
+/// nothing draws itself in, nothing squashes under a finger and one icon does not morph into the next.
 struct IconView: View {
     let ic: Ic
     var size: CGFloat = 24
     let color: Color
     var w: CGFloat = 2
     var solid = false
-    @State private var from: Ic? = nil
-    @State private var current: Ic? = nil
-    @State private var t: CGFloat = 1
 
     var body: some View {
-        // The first frame after a change still has to show the old outline.
-        let fresh = current != nil && current != ic
-        let old: Ic = fresh ? (current ?? ic) : (from ?? ic)
-        let p: CGFloat = fresh ? 0 : t
-        return ZStack {
+        ZStack {
             if ic == .play || ic == .pause {
                 PlayPauseIcon(playing: ic == .pause, size: size, color: color)
+            } else if solid {
+                IconShape(ic: ic).fill(color)
             } else {
-                IconMorph(from: old, to: ic, t: p)
-                    .stroke(color, style: StrokeStyle(lineWidth: w * size / 24, lineCap: .round, lineJoin: .round))
-                    .opacity(solid ? Double(1 - p) : 1)
-                if solid {
-                    IconShape(ic: ic).fill(color).opacity(Double(p))
-                }
+                IconShape(ic: ic).stroke(color, style: StrokeStyle(lineWidth: w * size / 24, lineCap: .round, lineJoin: .round))
             }
         }
         .frame(width: size, height: size)
-        .onAppear { current = ic }
-        .onChange(of: ic) { new in
-            var still = Transaction()
-            still.disablesAnimations = true
-            withTransaction(still) {
-                from = current ?? new
-                current = new
-                t = 0
-            }
-            DispatchQueue.main.async {
-                withAnimation(.easeInOut(duration: 0.32)) { t = 1 }
-            }
-        }
     }
 }
 
@@ -2109,6 +2131,8 @@ struct Msg: Identifiable, Codable {
     var tr: String? = nil
     var trVoice: String? = nil
     var silent: Bool? = nil
+    /// Set on a post of a channel that its author published without their name under the name of the channel.
+    var anon: Bool? = nil
     var contact: ContactCard? = nil
     var once: Bool? = nil
     var onceDone: Bool? = nil
@@ -2178,6 +2202,14 @@ struct Chat: Identifiable, Codable {
     var banner: String? = nil
     var bannerVideo: String? = nil
     var music: ProfileMusic? = nil
+    /// Channel settings: the signature of posts, the comments under them, the reactions on them and the protection of
+    /// what is published. Nil on a chat that never had them changed, which is the same as their usual state.
+    var signed: Bool? = nil
+    var commentsOn: Bool? = nil
+    var reactionsOn: Bool? = nil
+    var protected: Bool? = nil
+    /// What the administrators of the chat changed lately: who did it, when and what.
+    var adminLog: [AdminAct]? = nil
     var title: String { seed ? tx(name) : name }
     var aboutShown: String { seed ? tx(about) : about }
 }
@@ -2224,7 +2256,7 @@ struct AvatarCfg: Codable {
     }
 }
 
-enum Dest { case chat(UUID), info(UUID), note(UUID), avatar, player, eq, myProfile, publicProfile, music, qr, scan, search, wallpaper(UUID?), gifLibrary, security, folders, archive, comments(UUID, UUID), sessions, blocked, privacy, deleteAccount, members(UUID), invites(UUID), rights(UUID), modQueue(UUID), myReports, stickerShop, verify(UUID?), terms, templates, chatSound(UUID), rulesEdit(UUID), bubbleStyle, navSettings, settingsCat(Int), saved, myFrames, findMusic, artist(String), vibe, shake }
+enum Dest { case chat(UUID), info(UUID), note(UUID), avatar, player, eq, myProfile, publicProfile, music, qr, scan, search, wallpaper(UUID?), gifLibrary, security, folders, archive, comments(UUID, UUID), sessions, blocked, privacy, deleteAccount, members(UUID), invites(UUID), rights(UUID), modQueue(UUID), myReports, stickerShop, verify(UUID?), terms, templates, chatSound(UUID), rulesEdit(UUID), bubbleStyle, navSettings, settingsCat(Int), saved, myFrames, findMusic, artist(String), vibe, shake, channelSettings(UUID), memberRights(UUID, String), adminLog(UUID) }
 
 struct Route: Identifiable {
     let id = UUID()
@@ -3971,6 +4003,7 @@ final class AppState: ObservableObject {
             if chats[i].slowSeconds > 0 { lastSend[chats[i].key] = Date() }
         }
         var m = base
+        if chats[i].kind == .channel, chats[i].myMember?.perms?.anonymous == true { m.anon = true }
         m.expires = expiry(chats[i].key)
         withAnimation(Anim.pop) { chats[i].msgs.append(m) }
         done()
@@ -4010,6 +4043,7 @@ final class AppState: ObservableObject {
     }
 
     func react(_ cid: UUID, _ mid: UUID, _ e: String, at: CGPoint? = nil) {
+        guard let i = idx(cid), chats[i].reactionsEnabled else { return }
         var added = false
         withAnimation(Anim.pop) {
             mutate(cid, mid) { m in
@@ -4049,7 +4083,7 @@ final class AppState: ObservableObject {
     }
 
     func deleteMsg(_ cid: UUID, _ mid: UUID) {
-        guard let i = idx(cid), let dm = chats[i].msgs.first(where: { $0.id == mid }), dm.mine || chats[i].can(.moderate) else { return }
+        guard let i = idx(cid), let dm = chats[i].msgs.first(where: { $0.id == mid }), dm.mine || chats[i].can(.delete) else { return }
         burn(cid, mid)
         toast("Message deleted")
     }
@@ -4072,7 +4106,7 @@ final class AppState: ObservableObject {
     @discardableResult
     func deleteMsgs(_ cid: UUID, _ ids: [UUID]) -> Int {
         guard let i = idx(cid) else { return 0 }
-        let ok = chats[i].msgs.filter { ids.contains($0.id) && ($0.mine || chats[i].can(.moderate)) }
+        let ok = chats[i].msgs.filter { ids.contains($0.id) && ($0.mine || chats[i].can(.delete)) }
         guard !ok.isEmpty else { return 0 }
         for m in ok { burn(cid, m.id) }
         toast(ok.count == 1 ? "Message deleted" : "Messages deleted")
@@ -4404,7 +4438,6 @@ struct MorphBack: View {
     var body: some View {
         RoundedRectangle(cornerRadius: playing ? size * 0.34 : size / 2)
             .fill(color)
-            .animation(Anim.morph, value: playing)
     }
 }
 
@@ -6861,6 +6894,7 @@ struct Bubble: View {
     var cur = false
     var act = MsgActions.none
     var box: FrameBox? = nil
+    var reactionsOn = true
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
@@ -6871,7 +6905,7 @@ struct Bubble: View {
             }
             VStack(alignment: m.mine ? .trailing : .leading, spacing: 3) {
                 core
-                if !m.reacts.isEmpty { ReactRow(m: m, act: act).padding(.horizontal, 2) }
+                if reactionsOn && !m.reacts.isEmpty { ReactRow(m: m, act: act).padding(.horizontal, 2) }
             }
             .modifier(ProbeMod(box: box))
             .modifier(dustFX)
@@ -6938,8 +6972,15 @@ struct PostCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Avatar(name: ch.title, hue: ch.hue, kind: .channel, size: 32)
-                Text(ch.title).font(F(14, .semibold)).foregroundColor(c.onSurface)
-                if ch.isVerified { VerifiedBadge(size: 14) }
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(ch.title).font(F(14, .semibold)).foregroundColor(c.onSurface)
+                        if ch.isVerified { VerifiedBadge(size: 14) }
+                    }
+                    if let a = author {
+                        Text(a).font(F(12)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                    }
+                }
                 Spacer()
                 if m.edited { Text(tx("edited")).font(F(12)).foregroundColor(c.onSurfaceVariant) }
                 Text(m.timeShown).font(F(12)).foregroundColor(c.onSurfaceVariant)
@@ -6949,8 +6990,8 @@ struct PostCard: View {
                 IconView(ic: .eye, size: 16, color: c.onSurfaceVariant)
                 Text(kf(1200 + (m.text.count * 173) % 9000)).font(F(12, .medium)).foregroundColor(c.onSurfaceVariant)
             }
-            commentsRow
-            if !m.reacts.isEmpty { ReactRow(m: m, act: act) }
+            if ch.commentsEnabled { commentsRow }
+            if ch.reactionsEnabled && !m.reacts.isEmpty { ReactRow(m: m, act: act) }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -6963,6 +7004,14 @@ struct PostCard: View {
     var dustFX: DustFX {
         let seed: Double = Double(abs(m.id.hashValue % 997))
         return DustFX(start: st.dust[m.id], tint: c.surfaceHigh, seed: seed)
+    }
+
+    /// The author of the post under the name of the channel, when the channel signs its posts: the account's own name
+    /// for a post of mine, and nothing when an administrator publishes without it or signs with the name of the channel.
+    var author: String? {
+        guard ch.signedOn, m.anon != true else { return nil }
+        let a = m.mine ? (st.name.isEmpty ? tx("You") : st.name) : m.whoShown
+        return a.isEmpty || a == ch.title ? nil : a
     }
 
     var commentsRow: some View {
@@ -7036,7 +7085,7 @@ struct MsgRow: View {
         } else if ch.kind == .channel {
             PostCard(m: m, ch: ch, hl: hl, cur: cur, act: act, box: box)
         } else {
-            Bubble(m: m, kind: ch.kind, first: first, last: last, hl: hl, cur: cur, act: act, box: box)
+            Bubble(m: m, kind: ch.kind, first: first, last: last, hl: hl, cur: cur, act: act, box: box, reactionsOn: ch.reactionsEnabled)
         }
     }
 
@@ -7130,6 +7179,8 @@ struct MsgMenu: View {
     var canModerate: Bool { ch.can(.moderate) && !m.mine }
     var canEdit: Bool { m.mine && !m.shown.isEmpty && m.voice == nil && m.sticker == nil && m.stickerFile == nil && m.gif == nil && m.poll == nil }
     var right: Bool { m.mine && ch.kind != .channel }
+    /// Whether this chat forbids forwarding, copying and saving of what is in it.
+    var locked: Bool { ch.isProtected }
 
     var items: [Item] {
         var r: [Item] = []
@@ -7139,26 +7190,27 @@ struct MsgMenu: View {
         }
         if canReply { add(.reply, tx("Reply"), nil, .reply) }
         if m.sysNote == nil { add(.checklist, tx("Select"), nil, .select) }
-        if m.sysNote == nil { add(.bookmark, saved ? tx("Remove from saved") : tx("Save"), nil, saved ? .unsave : .save) }
+        if m.sysNote == nil && !locked { add(.bookmark, saved ? tx("Remove from saved") : tx("Save"), nil, saved ? .unsave : .save) }
         if canPin { add(.pin, ch.pins.contains(m.id) ? tx("Unpin") : tx("Pin"), nil, .pin) }
-        if !m.shown.isEmpty { add(.copy, tx("Copy"), nil, .copy) }
-        if m.once != true && m.sysNote == nil { add(.forward, tx("Forward"), nil, .forward) }
-        if m.once != true && m.atts.count == 1 && m.atts[0].kind == .video && m.atts[0].shape != nil {
+        if !m.shown.isEmpty && !locked { add(.copy, tx("Copy"), nil, .copy) }
+        if m.once != true && m.sysNote == nil && !locked { add(.forward, tx("Forward"), nil, .forward) }
+        if m.once != true && !locked && m.atts.count == 1 && m.atts[0].kind == .video && m.atts[0].shape != nil {
             add(.down, tx("Save to Photos"), nil, .saveRound)
         }
-        if !m.shown.isEmpty { add(.translate, tx("Translate"), nil, .translate) }
+        if !m.shown.isEmpty && !locked { add(.translate, tx("Translate"), nil, .translate) }
         if !m.shown.isEmpty && m.sysNote == nil { add(.bell, tx("Remind me"), nil, .remind) }
         if canEdit { add(.edit, tx("Edit"), nil, .edit) }
         if !m.mine { add(.info, tx("Report"), nil, .report) }
         if ch.can(.moderate) { add(.eyeOff, m.isHidden ? tx("Show to everyone") : tx("Hide from members"), nil, .hide) }
         if canModerate && ch.kind != .direct { add(.close, tx("Ban author"), c.error, .ban) }
-        if m.mine || ch.can(.moderate) { add(.trash, tx("Delete"), c.error, .delete) }
+        if m.mine || ch.can(.delete) { add(.trash, tx("Delete"), c.error, .delete) }
         return r
     }
 
     var cardH: CGFloat {
-        CGFloat(items.count) * MsgMenu.rowH + 8 + (plain.isEmpty || sharp.isEmpty ? 0 : 9)
-            + (m.sysNote == nil ? MsgMenu.reactH : 0)
+        let react = m.sysNote == nil && ch.reactionsEnabled
+        return CGFloat(items.count) * MsgMenu.rowH + 8 + (plain.isEmpty || sharp.isEmpty ? 0 : 9)
+            + (react ? MsgMenu.reactH : 0)
     }
 
     func clampX(_ x: CGFloat, _ w: CGFloat, _ total: CGFloat) -> CGFloat {
@@ -7226,7 +7278,7 @@ struct MsgMenu: View {
         VStack(spacing: 0) {
             // The reactions sit at the top of the menu, as one row of faces rather than a bar floating over the message:
             // the menu of a message is one card, and a press on a face is a press on the message either way.
-            if m.sysNote == nil {
+            if m.sysNote == nil && ch.reactionsEnabled {
                 HStack(spacing: 0) {
                     ForEach(Array(MsgMenu.emojis.enumerated()), id: \.element) { i, e in
                         EmojiView(e: e, size: 22)
@@ -8144,10 +8196,10 @@ struct ChatView: View {
                 .opacity(live ? 1 : 0.4)
                 .accessibilityLabel(tx("Delete"))
             IconBtn(ic: .forward) { forwardChosen(ch) }
-                .opacity(live ? 1 : 0.4)
+                .opacity(live ? (ch.isProtected ? 0.35 : 1) : 0.4)
                 .accessibilityLabel(tx("Forward"))
             IconBtn(ic: .copy) { copyChosen(ch) }
-                .opacity(live ? 1 : 0.4)
+                .opacity(live ? (ch.isProtected ? 0.35 : 1) : 0.4)
                 .accessibilityLabel(tx("Copy"))
         }
         .padding(.horizontal, 8)
@@ -8191,18 +8243,29 @@ struct ChatView: View {
 
     func forwardChosen(_ ch: Chat) {
         guard !chosen.isEmpty else { return }
+        if ch.isProtected {
+            st.toast(protectedText())
+            return
+        }
         Haptic.tap()
         withAnimation(Anim.sheet) { sheet = .forwardMany(chosenOrder(ch)) }
     }
 
     func copyChosen(_ ch: Chat) {
         guard !chosen.isEmpty else { return }
+        if ch.isProtected {
+            st.toast(protectedText())
+            return
+        }
         let list = ch.msgs.filter { chosen.contains($0.id) }
         let t = list.map { $0.shown.isEmpty ? $0.preview : $0.shown }.joined(separator: "\n")
         Clipboard.copy(t)
         st.toast("Copied")
         endSelect()
     }
+
+    /// The line a protected chat shows to a member who tried to take its content out.
+    func protectedText() -> String { tx("This content is protected") }
 
     func matches(_ ch: Chat) -> [UUID] {
         if q.isEmpty && searchFilter == .all { return [] }
@@ -9194,6 +9257,12 @@ struct ChatView: View {
                 }
             }
             mi(.share, tx("Export conversation")) { exportConversation(ch) }
+            if ch.kind != .direct && ch.can(.info) {
+                mi(.sliders, ch.kind == .channel ? tx("Channel settings") : tx("Group settings")) { st.push(.channelSettings(ch.id)) }
+            }
+            if ch.kind != .direct && ch.can(.admins) {
+                mi(.shield, tx("Administrators")) { st.push(.members(ch.id)) }
+            }
             mi(.lock, st.lockMode(ch) == .none ? tx("Lock chat") : tx("Chat lock")) { withAnimation(Anim.sheet) { st.setup = ch.id } }
             mi(.pin, ch.pinned ? tx("Unpin") : tx("Pin")) { st.togglePin(ch.id) }
             mi(.wallpaper, tx("Chat wallpaper")) { st.push(.wallpaper(ch.id)) }
@@ -10017,9 +10086,13 @@ struct ProfileView: View {
 
     @ViewBuilder func manage(_ ch: Chat) -> some View {
         let open: Int = st.openReports(ch).count
+        let team: Int = st.roster(ch).filter { $0.role >= .moderator }.count
         VStack(alignment: .leading, spacing: 0) {
-            if ch.kind == .channel && ch.can(.info) {
-                infoRow(.person, tx("Administrators"), "\(st.roster(ch).count)") { st.push(.members(ch.id)) }
+            if ch.kind != .direct && ch.can(.info) {
+                infoRow(.sliders, ch.kind == .channel ? tx("Channel settings") : tx("Group settings"), tx("Profile, posts, comments and admins")) { st.push(.channelSettings(ch.id)) }
+            }
+            if ch.kind != .direct && ch.can(.admins) {
+                infoRow(.person, tx("Administrators"), "\(team)") { st.push(.members(ch.id)) }
             }
             if ch.can(.invite) {
                 infoRow(.link, tx("Invite links"), "\((ch.invites ?? []).filter { $0.active }.count)") { st.push(.invites(ch.id)) }
@@ -10029,6 +10102,7 @@ struct ProfileView: View {
             }
             if ch.can(.info) {
                 infoRow(.shield, tx("Permissions"), tx("Who can write, pin and remove members")) { st.push(.rights(ch.id)) }
+                infoRow(.info, tx("Action log"), "\((ch.adminLog ?? []).count)") { st.push(.adminLog(ch.id)) }
                 infoRow(.check, tx("Verification"), ch.isVerified ? tx("Verified") : (st.verify[ch.key]?.status == "pending" ? tx("Request is under review") : tx("Not verified"))) { st.push(.verify(ch.id)) }
             }
             if ch.can(.moderate) {
@@ -10378,6 +10452,14 @@ struct ProfileView: View {
             .contentShape(Circle())
             .onTapGesture(coordinateSpace: .global) { p in
                 var items: [M3MenuItem] = []
+                if ch.kind != .direct && ch.can(.info) {
+                    items.append(M3MenuItem(title: ch.kind == .channel ? tx("Channel settings") : tx("Group settings"), icon: .sliders) {
+                        st.push(.channelSettings(ch.id))
+                    })
+                }
+                if ch.kind != .direct && ch.can(.admins) {
+                    items.append(M3MenuItem(title: tx("Administrators"), icon: .shield) { st.push(.members(ch.id)) })
+                }
                 if !ch.handle.isEmpty {
                     items.append(M3MenuItem(title: tx("Copy link"), icon: .link) {
                         Clipboard.copy(linkFor(ch))
@@ -10431,7 +10513,7 @@ struct ProfileView: View {
                         }
                         ChatGallery(ch: ch)
                         if ch.kind == .group { members(ch) }
-                        if ch.kind != .direct && (ch.can(.invite) || ch.can(.info) || ch.can(.moderate)) { manage(ch) }
+                        if ch.kind != .direct && (ch.can(.invite) || ch.can(.info) || ch.can(.moderate) || ch.can(.admins)) { manage(ch) }
                         HStack(spacing: 12) {
                             M3Button(title: tx("Report"), icon: .info, style: .tonal, full: true) { st.beginReport(ReportTarget.chat(ch, st)) }
                             if ch.kind == .direct {
@@ -11921,6 +12003,9 @@ struct RouteView: View {
         case .artist(let id): ArtistScreen(id: id)
         case .vibe: VibeScreen()
         case .shake: ShakeScreen()
+        case .channelSettings(let cid): ChannelSettingsView(cid: cid)
+        case .memberRights(let cid, let uid): AdminRightsView(cid: cid, uid: uid)
+        case .adminLog(let cid): AdminLogView(cid: cid)
         }
     }
 }
@@ -16011,6 +16096,8 @@ struct ViewerState: Identifiable {
     let items: [Att]
     let start: Int
     var once: OnceRef? = nil
+    /// Whether the chat protects its content: the viewer then offers no way to save or copy what it shows.
+    var guarded: Bool = false
 }
 
 struct TrailKey: LayoutValueKey {
@@ -16281,7 +16368,8 @@ extension AppState {
         }
         guard !list.isEmpty else { return }
         let ix = list.firstIndex(where: { $0.id == a.id }) ?? 0
-        withAnimation(Anim.fade) { viewer = ViewerState(items: list, start: ix) }
+        let own = ch.msgs.first { m in m.atts.contains { $0.id == a.id } }?.mine ?? false
+        withAnimation(Anim.fade) { viewer = ViewerState(items: list, start: ix, guarded: ch.isProtected && !own) }
     }
 
     func closeViewer() {
@@ -16440,17 +16528,69 @@ struct ViewerVideo: View {
     let att: Att
     let active: Bool
     @State var player: AVPlayer? = nil
+    @State var playing = false
 
     var body: some View {
         ZStack {
-            if let p = player { VideoPlayer(player: p) } else { Color.clear }
+            if let k = att.shape {
+                // A video message is seen the way it is saved: the square of white ground with the movie in its shape.
+                GeometryReader { g in
+                    let side = min(g.size.width, g.size.height)
+                    ZStack {
+                        RoundRender.ground
+                        if let p = player {
+                            PlayerLayerView(player: p)
+                                .frame(width: side, height: side)
+                                .clipShape(VidShape(k: k))
+                        }
+                        if !playing {
+                            IconView(ic: .play, size: 28, color: Color.white, solid: true)
+                                .frame(width: 64, height: 64)
+                                .background(Circle().fill(Color.black.opacity(0.45)))
+                        }
+                    }
+                    .frame(width: side, height: side)
+                    .contentShape(Rectangle())
+                    .onTapGesture { toggle() }
+                    .frame(width: g.size.width, height: g.size.height)
+                }
+            } else if let p = player {
+                VideoPlayer(player: p)
+            } else {
+                Color.clear
+            }
         }
         .onAppear {
             if player == nil { player = AVPlayer(url: Disk.url(att.file)) }
-            if active { player?.play() }
+            if active { start() }
+        }
+        .onChange(of: active) { on in
+            if on { start() } else { player?.pause() }
         }
         .onDisappear { player?.pause() }
-        .background(ViewerVideoWatch(active: active, player: player))
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { n in
+            guard att.shape != nil, let item = n.object as? AVPlayerItem, item === player?.currentItem else { return }
+            player?.seek(to: .zero)
+            player?.play()
+            playing = true
+        }
+    }
+
+    func start() {
+        guard let p = player else { return }
+        p.play()
+        if att.shape != nil { playing = true }
+    }
+
+    func toggle() {
+        guard let p = player else { return }
+        if p.timeControlStatus == .playing {
+            p.pause()
+            playing = false
+        } else {
+            p.play()
+            playing = true
+        }
     }
 }
 
@@ -16463,57 +16603,245 @@ struct ViewerVideoWatch: UIViewRepresentable {
     }
 }
 
-/// Saving to the photo library is the one thing a viewer must offer; everything else can go through the share sheet.
-/// A video circle leaves the app as a 1:1 movie: the same VidShape and the same centre crop as in the chat, on white.
+/// One way a video message is cut and drawn, wherever it is seen: the recorder, the bubble of a chat, the viewer and the
+/// file that leaves the app. The movie is filled into a square, its middle in the middle, the square is covered in solid
+/// white (#FFFFFF), and the chosen shape masks the movie over that ground. The bubble of the chat, the preview of the
+/// recorder and the saved movie read the square, the crop and the mask from here, so what is seen is what is saved.
+enum RoundRender {
+    /// The white ground around the mask: #FFFFFF, the same in a view and in the movie.
+    static let ground = Color(red: 1, green: 1, blue: 1)
+    static let groundCI = CIColor(red: 1, green: 1, blue: 1, alpha: 1)
+
+    /// How big the square of an exported movie is at most: a 4K clip is not turned into a square of 2160 when a screen
+    /// of a phone shows no more than this.
+    static let cap: CGFloat = 1080
+
+    /// The frame of the movie as it is shown: the natural frame turned by the track's own transform. Its origin moves
+    /// when the frame turns, so the rect is what carries the turn.
+    static func shown(_ natural: CGSize, _ turn: CGAffineTransform) -> CGRect {
+        CGRect(origin: .zero, size: natural).applying(turn)
+    }
+
+    /// The side of the square a movie is cut to: its shorter side as it is shown, rounded down to an even number of
+    /// pixels and no wider than `cap`.
+    static func side(_ natural: CGSize, _ turn: CGAffineTransform) -> CGFloat {
+        let r = shown(natural, turn)
+        let short = min(abs(r.width), abs(r.height))
+        let even = (short / 2).rounded(.down) * 2
+        return min(max(even, 2), cap)
+    }
+
+    /// The part of the movie as it is shown that fills the square: the middle of the frame, square on a side.
+    static func crop(_ natural: CGSize, _ turn: CGAffineTransform, side: CGFloat) -> CGRect {
+        let r = shown(natural, turn)
+        let w = abs(r.width)
+        let h = abs(r.height)
+        return CGRect(x: (w - side) / 2, y: (h - side) / 2, width: side, height: side)
+    }
+
+    /// The mask of one shape at the size of the square: opaque white where the movie shows and clear where the white
+    /// ground is. Drawn with the same `VidShape` the views cut the movie with, so both are the very same outline.
+    static func mask(_ k: Int, _ side: CGFloat) -> CGImage? {
+        let box = CGRect(x: 0, y: 0, width: side, height: side)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        let image = UIGraphicsImageRenderer(size: box.size, format: format).image { g in
+            g.cgContext.setShouldAntialias(true)
+            UIColor.white.setFill()
+            g.cgContext.addPath(VidShape(k: k).path(in: box).cgPath)
+            g.cgContext.fillPath()
+        }
+        return image.cgImage
+    }
+}
+
+/// A video circle leaves the app as a 1:1 movie: the square of white ground with the movie cut to it and masked by the
+/// chosen shape (see `RoundRender`), with the sound of the circle carried along.
 enum RoundExport {
     static func square(_ src: URL, _ k: Int) async -> URL? {
         let asset = AVURLAsset(url: src)
         guard let track = try? await asset.loadTracks(withMediaType: .video).first,
               let natural = try? await track.load(.naturalSize),
-              let turn = try? await track.load(.preferredTransform) else { return nil }
-        let turned = natural.applying(turn)
-        let side = CGFloat(Int(min(abs(turned.width), abs(turned.height)) / 2) * 2)
-        guard side > 0, let mask = mask(k, side) else { return nil }
+              let turn = try? await track.load(.preferredTransform),
+              let dur = try? await asset.load(.duration),
+              dur.seconds.isFinite, dur.seconds > 0
+        else { return nil }
+        let side = RoundRender.side(natural, turn)
+        guard side >= 2, let maskImage = RoundRender.mask(k, side) else { return nil }
         let box = CGRect(x: 0, y: 0, width: side, height: side)
-        let white = CIImage(color: CIColor(red: 1, green: 1, blue: 1)).cropped(to: box)
+        let shown = RoundRender.shown(natural, turn)
+        let crop = RoundRender.crop(natural, turn, side: side)
 
-        let comp = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { req in
-            let frame = req.sourceImage
-            let e = frame.extent
-            let cut = frame.transformed(by: CGAffineTransform(translationX: -(e.midX - side / 2), y: -(e.midY - side / 2)))
-                .cropped(to: box)
-            let f = CIFilter.blendWithMask()
-            f.inputImage = cut
-            f.backgroundImage = white
-            f.maskImage = mask
-            req.finish(with: (f.outputImage ?? white).cropped(to: box), context: nil)
-        })
-        comp.renderSize = box.size
-
-        let out = FileManager.default.temporaryDirectory.appendingPathComponent("circle_" + UUID().uuidString + ".mp4")
-        guard let ex = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else { return nil }
-        ex.videoComposition = comp
-        ex.outputURL = out
-        ex.outputFileType = .mp4
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            ex.exportAsynchronously { c.resume() }
+        // The movie is cut to the square by the composition itself: the turn of the track, the frame moved so the crop
+        // starts at the corner, and the square rendered at its own size. The sound of the circle comes along.
+        let mix = AVMutableComposition()
+        guard let vt = mix.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
+              (try? vt.insertTimeRange(CMTimeRange(start: .zero, duration: dur), of: track, at: .zero)) != nil
+        else { return nil }
+        var at: AVCompositionTrack? = nil
+        if let sound = try? await asset.loadTracks(withMediaType: .audio).first,
+           let ct = mix.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+            let have = (try? await sound.load(.timeRange).duration) ?? dur
+            let len = CMTimeCompare(have, dur) < 0 ? have : dur
+            if (try? ct.insertTimeRange(CMTimeRange(start: .zero, duration: len), of: sound, at: .zero)) != nil { at = ct }
         }
-        return ex.status == .completed ? out : nil
-    }
 
-    private static func mask(_ k: Int, _ side: CGFloat) -> CIImage? {
-        let box = CGRect(x: 0, y: 0, width: side, height: side)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let image = UIGraphicsImageRenderer(size: box.size, format: format).image { g in
-            UIColor.black.setFill()
-            g.fill(box)
-            UIColor.white.setFill()
-            g.cgContext.addPath(VidShape(k: k).path(in: box).cgPath)
-            g.cgContext.fillPath()
+        let tf = turn
+            .concatenating(CGAffineTransform(translationX: -shown.minX, y: -shown.minY))
+            .concatenating(CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
+        let layer = AVMutableVideoCompositionLayerInstruction(assetTrack: vt)
+        layer.setTransform(tf, at: .zero)
+        let inst = AVMutableVideoCompositionInstruction()
+        inst.timeRange = CMTimeRange(start: .zero, duration: dur)
+        inst.layerInstructions = [layer]
+        let comp = AVMutableVideoComposition()
+        comp.renderSize = CGSize(width: side, height: side)
+        let fps = (try? await track.load(.nominalFrameRate)) ?? 0
+        comp.frameDuration = CMTime(value: 1, timescale: Int32(max(1, min(120, Int((fps > 0 ? fps : 30).rounded())))))
+        comp.instructions = [inst]
+
+        guard let reader = try? AVAssetReader(asset: mix) else { return nil }
+        let vout = AVAssetReaderVideoCompositionOutput(videoTracks: [vt], videoSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ])
+        vout.videoComposition = comp
+        vout.alwaysCopiesSampleData = false
+        guard reader.canAdd(vout) else { return nil }
+        reader.add(vout)
+        var aout: AVAssetReaderTrackOutput? = nil
+        if let at {
+            let o = AVAssetReaderTrackOutput(track: at, outputSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM,
+                AVSampleRateKey: 44100,
+                AVNumberOfChannelsKey: 2,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMIsNonInterleaved: false
+            ])
+            o.alwaysCopiesSampleData = false
+            if reader.canAdd(o) { reader.add(o); aout = o }
         }
-        return image.cgImage.map { CIImage(cgImage: $0) }
+
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("circle_" + UUID().uuidString + ".mp4")
+        try? FileManager.default.removeItem(at: out)
+        guard let writer = try? AVAssetWriter(outputURL: out, fileType: .mp4) else { return nil }
+        let vin = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: Int(side),
+            AVVideoHeightKey: Int(side),
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: Int(side * side * 5),
+                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel
+            ]
+        ])
+        vin.expectsMediaDataInRealTime = false
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: vin, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: Int(side),
+            kCVPixelBufferHeightKey as String: Int(side)
+        ])
+        guard writer.canAdd(vin) else { return nil }
+        writer.add(vin)
+        var ain: AVAssetWriterInput? = nil
+        if aout != nil {
+            let ai = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: 44100,
+                AVNumberOfChannelsKey: 2,
+                AVEncoderBitRateKey: 128_000
+            ])
+            ai.expectsMediaDataInRealTime = false
+            if writer.canAdd(ai) { writer.add(ai); ain = ai } else { aout = nil }
+        }
+
+        guard writer.startWriting() else { return nil }
+        writer.startSession(atSourceTime: .zero)
+        guard reader.startReading() else {
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: out)
+            return nil
+        }
+
+        let ci = CIContext()
+        let ground = CIImage(color: RoundRender.groundCI).cropped(to: box)
+        let mask = CIImage(cgImage: maskImage)
+        let space = CGColorSpace(name: CGColorSpace.sRGB)
+        // One frame over the white ground: the square the composition rendered, masked by the shape of the message.
+        let paint: (CVPixelBuffer) -> CVPixelBuffer? = { pb in
+            var dst: CVPixelBuffer?
+            if let pool = adaptor.pixelBufferPool {
+                CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &dst)
+            }
+            if dst == nil {
+                let attrs: [String: Any] = [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                    kCVPixelBufferWidthKey as String: Int(side),
+                    kCVPixelBufferHeightKey as String: Int(side)
+                ]
+                CVPixelBufferCreate(kCFAllocatorDefault, Int(side), Int(side), kCVPixelFormatType_32BGRA,
+                                    attrs as CFDictionary, &dst)
+            }
+            guard let dst else { return nil }
+            let frame = CIImage(cvPixelBuffer: pb).cropped(to: box)
+            let blend = CIFilter(name: "CIBlendWithMask", parameters: [
+                kCIInputImageKey: frame,
+                kCIInputBackgroundImageKey: ground,
+                kCIInputMaskImageKey: mask
+            ])
+            guard let result = blend?.outputImage?.cropped(to: box) else { return nil }
+            ci.render(result, to: dst, bounds: box, colorSpace: space)
+            return dst
+        }
+
+        let finished: Bool = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                var vDone = false
+                var aDone = aout == nil || ain == nil
+                while !vDone || !aDone {
+                    var moved = false
+                    if !vDone, vin.isReadyForMoreMediaData {
+                        if let sb = vout.copyNextSampleBuffer() {
+                            if let pb = CMSampleBufferGetImageBuffer(sb), let buf = paint(pb) {
+                                adaptor.append(buf, withPresentationTime: CMSampleBufferGetPresentationTimeStamp(sb))
+                            }
+                            moved = true
+                        } else {
+                            vDone = true
+                        }
+                    }
+                    if !aDone, let o = aout, let i = ain, i.isReadyForMoreMediaData {
+                        if let sb = o.copyNextSampleBuffer() {
+                            i.append(sb)
+                            moved = true
+                        } else {
+                            aDone = true
+                        }
+                    }
+                    if writer.status == .failed || reader.status == .failed { break }
+                    if !moved { usleep(2000) }
+                }
+                let bad = writer.status == .failed || reader.status == .failed
+                if reader.status == .reading { reader.cancelReading() }
+                if bad {
+                    if writer.status == .writing { writer.cancelWriting() }
+                    cont.resume(returning: false)
+                    return
+                }
+                vin.markAsFinished()
+                ain?.markAsFinished()
+                writer.finishWriting {
+                    cont.resume(returning: writer.status == .completed)
+                }
+            }
+        }
+        guard finished else {
+            try? FileManager.default.removeItem(at: out)
+            return nil
+        }
+        return out
     }
 }
 
@@ -16633,7 +16961,7 @@ struct MediaViewer: View {
     var current: Att? { v.items.indices.contains(ix) ? v.items[ix] : nil }
 
     @ViewBuilder var toolsMenu: some View {
-        if let a = current, v.once == nil {
+        if let a = current, v.once == nil, !v.guarded {
             IconView(ic: .more, size: 22, color: Color.white, solid: true)
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(Color.black.opacity(0.45)))
@@ -16990,7 +17318,17 @@ struct CommentsView: View {
                     DispatchQueue.main.async { withAnimation(Anim.soft) { proxy.scrollTo("cend", anchor: .bottom) } }
                 }
             }
-            field
+            if ch.commentsEnabled && st.canComment(ch) {
+                field
+            } else {
+                Text(ch.commentsEnabled ? tx("You cannot comment here") : tx("Comments are turned off"))
+                    .font(F(14, .medium))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 14)
+                    .background(c.surfaceLow.ignoresSafeArea(edges: .bottom))
+            }
         }
     }
 
@@ -17790,12 +18128,23 @@ struct RoundVideo: View {
 
     var body: some View {
         ZStack {
-            if on {
-                PlayerLayerView(player: rp.player)
-                    .frame(width: size, height: size)
-                    .clipShape(VidShape(k: k))
-            } else {
-                thumb
+            // The square the message lives in: solid white around the mask, the way it is saved and shared.
+            RoundRender.ground
+            Group {
+                if on {
+                    PlayerLayerView(player: rp.player)
+                } else if !att.thumb.isEmpty, let im = Disk.cached(att.thumb) {
+                    Image(uiImage: im).resizable().scaledToFill()
+                } else {
+                    c.surfaceHighest
+                }
+            }
+            .frame(width: size, height: size)
+            .clipShape(VidShape(k: k))
+            if !on {
+                IconView(ic: .play, size: 24, color: Color.white, solid: true)
+                    .frame(width: 50, height: 50)
+                    .background(Circle().fill(Color.black.opacity(0.45)))
             }
             VidShape(k: k)
                 .trim(from: 0, to: on ? CGFloat(rp.progress) : 0)
@@ -17803,24 +18152,8 @@ struct RoundVideo: View {
                 .frame(width: size - 4, height: size - 4)
         }
         .frame(width: size, height: size)
-        .contentShape(VidShape(k: k))
-        .onTapGesture { rp.toggle(att) }
-    }
-
-    @ViewBuilder var thumb: some View {
-        ZStack {
-            if !att.thumb.isEmpty, let im = Disk.cached(att.thumb) {
-                Image(uiImage: im).resizable().scaledToFill().frame(width: size, height: size).clipShape(VidShape(k: k))
-            } else {
-                VidShape(k: k).fill(c.surfaceHighest).frame(width: size, height: size)
-            }
-            IconView(ic: .play, size: 24, color: Color.white, solid: true)
-                .frame(width: 50, height: 50)
-                .background(Circle().fill(Color.black.opacity(0.45)))
-        }
-        .frame(width: size, height: size)
         .overlay(alignment: .bottomLeading) {
-            if att.dur > 0 {
+            if !on && att.dur > 0 {
                 Text(clock(att.dur))
                     .font(F(11, .medium))
                     .foregroundColor(Color.white)
@@ -17830,6 +18163,8 @@ struct RoundVideo: View {
                     .padding(10)
             }
         }
+        .contentShape(VidShape(k: k))
+        .onTapGesture { rp.toggle(att) }
     }
 }
 
@@ -18050,13 +18385,16 @@ struct RoundRecorder: View {
 
     var preview: some View {
         ZStack {
+            // The same square the message is saved in: solid white ground, the camera masked by the chosen shape.
+            RoundRender.ground
             if cam.denied {
-                VidShape(k: shape).fill(Color.white.opacity(0.1)).frame(width: side, height: side)
-                Text(tx("Camera access is needed")).font(F(14)).foregroundColor(Color.white).multilineTextAlignment(.center).padding(40)
+                VidShape(k: shape).fill(c.surfaceHighest)
             } else {
                 CamPreview(session: cam.session)
-                    .frame(width: side, height: side)
                     .clipShape(VidShape(k: shape))
+            }
+            if cam.denied {
+                Text(tx("Camera access is needed")).font(F(14)).foregroundColor(c.onSurface).multilineTextAlignment(.center).padding(40)
             }
             VidShape(k: shape)
                 .trim(from: 0, to: CGFloat(min(cam.secs / RoundCam.maxSecs, 1)))
@@ -18066,6 +18404,7 @@ struct RoundRecorder: View {
                 .stroke(Color.white.opacity(0.25), lineWidth: 2)
                 .frame(width: side + 12, height: side + 12)
         }
+        .frame(width: side, height: side)
         .animation(Anim.soft, value: shape)
     }
 
@@ -19367,7 +19706,7 @@ enum Role: Int, Codable, Comparable {
     }
 }
 
-enum Act { case write, media, pin, kick, invite, info, moderate }
+enum Act { case write, media, pin, delete, kick, invite, info, moderate, admins }
 
 struct Member: Identifiable, Codable {
     var id: String
@@ -19376,6 +19715,68 @@ struct Member: Identifiable, Codable {
     var role: Role = .member
     var muted: Bool = false
     var joined: Date = Date()
+    /// The rights of one administrator beyond what their role gives; nil follows the level of the role.
+    var perms: AdminPerms? = nil
+}
+
+/// The rights of one administrator of a channel or a group, one by one: a role gives a level, and this list says what
+/// that person is trusted with beyond it. A right the list leaves out follows the level of their role; a right it sets
+/// decides for them, whether it is more than the role gives or less of it.
+struct AdminPerms: Codable, Equatable {
+    var info: Bool? = nil
+    var write: Bool? = nil
+    var media: Bool? = nil
+    var pin: Bool? = nil
+    var delete: Bool? = nil
+    var invite: Bool? = nil
+    var kick: Bool? = nil
+    var moderate: Bool? = nil
+    var admins: Bool? = nil
+    /// Publish posts without the name of the author under the name of the channel.
+    var anonymous: Bool? = nil
+
+    /// The rights a threshold of the chat decides, in the order they are shown.
+    static let acts: [Act] = [.info, .write, .media, .delete, .pin, .invite, .kick, .moderate, .admins]
+
+    func value(for a: Act) -> Bool? {
+        switch a {
+        case .info: return info
+        case .write: return write
+        case .media: return media
+        case .pin: return pin
+        case .delete: return delete
+        case .invite: return invite
+        case .kick: return kick
+        case .moderate: return moderate
+        case .admins: return admins
+        }
+    }
+
+    mutating func set(_ a: Act, _ v: Bool?) {
+        switch a {
+        case .info: info = v
+        case .write: write = v
+        case .media: media = v
+        case .pin: pin = v
+        case .delete: delete = v
+        case .invite: invite = v
+        case .kick: kick = v
+        case .moderate: moderate = v
+        case .admins: admins = v
+        }
+    }
+
+    var isEmpty: Bool {
+        [info, write, media, pin, delete, invite, kick, moderate, admins, anonymous].allSatisfy { $0 == nil }
+    }
+}
+
+/// One line of what the administrators of a chat did: who, when and what.
+struct AdminAct: Identifiable, Codable {
+    var id = UUID()
+    var date = Date()
+    var actor: String
+    var text: String
 }
 
 struct Ban: Identifiable, Codable {
@@ -19386,14 +19787,16 @@ struct Ban: Identifiable, Codable {
     var reason: String
 }
 
-struct Rights: Codable {
+struct Rights: Codable, Equatable {
     var write: Role = .member
     var media: Role = .member
     var pin: Role = .moderator
+    var delete: Role = .moderator
     var kick: Role = .moderator
     var invite: Role = .moderator
     var info: Role = .admin
     var moderate: Role = .moderator
+    var admins: Role = .admin
     var slow: Int? = nil
 
     static func standard(_ k: Kind) -> Rights {
@@ -19402,8 +19805,10 @@ struct Rights: Codable {
             r.write = .admin
             r.media = .admin
             r.pin = .admin
+            r.delete = .admin
             r.kick = .admin
             r.invite = .admin
+            r.admins = .admin
         }
         return r
     }
@@ -19440,19 +19845,28 @@ extension Chat {
         let r = rightsNow
         let me = myRole
         let muted = myMember?.muted ?? false
+        // The owner of a chat may do everything in it. Anyone below, with rights of their own, is answered by their own
+        // list first: a right it sets decides for them even when the level of their role would say otherwise.
+        if me == .owner { return true }
+        if me >= .moderator, let own = myMember?.perms?.value(for: a) {
+            if a == .write || a == .media { return !muted && own }
+            return own
+        }
         switch a {
         case .write: return !muted && me >= r.write
         case .media: return !muted && me >= r.write && me >= r.media
         case .pin: return me >= r.pin
+        case .delete: return me >= r.delete
         case .kick: return me >= r.kick
         case .invite: return me >= r.invite
         case .info: return me >= r.info
         case .moderate: return me >= r.moderate
+        case .admins: return me >= r.admins && me >= .admin
         }
     }
 
     func canChange(_ t: Member) -> Bool {
-        t.id != Identity.id && myRole >= .admin && myRole > t.role
+        t.id != Identity.id && can(.admins) && myRole > t.role
     }
 
     /// Whether the banner of this chat may be changed from here. The banner of a conversation with a person is theirs,
@@ -19677,8 +20091,130 @@ extension AppState {
         materialize(i)
         guard let k = chats[i].roster?.firstIndex(where: { $0.id == uid }), let t = chats[i].roster?[k] else { return }
         guard chats[i].canChange(t), r < chats[i].myRole else { toast("Not allowed"); return }
-        withAnimation(Anim.soft) { chats[i].roster?[k].role = r }
+        let was = t.role
+        withAnimation(Anim.soft) {
+            chats[i].roster?[k].role = r
+            // A member has no rights of their own: the list of an administrator is kept only while they are one.
+            if r < .moderator { chats[i].roster?[k].perms = nil }
+        }
+        if was != r { logAct(cid, tx("Role changed") + ": " + was.title + " → " + r.title) }
         toast("Role updated")
+    }
+
+    /// Writes one line into the journal of what the administrators of a chat did. Kept short: the journal is a way to
+    /// see who changed what lately, not an archive.
+    func logAct(_ cid: UUID, _ text: String) {
+        guard let i = idx(cid) else { return }
+        var list = chats[i].adminLog ?? []
+        list.insert(AdminAct(date: Date(), actor: name.isEmpty ? tx("You") : name, text: text), at: 0)
+        if list.count > 60 { list = Array(list.prefix(60)) }
+        chats[i].adminLog = list
+    }
+
+    /// Adds an administrator to a channel or a group, or raises the role of one already there. A person who is not in
+    /// the roster yet becomes a member of it, so a channel with no one but its owner still gets a team.
+    @discardableResult
+    func addAdmin(_ cid: UUID, name raw: String, hue: Double, role: Role) -> Bool {
+        guard let i = idx(cid), chats[i].kind != .direct, chats[i].can(.admins) else { toast("Not allowed"); return false }
+        guard role < chats[i].myRole, role >= .moderator else { toast("Not allowed"); return false }
+        materialize(i)
+        let n = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return false }
+        let uid = "user:" + n.lowercased()
+        guard uid != Identity.id else { return false }
+        if let k = chats[i].roster?.firstIndex(where: { $0.id == uid }) {
+            guard let t = chats[i].roster?[k], chats[i].canChange(t) else { toast("Not allowed"); return false }
+            withAnimation(Anim.soft) { chats[i].roster?[k].role = role }
+        } else {
+            let m = Member(id: uid, name: n, hue: hue, role: role, joined: Date())
+            withAnimation(Anim.soft) { chats[i].roster?.append(m) }
+        }
+        if let count = chats[i].roster?.count { chats[i].members = max(chats[i].members, count) }
+        logAct(cid, tx("Administrator added") + ": " + tx(n) + " (" + role.title + ")")
+        toast("Administrator added")
+        return true
+    }
+
+    /// The rights of one administrator, one by one: nil puts the whole list back to what their role gives.
+    func setPerms(_ cid: UUID, _ uid: String, _ perms: AdminPerms?) {
+        guard let i = idx(cid) else { return }
+        materialize(i)
+        guard let k = chats[i].roster?.firstIndex(where: { $0.id == uid }), let t = chats[i].roster?[k] else { return }
+        guard t.role >= .moderator, chats[i].canChange(t) else { toast("Not allowed"); return }
+        let clean: AdminPerms? = (perms?.isEmpty ?? true) ? nil : perms
+        withAnimation(Anim.soft) { chats[i].roster?[k].perms = clean }
+        logAct(cid, tx("Admin rights changed") + ": " + memberName(t))
+        toast("Rights updated")
+    }
+
+    /// Hands the channel or the group over to another administrator: the one who gives it stays an administrator, so
+    /// the chat is never left without an owner.
+    func transferOwner(_ cid: UUID, _ uid: String) {
+        guard let i = idx(cid), chats[i].myRole == .owner, uid != Identity.id else { toast("Not allowed"); return }
+        materialize(i)
+        guard let k = chats[i].roster?.firstIndex(where: { $0.id == uid }), let t = chats[i].roster?[k] else { return }
+        withAnimation(Anim.soft) {
+            chats[i].roster?[k].role = .owner
+            chats[i].roster?[k].perms = nil
+            if let mk = chats[i].roster?.firstIndex(where: { $0.id == Identity.id }) {
+                chats[i].roster?[mk].role = .admin
+                chats[i].roster?[mk].perms = nil
+            }
+            chats[i].owner = false
+        }
+        logAct(cid, tx("Ownership transferred") + ": " + memberName(t))
+        toast("Ownership transferred")
+    }
+
+    /// The name, the description and the link of a channel or a group are saved together, the way the profile of the
+    /// chat is edited. Returns the line to show under the field when something is wrong, or nil when it was saved.
+    @discardableResult
+    func saveChatInfo(_ cid: UUID, name newName: String, about newAbout: String, handle rawHandle: String) -> String? {
+        guard let i = idx(cid), chats[i].can(.info) else { return tx("Only admins can change permissions") }
+        let n = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return tx("Enter a name") }
+        let about = newAbout.trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = rawHandle.trimmingCharacters(in: .whitespacesAndNewlines)
+        var handle = ""
+        if !raw.isEmpty {
+            let u = raw.hasPrefix("@") ? String(raw.dropFirst()) : raw
+            let low = u.lowercased()
+            if low.count < 5 { return tx("Username must be at least 5 characters") }
+            if low.count > 32 { return tx("Username must be at most 32 characters") }
+            guard let first = low.unicodeScalars.first, first.value >= 97, first.value <= 122,
+                  low.unicodeScalars.allSatisfy({ AppState.okChar($0.value) })
+            else { return tx("Use latin letters, digits and underscore, starting with a letter") }
+            if chats.contains(where: { $0.id != cid && $0.handle.lowercased() == "@" + low }) {
+                return tx("This username is already taken")
+            }
+            handle = "@" + low
+        }
+        let old = (chats[i].name, chats[i].about, chats[i].handle)
+        withAnimation(Anim.soft) {
+            chats[i].name = n
+            chats[i].about = about
+            chats[i].handle = handle
+        }
+        if old != (n, about, handle) { logAct(cid, tx("Channel info updated")) }
+        toast("Saved")
+        return nil
+    }
+
+    func setChatHue(_ cid: UUID, _ hue: Double) {
+        guard let i = idx(cid), chats[i].can(.info) else { return }
+        withAnimation(Anim.soft) { chats[i].hue = hue }
+        logAct(cid, tx("Channel color updated"))
+    }
+
+    func setSigned(_ cid: UUID, _ on: Bool) { setFlag(cid, on, tx("Sign posts")) { $0.signed = on } }
+    func setCommentsOn(_ cid: UUID, _ on: Bool) { setFlag(cid, on, tx("Comments")) { $0.commentsOn = on } }
+    func setReactionsOn(_ cid: UUID, _ on: Bool) { setFlag(cid, on, tx("Reactions")) { $0.reactionsOn = on } }
+    func setProtected(_ cid: UUID, _ on: Bool) { setFlag(cid, on, tx("Content protection")) { $0.protected = on } }
+
+    private func setFlag(_ cid: UUID, _ on: Bool, _ title: String, _ f: (inout Chat) -> Void) {
+        guard let i = idx(cid), chats[i].can(.info) else { toast("Not allowed"); return }
+        withAnimation(Anim.soft) { f(&chats[i]) }
+        logAct(cid, (on ? tx("Enabled") : tx("Disabled")) + ": " + title)
     }
 
     func setMuted(_ cid: UUID, _ uid: String, _ on: Bool) {
@@ -19687,6 +20223,7 @@ extension AppState {
         guard let k = chats[i].roster?.firstIndex(where: { $0.id == uid }), let t = chats[i].roster?[k] else { return }
         guard chats[i].canRemove(t) else { toast("Not allowed"); return }
         withAnimation(Anim.soft) { chats[i].roster?[k].muted = on }
+        logAct(cid, (on ? tx("Member muted") : tx("Member unmuted")) + ": " + memberName(t))
         toast(on ? "Member muted" : "Member unmuted")
     }
 
@@ -19695,10 +20232,12 @@ extension AppState {
         materialize(i)
         guard let k = chats[i].roster?.firstIndex(where: { $0.id == uid }), let t = chats[i].roster?[k] else { return }
         guard chats[i].canRemove(t) else { toast("Not allowed"); return }
+        let who = memberName(t)
         withAnimation(Anim.soft) {
             chats[i].roster?.remove(at: k)
             chats[i].members = max(1, chats[i].members - 1)
         }
+        logAct(cid, tx("Member removed") + ": " + who)
         toast("Member removed")
     }
 
@@ -19716,12 +20255,15 @@ extension AppState {
         var b = chats[i].bans ?? []
         b.insert(Ban(id: id, name: name, hue: hue, date: Date(), reason: reason), at: 0)
         withAnimation(Anim.soft) { chats[i].bans = b }
+        logAct(cid, tx("User banned") + ": " + tx(name) + (reason.isEmpty ? "" : " — " + reason))
         toast("User banned")
     }
 
     func unban(_ cid: UUID, _ uid: String) {
         guard let i = idx(cid), chats[i].can(.moderate) else { return }
+        let who = chats[i].bans?.first { $0.id == uid }?.name ?? uid
         withAnimation(Anim.soft) { chats[i].bans = (chats[i].bans ?? []).filter { $0.id != uid } }
+        logAct(cid, tx("User unbanned") + ": " + tx(who))
         toast("User unbanned")
     }
 
@@ -19729,8 +20271,11 @@ extension AppState {
         guard let i = idx(cid), chats[i].can(.info) else { return }
         materialize(i)
         var r = chats[i].rights ?? Rights.standard(chats[i].kind)
+        let old = r
         f(&r)
+        guard r != old else { return }
         chats[i].rights = r
+        logAct(cid, tx("Permissions changed"))
     }
 
     // MARK: content moderation
@@ -19738,6 +20283,7 @@ extension AppState {
     func hideMsg(_ cid: UUID, _ mid: UUID, _ hide: Bool) {
         guard let i = idx(cid), chats[i].can(.moderate) else { return }
         withAnimation(Anim.soft) { mutate(cid, mid) { $0.hidden = hide ? true : nil } }
+        logAct(cid, hide ? tx("Content hidden") : tx("Content restored"))
         toast(hide ? "Content hidden" : "Content restored")
     }
 
@@ -19748,6 +20294,7 @@ extension AppState {
 
     func canComment(_ ch: Chat) -> Bool {
         if ch.isBanned(Identity.id) { return false }
+        if !ch.commentsEnabled { return false }
         return !(ch.myMember?.muted ?? false)
     }
 
@@ -19783,6 +20330,7 @@ extension AppState {
                 m.comments = l
             }
         }
+        logAct(cid, hide ? tx("Content hidden") : tx("Content restored"))
     }
 
     // MARK: blocking
@@ -20677,6 +21225,8 @@ struct MembersView: View {
     @Environment(\.m3) var c
     @State var sel: Member? = nil
     @State var actions = false
+    @State var adding = false
+    @State var confirmOwner: Member? = nil
 
     var body: some View {
         if let ch = st.chats.first(where: { $0.id == cid }) { page(ch) } else { Color.clear }
@@ -20698,6 +21248,7 @@ struct MembersView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(st.memberName(m)).font(F(16)).foregroundColor(c.onSurface).lineLimit(1)
                 if m.muted { Text(tx("Muted")).font(F(12)).foregroundColor(c.error) }
+                else if m.perms != nil { Text(tx("Own rights")).font(F(12)).foregroundColor(c.onSurfaceVariant) }
             }
             Spacer()
             if m.role != .member { chip(m.role.title) }
@@ -20709,6 +21260,7 @@ struct MembersView: View {
         .onTapGesture {
             if !me {
                 sel = m
+                confirmOwner = nil
                 actions = true
             }
         }
@@ -20722,10 +21274,19 @@ struct MembersView: View {
         let list = st.roster(ch)
         return ArzetPage(ch.kind == .channel ? tx("Administrators") : tx("Members")) {
             Panel(tx("You are") + ": " + ch.myRole.title) {
+                if ch.kind != .direct {
+                    NoteText(text: ch.kind == .channel
+                        ? tx("A channel is published by its administrators: the owner decides what each of them may do.")
+                        : tx("An administrator answers to the level of their role, and may be given rights of their own."))
+                }
                 ForEach(list) { m in row(ch, m) }
-                if ch.kind == .group && ch.memberCount > list.count {
+                if ch.kind != .direct && ch.memberCount > list.count {
                     NoteText(text: moreText(ch.memberCount - list.count))
                 }
+            }
+            if ch.kind != .direct && ch.can(.admins) {
+                M3Button(title: tx("Add administrator"), icon: .plus, style: .tonal, full: true) { adding = true }
+                    .padding(.horizontal, 20)
             }
             if ch.can(.invite) {
                 Panel(tx("Access")) {
@@ -20734,7 +21295,8 @@ struct MembersView: View {
             }
             if ch.can(.info) {
                 Panel(tx("Permissions")) {
-                    LinkRow(icon: .shield, title: tx("Group permissions"), sub: tx("Who can write, pin and remove members")) { st.push(.rights(ch.id)) }
+                    LinkRow(icon: .shield, title: ch.kind == .channel ? tx("Channel permissions") : tx("Group permissions"), sub: tx("Who can write, pin and remove members")) { st.push(.rights(ch.id)) }
+                    LinkRow(icon: .info, title: tx("Action log"), sub: "\((ch.adminLog ?? []).count)") { st.push(.adminLog(ch.id)) }
                 }
             }
             if (ch.bans ?? []).isEmpty == false {
@@ -20755,39 +21317,449 @@ struct MembersView: View {
         .sheet(isPresented: $actions) {
             SheetFrame(sel.map { st.memberName($0) } ?? "") {
                 if let m = sel {
-                    ForEach(assignable(ch, m).filter { _ in ch.canChange(m) }, id: \.rawValue) { r in
-                        M3Button(title: tx("Set role") + ": " + r.title, style: .tonal, full: true) {
-                            st.setRole(ch.id, m.id, r)
+                    if let t = confirmOwner {
+                        Text(tx("Transfer ownership") + "?")
+                            .font(F(16, .semibold))
+                            .foregroundColor(c.onSurface)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(tx("The chat stays with them and you stay an administrator."))
+                            .font(F(13))
+                            .foregroundColor(c.onSurfaceVariant)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        M3Button(title: tx("Transfer ownership"), style: .danger, full: true) {
+                            st.transferOwner(ch.id, t.id)
+                            actions = false
+                            confirmOwner = nil
+                        }
+                        M3Button(title: tx("Cancel"), style: .outlined, full: true) {
+                            confirmOwner = nil
+                            _ = m
+                        }
+                    } else {
+                        ForEach(assignable(ch, m).filter { _ in ch.canChange(m) }, id: \.rawValue) { r in
+                            M3Button(title: tx("Set role") + ": " + r.title, style: .tonal, full: true) {
+                                st.setRole(ch.id, m.id, r)
+                                actions = false
+                            }
+                        }
+                        if m.role >= .moderator && ch.canChange(m) {
+                            M3Button(title: tx("Admin rights"), icon: .sliders, style: .tonal, full: true) {
+                                actions = false
+                                st.push(.memberRights(ch.id, m.id))
+                            }
+                        }
+                        if ch.canRemove(m) {
+                            M3Button(title: m.muted ? tx("Unmute") : tx("Mute"), style: .tonal, full: true) {
+                                st.setMuted(ch.id, m.id, !m.muted)
+                                actions = false
+                            }
+                            M3Button(title: tx("Remove from chat"), style: .danger, full: true) {
+                                st.removeMember(ch.id, m.id)
+                                actions = false
+                            }
+                        }
+                        if ch.can(.moderate) && ch.myRole > m.role {
+                            M3Button(title: tx("Ban"), style: .danger, full: true) {
+                                st.banUser(ch.id, id: m.id, name: m.name, hue: m.hue)
+                                actions = false
+                            }
+                        }
+                        if ch.myRole == .owner && ch.kind != .direct && m.role < .owner {
+                            M3Button(title: tx("Transfer ownership"), icon: .shield, style: .outlined, full: true) {
+                                confirmOwner = m
+                            }
+                        }
+                        M3Button(title: tx("Block"), style: .outlined, full: true) {
+                            st.block(id: m.id, name: m.name, hue: m.hue)
                             actions = false
                         }
-                    }
-                    if ch.canRemove(m) {
-                        M3Button(title: m.muted ? tx("Unmute") : tx("Mute"), style: .tonal, full: true) {
-                            st.setMuted(ch.id, m.id, !m.muted)
+                        M3Button(title: tx("Report"), style: .outlined, full: true) {
+                            st.beginReport(ReportTarget(kind: .user, chatKey: ch.key, chatName: ch.title, targetID: m.id, authorID: m.id, author: m.name, hue: m.hue, snippet: ""))
                             actions = false
                         }
-                        M3Button(title: tx("Remove from chat"), style: .danger, full: true) {
-                            st.removeMember(ch.id, m.id)
-                            actions = false
-                        }
-                    }
-                    if ch.can(.moderate) && ch.myRole > m.role {
-                        M3Button(title: tx("Ban"), style: .danger, full: true) {
-                            st.banUser(ch.id, id: m.id, name: m.name, hue: m.hue)
-                            actions = false
-                        }
-                    }
-                    M3Button(title: tx("Block"), style: .outlined, full: true) {
-                        st.block(id: m.id, name: m.name, hue: m.hue)
-                        actions = false
-                    }
-                    M3Button(title: tx("Report"), style: .outlined, full: true) {
-                        st.beginReport(ReportTarget(kind: .user, chatKey: ch.key, chatName: ch.title, targetID: m.id, authorID: m.id, author: m.name, hue: m.hue, snippet: ""))
-                        actions = false
+                        M3Button(title: tx("Cancel"), style: .outlined, full: true) { actions = false }
                     }
                 }
-                M3Button(title: tx("Cancel"), style: .outlined, full: true) { actions = false }
             }
+        }
+        .sheet(isPresented: $adding) {
+            AddAdminSheet(cid: cid)
+                .environmentObject(st)
+                .environment(\.m3, c)
+        }
+    }
+}
+
+/// Who can join the team of a channel or a group: the members already in the roster who are below the owner, and the
+/// people of the app who are not in the chat at all. A person is picked first, then the level they are given.
+struct AddAdminSheet: View {
+    let cid: UUID
+    @EnvironmentObject var st: AppState
+    @Environment(\.m3) var c
+    @Environment(\.dismiss) var dismiss
+    @State var pick: AdminCandidate? = nil
+
+    struct AdminCandidate: Identifiable {
+        let id: String
+        let raw: String
+        let name: String
+        let hue: Double
+    }
+
+    func roster(_ ch: Chat) -> [AdminCandidate] {
+        st.roster(ch).filter { $0.id != Identity.id && ch.canChange($0) }
+            .map { AdminCandidate(id: $0.id, raw: $0.name, name: st.memberName($0), hue: $0.hue) }
+    }
+
+    func people(_ ch: Chat) -> [AdminCandidate] {
+        let have = Set(st.roster(ch).map { $0.id })
+        return AppState.people.map { p in
+            AdminCandidate(id: "user:" + p.0.lowercased(), raw: p.0, name: tx(p.0), hue: p.1)
+        }
+        .filter { !have.contains($0.id) && !st.isBlocked($0.id) && !ch.isBanned($0.id) }
+    }
+
+    var body: some View {
+        if let ch = st.chats.first(where: { $0.id == cid }) {
+            SheetFrame(tx("Add administrator")) {
+                if let p = pick {
+                    HStack(spacing: 12) {
+                        Avatar(name: p.name, hue: p.hue, size: 44)
+                        Text(p.name).font(F(17, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                        Spacer()
+                    }
+                    M3Button(title: tx("Administrator"), icon: .shield, full: true) { add(ch, p, .admin) }
+                    M3Button(title: tx("Moderator"), icon: .shield, style: .tonal, full: true) { add(ch, p, .moderator) }
+                    M3Button(title: tx("Back"), style: .outlined, full: true) { pick = nil }
+                } else {
+                    let team = roster(ch)
+                    let others = people(ch)
+                    Text(tx("Choose who to add")).font(F(13)).foregroundColor(c.onSurfaceVariant).frame(maxWidth: .infinity, alignment: .leading)
+                    if team.isEmpty && others.isEmpty {
+                        NoteText(text: tx("Nothing found"))
+                    }
+                    if !team.isEmpty {
+                        Text(tx("Members of the chat")).font(F(13, .semibold)).foregroundColor(c.primary).frame(maxWidth: .infinity, alignment: .leading)
+                        ForEach(team) { m in candidateRow(m) }
+                    }
+                    if !others.isEmpty {
+                        Text(tx("Other people")).font(F(13, .semibold)).foregroundColor(c.primary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+                        ForEach(others) { m in candidateRow(m) }
+                    }
+                    M3Button(title: tx("Cancel"), style: .outlined, full: true) { dismiss() }
+                }
+            }
+        }
+    }
+
+    func candidateRow(_ m: AdminCandidate) -> some View {
+        HStack(spacing: 12) {
+            Avatar(name: m.name, hue: m.hue, size: 36)
+            Text(m.name).font(F(16)).foregroundColor(c.onSurface).lineLimit(1)
+            Spacer()
+            IconView(ic: .chevron, size: 16, color: c.onSurfaceVariant)
+        }
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture { pick = m }
+    }
+
+    func add(_ ch: Chat, _ p: AdminCandidate, _ r: Role) {
+        if st.addAdmin(cid, name: p.raw, hue: p.hue, role: r) { dismiss() }
+    }
+}
+
+/// The rights of one administrator, one by one: the role they hold and what they are trusted with beyond it. A right
+/// that still follows their role is shown as it is, and a press turns it into their own, more than the role gives or
+/// less of it; the whole list goes back to the role with one button.
+struct AdminRightsView: View {
+    let cid: UUID
+    let uid: String
+    @EnvironmentObject var st: AppState
+    @Environment(\.m3) var c
+
+    var body: some View {
+        if let ch = st.chats.first(where: { $0.id == cid }), let m = st.roster(ch).first(where: { $0.id == uid }) {
+            page(ch, m)
+        } else {
+            Color.clear
+        }
+    }
+
+    func title(_ a: Act, _ ch: Chat) -> String {
+        switch a {
+        case .info: return tx("Change info and permissions")
+        case .write: return ch.kind == .channel ? tx("Publish posts") : tx("Send messages")
+        case .media: return tx("Send media and stickers")
+        case .delete: return tx("Delete messages")
+        case .pin: return tx("Pin messages")
+        case .invite: return tx("Create invite links")
+        case .kick: return tx("Remove members")
+        case .moderate: return tx("Moderate content")
+        case .admins: return tx("Add administrators")
+        }
+    }
+
+    func sub(_ a: Act) -> String {
+        switch a {
+        case .media: return tx("Photos, files, voice messages, stickers and GIFs")
+        case .delete: return tx("Delete posts of others")
+        case .kick: return tx("Only people with a lower role can be removed")
+        case .moderate: return tx("Hide content and ban users")
+        case .admins: return tx("Appoint administrators and change their rights")
+        default: return ""
+        }
+    }
+
+    /// What a right of this member would be when their own list stays out of it: the level of their role decides.
+    func follows(_ m: Member, _ a: Act, _ ch: Chat) -> Bool {
+        let r = ch.rightsNow
+        switch a {
+        case .write: return m.role >= r.write
+        case .media: return m.role >= r.write && m.role >= r.media
+        default: return m.role >= r.level(a)
+        }
+    }
+
+    func flip(_ m: Member, _ a: Act, _ ch: Chat, _ on: Bool) {
+        var p = m.perms ?? AdminPerms()
+        p.set(a, on)
+        st.setPerms(cid, uid, p)
+    }
+
+    func page(_ ch: Chat, _ m: Member) -> some View {
+        let editable = ch.canChange(m)
+        return ArzetPage(tx("Admin rights")) {
+            Panel(st.memberName(m) + " · " + m.role.title) {
+                HStack(spacing: 14) {
+                    Avatar(name: st.memberName(m), hue: m.hue, size: 46)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(st.memberName(m)).font(F(17, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                        Text(m.role.title).font(F(13, .medium)).foregroundColor(c.primary)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach([Role.admin, Role.moderator, Role.member].filter { $0 < ch.myRole }, id: \.rawValue) { r in
+                            Chip(title: r.title, on: m.role == r) { st.setRole(cid, uid, r) }
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+                .padding(.vertical, 8)
+            }
+            .opacity(editable ? 1 : 0.6)
+            .allowsHitTesting(editable)
+            Panel(tx("Permissions")) {
+                ForEach(AdminPerms.acts, id: \.self) { a in
+                    let cur = m.perms?.value(for: a) ?? follows(m, a, ch)
+                    ToggleRow(icon: a == .admins ? .shield : (a == .delete ? .trash : .check), title: title(a, ch), sub: sub(a), on: Binding(get: { cur }, set: { v in flip(m, a, ch, v) }))
+                }
+                if ch.kind == .channel {
+                    ToggleRow(icon: .eyeOff, title: tx("Hide the author of posts"), sub: tx("Publish without the name of the author"),
+                              on: Binding(get: { m.perms?.anonymous ?? false }, set: { v in
+                                  var p = m.perms ?? AdminPerms()
+                                  p.anonymous = v ? true : nil
+                                  st.setPerms(cid, uid, p)
+                              }))
+                }
+                if m.perms != nil {
+                    M3Button(title: tx("Reset to role rights"), icon: .loop, style: .tonal, full: true) { st.setPerms(cid, uid, nil) }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
+                }
+            }
+            .opacity(editable ? 1 : 0.6)
+            .allowsHitTesting(editable)
+            NoteText(text: editable
+                ? tx("A right left as the role gives stays with the role; a switch turns it into this administrator's own.")
+                : tx("Only admins can change permissions"))
+        }
+    }
+}
+
+/// The journal of the chat: what its administrators changed and who did it, newest first.
+struct AdminLogView: View {
+    let cid: UUID
+    @EnvironmentObject var st: AppState
+    @Environment(\.m3) var c
+
+    var body: some View {
+        if let ch = st.chats.first(where: { $0.id == cid }) { page(ch) } else { Color.clear }
+    }
+
+    func page(_ ch: Chat) -> some View {
+        let list = ch.adminLog ?? []
+        return ArzetPage(tx("Action log")) {
+            Panel(tx("What admins have done in this chat")) {
+                if list.isEmpty { NoteText(text: tx("Nothing has happened yet")) }
+                ForEach(list) { a in
+                    HStack(alignment: .top, spacing: 12) {
+                        IconView(ic: .shield, size: 18, color: c.onSecondaryContainer)
+                            .frame(width: 36, height: 36)
+                            .background(Circle().fill(c.secondaryContainer))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(a.text).font(F(15)).foregroundColor(c.onSurface).fixedSize(horizontal: false, vertical: true)
+                            Text(a.actor + "  ·  " + a.date.formatted(date: .abbreviated, time: .shortened))
+                                .font(F(12)).foregroundColor(c.onSurfaceVariant)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 8)
+                }
+            }
+        }
+    }
+}
+
+/// The settings of a channel (or of a group): what it is called and how it is found, who may publish, what the posts
+/// carry, whether they can be commented and reacted to, whether the content is protected, and the way to the team.
+struct ChannelSettingsView: View {
+    let cid: UUID
+    @EnvironmentObject var st: AppState
+    @Environment(\.m3) var c
+    @State var name = ""
+    @State var about = ""
+    @State var handle = ""
+    @State var loaded = false
+    @State var err: String? = nil
+    static let hues: [Double] = [10, 40, 90, 140, 175, 210, 240, 270, 300, 330]
+
+    var body: some View {
+        if let ch = st.chats.first(where: { $0.id == cid }) { page(ch) } else { Color.clear }
+    }
+
+    func roleLine(_ title: String, _ sub: String, _ cur: Role, _ set: @escaping (inout Rights, Role) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(F(16)).foregroundColor(c.onSurface)
+            if !sub.isEmpty { Text(sub).font(F(13)).foregroundColor(c.onSurfaceVariant) }
+            Seg(items: [tx("Everyone"), tx("Moderators"), tx("Admins"), tx("Owner")], sel: Binding<Int>(get: { cur.rawValue }, set: { v in
+                let role: Role = Role(rawValue: v) ?? .admin
+                st.updateRights(cid) { r in set(&r, role) }
+            }))
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    func page(_ ch: Chat) -> some View {
+        let editable = ch.can(.info)
+        let channel = ch.kind == .channel
+        return ArzetPage(channel ? tx("Channel settings") : tx("Group settings")) {
+            Panel(channel ? tx("Channel profile") : tx("Group profile")) {
+                VStack(alignment: .leading, spacing: 12) {
+                    M3Field(label: channel ? tx("Channel name") : tx("Group name"), text: $name, icon: .channel)
+                    M3Field(label: tx("Description"), text: $about, icon: .info)
+                    M3Field(label: tx("Public link"), text: $handle, icon: .at, raw: true)
+                    if let e = err {
+                        Text(e).font(F(13)).foregroundColor(c.error).padding(.horizontal, 16)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                NoteText(text: tx("Leave the link empty for a private channel"))
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(channel ? tx("Channel color") : tx("Group color")).font(F(14, .medium)).foregroundColor(c.onSurfaceVariant)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(ChannelSettingsView.hues, id: \.self) { h in
+                                Circle()
+                                    .fill(c.tint(h))
+                                    .frame(width: 34, height: 34)
+                                    .overlay(Circle().stroke(c.onSurface, lineWidth: Int(ch.hue) == Int(h) ? 3 : 0).padding(-3))
+                                    .contentShape(Circle())
+                                    .onTapGesture {
+                                        guard editable else { return }
+                                        Haptic.select()
+                                        st.setChatHue(cid, h)
+                                    }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+                if editable {
+                    M3Button(title: tx("Save"), icon: .check, full: true) { save() }
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 12)
+                }
+            }
+            .opacity(editable ? 1 : 0.5)
+            .allowsHitTesting(editable)
+
+            Panel(tx("Publishing")) {
+                roleLine(channel ? tx("Publish posts") : tx("Send messages"), tx("Roles below this level are read only"), ch.rightsNow.write) { x, v in x.write = v }
+                roleLine(tx("Send media and stickers"), "", ch.rightsNow.media) { x, v in x.media = v }
+                if channel {
+                    ToggleRow(icon: .check, title: tx("Sign posts"), sub: tx("Shows the author under the channel name"),
+                              on: Binding(get: { ch.signedOn }, set: { st.setSigned(cid, $0) }))
+                }
+                ToggleRow(icon: .like, title: tx("Allow reactions"),
+                          on: Binding(get: { ch.reactionsEnabled }, set: { st.setReactionsOn(cid, $0) }))
+                if channel {
+                    ToggleRow(icon: .comment, title: tx("Comments on posts"),
+                              on: Binding(get: { ch.commentsEnabled }, set: { st.setCommentsOn(cid, $0) }))
+                }
+            }
+            .opacity(editable ? 1 : 0.5)
+            .allowsHitTesting(editable)
+
+            Panel(tx("Protection")) {
+                ToggleRow(icon: .lock, title: tx("Content protection"), sub: tx("Forbids forwarding, copying and saving posts"),
+                          on: Binding(get: { ch.isProtected }, set: { st.setProtected(cid, $0) }))
+            }
+            .opacity(editable ? 1 : 0.5)
+            .allowsHitTesting(editable)
+
+            Panel(tx("Administrators")) {
+                let team = st.roster(ch).filter { $0.role >= .moderator }.count
+                LinkRow(icon: .person, title: tx("Administrators and their rights"), sub: "\(team)") { st.push(.members(cid)) }
+                LinkRow(icon: .shield, title: tx("Permissions"), sub: tx("Who can write, pin and remove members")) { st.push(.rights(cid)) }
+                LinkRow(icon: .info, title: tx("Action log"), sub: "\((ch.adminLog ?? []).count)") { st.push(.adminLog(cid)) }
+                if ch.can(.invite) {
+                    LinkRow(icon: .link, title: tx("Invite links"), sub: "\((ch.invites ?? []).filter { $0.active }.count)") { st.push(.invites(cid)) }
+                }
+            }
+            if !editable { NoteText(text: tx("Only admins can change permissions")) }
+        }
+        .onAppear(perform: fill)
+    }
+
+    func fill() {
+        guard !loaded, let ch = st.chats.first(where: { $0.id == cid }) else { return }
+        name = ch.name
+        about = ch.about
+        handle = ch.handle
+        loaded = true
+    }
+
+    func save() {
+        err = st.saveChatInfo(cid, name: name, about: about, handle: handle)
+    }
+}
+
+/// The threshold of one right, as a role reads it: the whole chat asks the helper for a right instead of picking a
+/// field itself. Kept beside the permissions screen it belongs to.
+extension Rights {
+    func level(_ a: Act) -> Role {
+        switch a {
+        case .write: return write
+        case .media: return media
+        case .pin: return pin
+        case .delete: return delete
+        case .kick: return kick
+        case .invite: return invite
+        case .info: return info
+        case .moderate: return moderate
+        case .admins: return admins
         }
     }
 }
@@ -20822,11 +21794,13 @@ struct RightsView: View {
             Panel(tx("Minimum role")) {
                 line(ch.kind == .channel ? tx("Publish posts") : tx("Send messages"), tx("Roles below this level are read only"), r.write) { x, v in x.write = v }
                 line(tx("Send media and stickers"), tx("Photos, files, voice messages, stickers and GIFs"), r.media) { x, v in x.media = v }
+                line(tx("Delete messages"), tx("Delete posts of others"), r.delete) { x, v in x.delete = v }
                 line(tx("Pin messages"), "", r.pin) { x, v in x.pin = v }
                 line(tx("Remove members"), tx("Only people with a lower role can be removed"), r.kick) { x, v in x.kick = v }
                 line(tx("Create invite links"), "", r.invite) { x, v in x.invite = v }
                 line(tx("Moderate content"), tx("Hide content and ban users"), r.moderate) { x, v in x.moderate = v }
                 line(tx("Change info and permissions"), "", r.info) { x, v in x.info = v }
+                line(tx("Add administrators"), tx("Appoint administrators and change their rights"), r.admins) { x, v in x.admins = v }
             }
             .opacity(editable ? 1 : 0.5)
             .allowsHitTesting(editable)
@@ -21307,6 +22281,14 @@ struct RulesOffer: Identifiable {
 extension Chat {
     var autoTrOn: Bool { autoTr ?? false }
     var slowSeconds: Int { rights?.slow ?? 0 }
+    /// Whether the posts of a channel carry the name of their author under the name of the channel.
+    var signedOn: Bool { signed ?? false }
+    /// Comments under the posts of a channel: on unless an administrator turned them off.
+    var commentsEnabled: Bool { commentsOn ?? true }
+    /// Reactions on the messages and the posts: on unless an administrator turned them off.
+    var reactionsEnabled: Bool { reactionsOn ?? true }
+    /// Whether forwarding, copying and saving of the content of this chat are forbidden.
+    var isProtected: Bool { protected ?? false }
 }
 
 // ---------- location ----------
@@ -29095,7 +30077,7 @@ enum MusicSearch {
 
     static func request(_ url: URL, _ headers: [String: String] = [:]) async -> (Data?, Int) {
         var r = URLRequest(url: url)
-        r.timeoutInterval = 7
+        r.timeoutInterval = 5
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         do {
             let (d, resp) = try await URLSession.shared.data(for: r)
@@ -29110,7 +30092,7 @@ enum MusicSearch {
     /// A question asked of one of the interfaces above: the body always carries the client, since the answer is shaped by
     /// which one is asking, and the whole thing goes over POST, as the players of the service do it.
     private static func ask(_ url: String, _ client: [String: Any], _ body: [String: Any],
-                            _ headers: [String: String] = [:], _ timeout: TimeInterval = 20) async -> (Data?, Int) {
+                            _ headers: [String: String] = [:], _ timeout: TimeInterval = 8) async -> (Data?, Int) {
         guard let u = URL(string: url) else { return (nil, -1) }
         var r = URLRequest(url: u)
         r.httpMethod = "POST"
@@ -29396,16 +30378,49 @@ enum MusicSearch {
     }
 
     /// Everything the catalog answers a search with: the songs and the singers, in every page of the answer rather than the
-    /// first twenty rows of it. The catalog gives a token for the rest of the list, and each page is asked for by it, so a
-    /// search for a word that many songs hold is not cut to what fits in one answer.
+    /// first twenty rows of it. The first page of the catalog, the site and the front-ends are asked at the same time:
+    /// whichever answers first with songs is the one this connection lets through, and a service that is blocked or out
+    /// of reach no longer holds the screen for its whole timeout before another way of asking it is given a chance. When
+    /// the catalog won, the rest of its list is asked for with the token of the first page, so nothing is cut short.
     static func find(_ q: String) async -> MusicFound {
-        var found = await catalogAll(q)
-        if !found.isEmpty { return found }
-        let (songs, why) = await site(q)
-        if !songs.isEmpty { return MusicFound(songs: songs) }
-        let (mirror, last) = await mirrorSongs(q)
-        if !mirror.isEmpty { return MusicFound(songs: mirror) }
-        found.why = last ?? why ?? tx("Nothing found")
+        let race: (index: Int, found: MusicFound, token: String?) = await withTaskGroup(of: (Int, MusicFound, String?).self) { group in
+            group.addTask {
+                let (f, t) = await catalogStart(q)
+                return (0, f, t)
+            }
+            group.addTask {
+                let (songs, why) = await site(q)
+                return (1, MusicFound(songs: songs, why: songs.isEmpty ? why : nil), nil)
+            }
+            group.addTask {
+                let (songs, why) = await mirrorSongs(q)
+                return (2, MusicFound(songs: songs, why: songs.isEmpty ? why : nil), nil)
+            }
+            var why: String? = nil
+            for await r in group {
+                if !r.1.isEmpty {
+                    group.cancelAll()
+                    return r
+                }
+                if why == nil { why = r.1.why }
+            }
+            return (-1, MusicFound(why: why ?? tx("Nothing found")), nil)
+        }
+        var found = race.found
+        guard race.index == 0, let start = race.token else { return found }
+        var songs = Set(found.songs.map { $0.id })
+        var artists = Set(found.artists.map { $0.id })
+        var body: [String: Any] = ["continuation": start]
+        for _ in 1..<pages {
+            if Task.isCancelled { break }
+            let (d, code) = await ask(musicAPI + "/youtubei/v1/search?prettyPrint=false", musicClient, body)
+            guard code == 200, let d,
+                  let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+            else { break }
+            collect(root, &found, &songs, &artists)
+            guard let next = more(root) else { break }
+            body = ["continuation": next]
+        }
         return found
     }
 
@@ -29413,25 +30428,22 @@ enum MusicSearch {
     /// going on. Four is what makes a search of a common word long enough to read without a wait between the pages.
     private static let pages = 4
 
-    private static func catalogAll(_ q: String) async -> MusicFound {
+    /// The first page of the catalog: one request that answers both songs and singers, with the token of the rest of
+    /// the list, so the screen already has something to show while the rest is asked for.
+    private static func catalogStart(_ q: String) async -> (MusicFound, String?) {
         var out = MusicFound()
         var songs: Set<String> = []
         var artists: Set<String> = []
-        var body: [String: Any] = ["query": q]
-        for page in 0..<pages {
-            let (d, code) = await ask(musicAPI + "/youtubei/v1/search?prettyPrint=false", musicClient, body)
-            guard code == 200, let d,
-                  let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
-            else {
-                if page == 0 { out.why = failed(code) }
-                break
-            }
-            collect(root, &out, &songs, &artists)
-            guard page < pages - 1, let next = more(root) else { break }
-            body = ["continuation": next]
+        let (d, code) = await ask(musicAPI + "/youtubei/v1/search?prettyPrint=false", musicClient, ["query": q])
+        guard code == 200, let d,
+              let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        else {
+            out.why = failed(code)
+            return (out, nil)
         }
-        if out.isEmpty, out.why == nil { out.why = tx("Nothing found") }
-        return out
+        collect(root, &out, &songs, &artists)
+        if out.isEmpty { out.why = tx("Nothing found") }
+        return (out, more(root))
     }
 
     /// The rows of one page of an answer, put where they belong: a row with a video is a song, a row whose page is an
@@ -29610,56 +30622,68 @@ enum MusicSearch {
     }
 
     /// The songs through a front-end of the site, when both the catalog and the site have refused this connection. An
-    /// instance of Piped and one of Invidious answer a search as well as a song, each in the shape of its own answers.
+    /// instance of Piped and one of Invidious answer a search as well as a song, each in the shape of its own answers,
+    /// and all of them are asked at once: the first that answers with songs wins and the rest are dropped.
     private static func mirrorSongs(_ q: String) async -> ([MusicHit], String?) {
         guard let e = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else { return ([], nil) }
         var ways: [String] = []
         for base in mirrorSearch { ways.append(base + "/search?q=" + e + "&filter=music_songs") }
         for base in mirrorAudio { ways.append(base + "/api/v1/search?q=" + e + "&type=video") }
-        var why: String? = nil
-        for way in ways {
-            guard let u = URL(string: way) else { continue }
-            let (d, code) = await request(u, ["User-Agent": agent])
-            guard code == 200, let d, let root = try? JSONSerialization.jsonObject(with: d)
-            else {
-                why = why ?? failed(code)
-                continue
+        return await withTaskGroup(of: (songs: [MusicHit], why: String?).self) { group in
+            for way in ways {
+                group.addTask { await mirrorSongsOne(way) }
             }
-            var out: [MusicHit] = []
-            if let list = root as? [[String: Any]] {
-                for o in list {
-                    guard let vid = o["videoId"] as? String, !vid.isEmpty,
-                          let title = o["title"] as? String, !title.isEmpty
-                    else { continue }
-                    let length = (o["lengthSeconds"] as? NSNumber)?.doubleValue ?? 0
-                    guard isSong(o, title, length) else { continue }
-                    let thumbs = o["videoThumbnails"] as? [[String: Any]]
-                    let thumb = thumbs?.last?["url"] as? String ?? ""
-                    out.append(MusicHit(id: vid, title: title,
-                                        artist: (o["author"] as? String) ?? "",
-                                        art: bigCover(thumb),
-                                        link: link(vid),
-                                        duration: length))
+            var why: String? = nil
+            for await r in group {
+                if !r.songs.isEmpty {
+                    group.cancelAll()
+                    return (r.songs, nil)
                 }
-            } else if let root = root as? [String: Any], let list = root["items"] as? [[String: Any]] {
-                for o in list {
-                    guard let raw = o["url"] as? String,
-                          let cut = raw.components(separatedBy: "v=").last,
-                          let vid = cut.components(separatedBy: "&").first, !vid.isEmpty,
-                          let title = o["title"] as? String, !title.isEmpty
-                    else { continue }
-                    let length = (o["duration"] as? NSNumber)?.doubleValue ?? 0
-                    guard isSong(o, title, length) else { continue }
-                    out.append(MusicHit(id: vid, title: title,
-                                        artist: (o["uploaderName"] as? String) ?? "",
-                                        art: bigCover((o["thumbnail"] as? String) ?? ""),
-                                        link: link(vid),
-                                        duration: length))
-                }
+                if why == nil { why = r.why }
             }
-            if !out.isEmpty { return (out, nil) }
+            return ([], why)
         }
-        return ([], why)
+    }
+
+    /// One front-end asked for songs: its answer is read into the rows of the app.
+    private static func mirrorSongsOne(_ way: String) async -> (songs: [MusicHit], why: String?) {
+        guard let u = URL(string: way) else { return ([], nil) }
+        let (d, code) = await request(u, ["User-Agent": agent])
+        guard code == 200, let d, let root = try? JSONSerialization.jsonObject(with: d)
+        else { return ([], failed(code)) }
+        var out: [MusicHit] = []
+        if let list = root as? [[String: Any]] {
+            for o in list {
+                guard let vid = o["videoId"] as? String, !vid.isEmpty,
+                      let title = o["title"] as? String, !title.isEmpty
+                else { continue }
+                let length = (o["lengthSeconds"] as? NSNumber)?.doubleValue ?? 0
+                guard isSong(o, title, length) else { continue }
+                let thumbs = o["videoThumbnails"] as? [[String: Any]]
+                let thumb = thumbs?.last?["url"] as? String ?? ""
+                out.append(MusicHit(id: vid, title: title,
+                                    artist: (o["author"] as? String) ?? "",
+                                    art: bigCover(thumb),
+                                    link: link(vid),
+                                    duration: length))
+            }
+        } else if let root = root as? [String: Any], let list = root["items"] as? [[String: Any]] {
+            for o in list {
+                guard let raw = o["url"] as? String,
+                      let cut = raw.components(separatedBy: "v=").last,
+                      let vid = cut.components(separatedBy: "&").first, !vid.isEmpty,
+                      let title = o["title"] as? String, !title.isEmpty
+                else { continue }
+                let length = (o["duration"] as? NSNumber)?.doubleValue ?? 0
+                guard isSong(o, title, length) else { continue }
+                out.append(MusicHit(id: vid, title: title,
+                                    artist: (o["uploaderName"] as? String) ?? "",
+                                    art: bigCover((o["thumbnail"] as? String) ?? ""),
+                                    link: link(vid),
+                                    duration: length))
+            }
+        }
+        return (out, out.isEmpty ? tx("Nothing found") : nil)
     }
 
     /// The second column of a row of the catalog holds the artist, the album and the length together; the artist is what
@@ -29721,20 +30745,47 @@ enum MusicSearch {
     }
 
     /// Front-ends of the site that hand out a song's audio without a key, in both kinds this app speaks to: an instance
-    /// of Piped or of Invidious, whose answers hold the same list of formats.
+    /// of Piped or of Invidious, whose answers hold the same list of formats. More than one, since an instance that is
+    /// asleep or blocked is the usual way a song comes back with nothing, and a request to one is a few milliseconds of
+    /// a race rather than a wait.
     static let mirrorSearch: [String] = [
         "https://pipedapi.ducks.party",
-        "https://api.piped.private.coffee"
+        "https://api.piped.private.coffee",
+        "https://pipedapi.kavin.rocks",
+        "https://pipedapi.adminforge.de",
+        "https://pipedapi.reallyaweso.me",
+        "https://api.piped.yt",
+        "https://pipedapi.nosebs.ru",
+        "https://pipedapi.drgns.space",
+        "https://piped-api.lunar.icu",
+        "https://pipedapi.leptons.xyz"
     ]
     /// A front-end that fetches the audio through its own machine (Invidious does it for a "local" request), which is
     /// the answer when the video host refuses this phone's address outright. More than one, since an instance that is
-    /// asleep is the usual way a song comes back with nothing.
+    /// asleep is the usual way a song comes back with nothing, and the ones that answer most often are asked first.
     static let mirrorAudio: [String] = [
+        "https://yt.chocolatemoo53.com",
+        "https://yewtu.be",
+        "https://invidious.protokolla.fi",
+        "https://invidious.materialio.us",
         "https://invidious.f5.si",
         "https://invidious.nerdvpn.de",
-        "https://yt.chocolatemoo53.com",
         "https://inv.nadeko.net",
-        "https://invidious.private.coffee"
+        "https://invidious.private.coffee",
+        "https://invidious.privacyredirect.com",
+        "https://iv.melmac.space",
+        "https://invidious.reallyaweso.me",
+        "https://invidious.jing.rocks",
+        "https://invidious.perennialte.ch",
+        "https://invidious.adminforge.de",
+        "https://invidious.privacydev.net",
+        "https://invidious.drgns.space",
+        "https://inv.tux.pizza",
+        "https://yt.artemislena.eu",
+        "https://invidious.einfachzocken.eu",
+        "https://invidious.dhusch.de",
+        "https://inv.us.projectsegfau.lt",
+        "https://invidious.lunar.icu"
     ]
 
     /// The headers the video host checks before it hands a file out, in the order they are worth trying. An address is
@@ -29818,8 +30869,11 @@ enum MusicSearch {
             { await audioLinks(vid, phoneClient) },
             { await audioLinks(vid, headsetClient) }
         ]
-        for base in mirrorAudio { ways.append { await mirrorLinks(base + "/api/v1/videos/" + vid + "?local=true") } }
-        for base in mirrorSearch { ways.append { await mirrorLinks(base + "/streams/" + vid) } }
+        // The front-ends are asked in a handful rather than all of them: the rest are still tried as addresses of their
+        // own when the file is fetched, and a request of thirty machines at once for one song is more than a search for
+        // its audio needs.
+        for base in mirrorAudio.prefix(8) { ways.append { await mirrorLinks(base + "/api/v1/videos/" + vid + "?local=true") } }
+        for base in mirrorSearch.prefix(4) { ways.append { await mirrorLinks(base + "/streams/" + vid) } }
         return await withTaskGroup(of: ([URL], String?).self) { group in
             for way in ways { group.addTask { await way() } }
             var why: String? = nil
@@ -29880,9 +30934,11 @@ enum MusicSearch {
     private static let loadLock = NSLock()
     private static var loading: [String: (task: Task<(URL?, String?), Never>, steps: [(Double) -> Void])] = [:]
 
-    /// The audio of a song, fetched in every way there is, best first. A refused address is answered by asking for a
-    /// fresh one, since an address of the video host is made for one client of the service and runs out; the second
-    /// round asks the ways in turn, and one of them usually answers.
+    /// The audio of a song, fetched from every address that could carry it at once and kept from the first one that hands
+    /// over the whole file. The players of the service and the front-ends that pass the audio through their own machines
+    /// are raced against each other, a few addresses of different hosts at a time: a connection where the video host is
+    /// out of reach is answered by a front-end in a couple of seconds rather than after the whole timeout of every address
+    /// the host refused, and a connection where the host answers keeps its speed.
     private static func loadAudio(_ vid: String, _ step: @escaping (Double) -> Void) async -> (URL?, String?) {
         var tried: Set<String> = []
         var why: String? = nil
@@ -29897,50 +30953,35 @@ enum MusicSearch {
                 var ways: [() async -> ([URL], String?)] = [headsetClient, phoneClient].map { cl in { await audioLinks(vid, cl) } }
                 for base in mirrorAudio { ways.append { await mirrorLinks(base + "/api/v1/videos/" + vid + "?local=true") } }
                 for base in mirrorSearch { ways.append { await mirrorLinks(base + "/streams/" + vid) } }
-                var all: [([URL], String?)] = await withTaskGroup(of: (Int, [URL], String?).self) { group in
-                    for (i, way) in ways.enumerated() {
-                        group.addTask {
-                            let r = await way()
-                            return (i, r.0, r.1)
-                        }
+                let all: [([URL], String?)] = await withTaskGroup(of: [([URL], String?)].self) { group in
+                    for way in ways {
+                        group.addTask { [await way()] }
                     }
-                    var got: [(Int, [URL], String?)] = []
-                    for await r in group { got.append(r) }
-                    return got.sorted { $0.0 < $1.0 }.map { ($0.1, $0.2) }
+                    var got: [([URL], String?)] = []
+                    for await r in group { got += r }
+                    return got
                 }
-                // And the front-ends that hand the file over from their own machine, which is the last door.
-                all.append((directMirrors(vid), tx("No audio for this song")))
                 answers = all
             }
-            for (links, e) in answers {
-                if links.isEmpty {
-                    if why == nil { why = e }
-                    continue
-                }
-                // The addresses of one answer are tried in turn, which costs a request each: the host refuses an address
-                // rather than the song, and the next one is another format of the same audio. An address refused as a
-                // client it was not signed for is asked for again as the other one before it is given up on.
-                for link in links where !tried.contains(link.absoluteString) {
+            for (list, e) in answers {
+                if list.isEmpty, why == nil { why = e }
+                // The addresses of a song are asked for in batches of a few hosts at once: the front-ends that hand the
+                // file over from their own machine stand beside the direct addresses of the video host, so whichever
+                // this connection reaches finishes the file first and the rest are dropped.
+                var queue: [URL] = []
+                for l in list + directMirrors(vid) where !tried.contains(l.absoluteString) { queue.append(l) }
+                while !queue.isEmpty {
                     if Task.isCancelled { return (nil, reason(NSURLErrorCancelled)) }
-                    tried.insert(link.absoluteString)
-                    var file: URL? = nil
-                    var code = 0
-                    var fault = 0
-                    for set in headerSets(link) {
-                        let r = await fetchWhole(link, set, step)
-                        file = r.0
-                        code = r.1
-                        fault = r.2
-                        // An address that failed to answer is still an address to leave for the next one, and only a
-                        // phone that is plainly offline ends the whole thing at once.
-                        if file != nil || code == -1 || code != 403 || offline(fault) { break }
+                    var batch: [URL] = []
+                    var hosts: Set<String> = []
+                    for l in queue where batch.count < 3 {
+                        if hosts.insert((l.host ?? "").lowercased()).inserted { batch.append(l) }
                     }
-                    // An answer that is no audio is the same as a refusal: the next address is the one to try.
-                    if let bad = file, MusicStream.isJunk(bad) {
-                        try? FileManager.default.removeItem(at: bad)
-                        file = nil
-                        code = 0
+                    for b in batch {
+                        tried.insert(b.absoluteString)
+                        queue.removeAll { $0 == b }
                     }
+                    let (file, code, fault) = await raceLinks(batch, step)
                     if let file {
                         if let kept = MusicStream.keep(file, vid) { return (kept, nil) }
                         return (file, nil)
@@ -29956,6 +30997,82 @@ enum MusicSearch {
         return (nil, why ?? tx("No audio for this song"))
     }
 
+    /// One address of a song fetched whole, with the status the host answered instead of the audio. An address of the
+    /// video host is made for one client of the service, so an address refused as the client it was not signed for is
+    /// asked for again as the other one before it is given up on. An answer that holds no audio counts as a refusal.
+    private static func fetchLink(_ link: URL, _ step: @escaping (Double) -> Void) async -> (URL?, Int, Int) {
+        var file: URL? = nil
+        var code = 0
+        var fault = 0
+        for set in headerSets(link) {
+            if Task.isCancelled { return (nil, -1, NSURLErrorCancelled) }
+            let r = await fetchWhole(link, set, step)
+            file = r.0
+            code = r.1
+            fault = r.2
+            if file != nil || code == -1 || code != 403 || offline(fault) { break }
+        }
+        if let bad = file, MusicStream.isJunk(bad) {
+            try? FileManager.default.removeItem(at: bad)
+            file = nil
+            code = 0
+        }
+        return (file, code, fault)
+    }
+
+    /// A batch of addresses fetched at the same time: the first that hands over the whole file wins and what the others
+    /// are doing is dropped the moment it does. Progress only moves forward, since the addresses are of the same file.
+    private static func raceLinks(_ links: [URL], _ step: @escaping (Double) -> Void) async -> (URL?, Int, Int) {
+        let meter = HighStep(step)
+        return await withTaskGroup(of: (URL?, Int, Int).self) { group in
+            for l in links { group.addTask { await fetchLink(l, { p in meter.set(p) }) } }
+            var last: (URL?, Int, Int) = (nil, 0, 0)
+            for await r in group {
+                if r.0 != nil || (r.1 == -1 && offline(r.2)) {
+                    group.cancelAll()
+                    return r
+                }
+                last = r
+            }
+            return last
+        }
+    }
+
+    /// An address of the song that this connection can actually reach: every address of the song is asked for its first
+    /// kilobyte at the same time, and the first to answer is the one the player streams from. A direct address that the
+    /// service refuses or this connection cannot reach loses the race instead of holding the player on a timeout.
+    static func streamLink(_ vid: String) async -> (URL, [String: String])? {
+        guard !vid.isEmpty else { return nil }
+        let (links, _) = await audioCandidates(vid)
+        var all: [URL] = []
+        var hosts: Set<String> = []
+        for l in links + directMirrors(vid) where hosts.insert((l.host ?? "").lowercased()).inserted {
+            all.append(l)
+            if all.count >= 4 { break }
+        }
+        guard !all.isEmpty else { return nil }
+        return await withTaskGroup(of: (URL, [String: String])?.self) { group in
+            for l in all {
+                let head = headerSets(l).first ?? [:]
+                group.addTask {
+                    let (f, code, _, _) = await MediaFetcher.shared.get(l, head, range: "bytes=0-1023", timeout: 3)
+                    // A page of a front-end that refuses the request is no audio either: the bytes themselves tell a
+                    // song from the answer of a site that said it had one.
+                    let good = f.map { !MusicStream.isJunk($0) } ?? false
+                    if let f { try? FileManager.default.removeItem(at: f) }
+                    return good && (code == 206 || code == 200) ? (l, head) : nil
+                }
+            }
+            for await r in group {
+                if let r {
+                    group.cancelAll()
+                    return r
+                }
+            }
+            return nil
+        }
+    }
+
     /// A file from the video host, fetched whole. The host gives each connection its own share of what it can send, so
     /// one file asked for in four parts at once comes in a few times faster than the same file over one connection. A
     /// host that answers only whole files, or a share that failed, is asked once for all of it, the way it wants.
@@ -29968,9 +31085,10 @@ enum MusicSearch {
         // carries a range of its own is left alone, since its answer is a share even when the status says nothing of it.
         let shareable = link.absoluteString.range(of: "[?&]range=", options: .regularExpression) == nil
         // An address that carries its own range is asked for as it stands: a range header on top of it is a request the
-        // host did not sign, and one more reason to refuse. So is a front-end that hands a file over through its own
-        // machine, which answers a plain download rather than shares of one.
-        if !shareable || !(link.host ?? "").lowercased().contains("googlevideo.com") {
+        // host did not sign. Every other address is probed, whether it is the video host itself or a front-end that
+        // passes the file through its own machine: a front-end that answers shares of it is fetched in parts as well,
+        // and one that answers only whole files is taken whole from the probe.
+        if !shareable {
             return await one(link, headers, step)
         }
         let clen = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?
@@ -29980,16 +31098,16 @@ enum MusicSearch {
         var total = clen
         var fault = 0
         if clen <= 0 {
-            (probe, code, total, fault) = await MediaFetcher.shared.get(link, headers, range: "bytes=0-0")
+            (probe, code, total, fault) = await MediaFetcher.shared.get(link, headers, range: "bytes=0-0", timeout: 6)
         }
-        if code == 200, let probe, shareable {
+        if code == 200, let probe {
             step(1)
             return (probe, 200, 0)
         }
         if let probe { try? FileManager.default.removeItem(at: probe) }
         // A probe that did not answer says why the file was not fetched, and another try at all of it is not the way to
         // find out: the same failure would come back after another whole request.
-        guard code == 206, total > 250_000, shareable
+        guard code == 206, total > 250_000
         else {
             if code == -1 { return (nil, -1, fault) }
             return await one(link, headers, step)
@@ -30091,7 +31209,7 @@ enum MusicSearch {
     private static func audioLinks(_ vid: String, _ client: [String: Any]) async -> ([URL], String?) {
         let (d, code) = await ask(api + "/youtubei/v1/player?prettyPrint=false", client,
                                  ["videoId": vid, "contentCheckOk": true, "racyCheckOk": true],
-                                 ["User-Agent": agent], 5)
+                                 ["User-Agent": agent], 4)
         guard code == 200, let d,
               let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
         else { return ([], failed(code)) }
@@ -30141,6 +31259,25 @@ final class Meter {
     }
 }
 
+/// How much of a file has come in when a few addresses of the same file are fetched at once: the furthest any of them
+/// has got, which only moves forward, so the bar of a download never runs back when another address starts over.
+final class HighStep {
+    private let lock = NSLock()
+    private var high: Double = 0
+    private let step: (Double) -> Void
+
+    init(_ step: @escaping (Double) -> Void) { self.step = step }
+
+    func set(_ v: Double) {
+        let p = min(max(v, 0), 1)
+        lock.lock()
+        let moved = p > high + 0.002
+        if p > high { high = p }
+        lock.unlock()
+        if moved || p >= 1 { step(p) }
+    }
+}
+
 /// A file fetched from the video host, with how much of it has come in. The session of the library reports no progress
 /// of its own, and a request without the headers of the client its address was made for is refused, so the requests of
 /// the app are handed to a session of its own, whose delegate reports both.
@@ -30158,10 +31295,10 @@ final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
         // A session of the background rather than one of the app: the system keeps a file coming in when the app is behind
         // another one, when the screen is locked and when the app is not running at all, which is what a song downloaded
         // into a pocket needs. A session of the app is suspended with the app, and a download used to stop exactly there.
-        let cfg = URLSessionConfiguration.default
+        let cfg = URLSessionConfiguration.background(withIdentifier: MediaFetcher.identifier)
+        cfg.isDiscretionary = false
+        cfg.sessionSendsLaunchEvents = true
         cfg.waitsForConnectivity = false
-        cfg.urlCache = nil
-        cfg.networkServiceType = .responsiveData
         // Each part of a file is a connection of its own, so as many at once as a song is cut into: sixteen parts of a
         // download are the fast ones, and the two the app keeps for what it browses would have them queue up.
         cfg.httpMaximumConnectionsPerHost = 16
@@ -30181,12 +31318,12 @@ final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
     /// length of the file when the answer says it. A range asks for a share of it only, which is a part of a file. The
     /// last of the four is the fault of a request that never answered, which is what tells a phone that is plainly
     /// offline from one whose host was cut off or timed out.
-    func get(_ link: URL, _ headers: [String: String], range: String? = nil,
+    func get(_ link: URL, _ headers: [String: String], range: String? = nil, timeout: TimeInterval = 10,
              step: @escaping (Double) -> Void = { _ in }) async -> (URL?, Int, Int64, Int) {
         var r = URLRequest(url: link)
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         if let range { r.setValue(range, forHTTPHeaderField: "Range") }
-        r.timeoutInterval = 10
+        r.timeoutInterval = timeout
         let task = session.downloadTask(with: r)
         let key = UUID().uuidString
         task.taskDescription = key
@@ -31597,6 +32734,18 @@ struct ArtistScreen: View {
         err = nil
         Task { @MainActor in
             let (top, list, why) = await MusicSearch.artistSongs(id)
+            if list.isEmpty, !name.isEmpty {
+                // The catalog of the artist is out of reach on this connection: the songs of the singer are found the
+                // way any other search is, through whatever answers, so the page is not left empty without a word.
+                let found = await MusicSearch.find(name)
+                if !found.songs.isEmpty {
+                    popular = Array(found.songs.prefix(12))
+                    all = found.songs
+                    busy = false
+                    err = nil
+                    return
+                }
+            }
             popular = top
             all = list
             busy = false
@@ -31912,8 +33061,8 @@ final class Vibe: ObservableObject {
             t = own
         } else {
             var streaming = false
-            if MusicStream.cached(h.id) == nil, let link = await MusicSearch.audioCandidates(h.id).0.first {
-                MusicStream.remote[h.id] = (link, MusicSearch.headerSets(link).first ?? [:])
+            if MusicStream.cached(h.id) == nil, let link = await MusicSearch.streamLink(h.id) {
+                MusicStream.remote[h.id] = (link: link.0, headers: link.1)
                 streaming = true
             }
             if !streaming {
