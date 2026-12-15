@@ -182,7 +182,9 @@ enum Anim {
 
     // ---- base set (kept 1:1 for existing call sites) ----
     static var fade: Animation { Animation.easeInOut(duration: 0.22) }
-    static var nav: Animation { reduce ? fade : Animation.timingCurve(0.2, 0.8, 0.2, 1.0, duration: 0.42) }
+    static var nav: Animation { reduce ? fade : Animation.timingCurve(0.2, 0.8, 0.2, 1.0, duration: 0.28) }
+    /// Switching a tab: a short ease without a bounce, so the new tab settles at once.
+    static var tab: Animation { reduce ? fade : Animation.timingCurve(0.2, 0.8, 0.2, 1.0, duration: 0.24) }
     static var soft: Animation { reduce ? fade : Animation.spring(response: 0.4, dampingFraction: 0.86) }
     static var pop: Animation { reduce ? fade : Animation.spring(response: 0.34, dampingFraction: 0.72) }
     static var sheet: Animation { reduce ? fade : Animation.spring(response: 0.42, dampingFraction: 0.9) }
@@ -219,12 +221,16 @@ enum Anim {
 /// Transitions that fall back to a plain cross-fade when Reduce Motion is on.
 enum Trans {
     static var sheet: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.move(edge: .bottom) }
-    /// A page opens and closes at once: nothing grows, slides or fades under the finger, so a screen is simply there.
-    static var push: AnyTransition { AnyTransition.identity }
+    /// A page opens with a short fade and a hint of scale, so a screen arrives smoothly without growing out of a control.
+    static var push: AnyTransition {
+        Anim.reduce ? AnyTransition.opacity : AnyTransition.opacity.combined(with: AnyTransition.scale(scale: 0.985))
+    }
     static var slideUp: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.move(edge: .bottom).combined(with: AnyTransition.opacity) }
     static var dropTop: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.move(edge: .top).combined(with: AnyTransition.opacity) }
-    /// Tabs swap in place: no scale and no fade, which is what made the whole screen jump on every switch.
-    static var tab: AnyTransition { AnyTransition.identity }
+    /// Tabs cross-fade with the same hint of scale.
+    static var tab: AnyTransition {
+        Anim.reduce ? AnyTransition.opacity : AnyTransition.opacity.combined(with: AnyTransition.scale(scale: 0.985))
+    }
     static var cover: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.88).combined(with: AnyTransition.opacity) }
     static var row: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.96).combined(with: AnyTransition.opacity) }
     static var swap: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.4).combined(with: AnyTransition.opacity) }
@@ -3770,8 +3776,10 @@ final class AppState: ObservableObject {
     func selectTab(_ i: Int) {
         guard tabOrder.contains(i) else { return }
         if tab != i { Haptic.select() }
-        if split && !path.isEmpty { path = [] }
-        tab = i
+        withAnimation(Anim.tab) {
+            if split && !path.isEmpty { path = [] }
+            tab = i
+        }
     }
 
     /// The window became wide: a chat that was a page of its own becomes the column's selection.
@@ -7359,49 +7367,70 @@ struct SheetFrame<Content: View>: View {
     @Environment(\.m3) var c
     let title: String
     let content: Content
+    /// A sheet the app draws over the screen itself (an overlay of a screen) rather than hands to the system: the rest
+    /// of the screen stays uncovered around it and only the card at its foot is painted.
+    var floating: Bool
     /// How tall the inside of the sheet wants to be. It is measured rather than guessed, so a sheet of tiles that is
     /// taller than the screen scrolls instead of having its last row cut off by the edge.
     @State var need: CGFloat = 0
-    init(_ title: String, @ViewBuilder content: () -> Content) {
+    init(_ title: String, floating: Bool = false, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.floating = floating
         self.content = content()
     }
+
+    func card(_ room: CGFloat) -> some View {
+        VStack(spacing: 12) {
+            Capsule().fill(c.outline).frame(width: 32, height: 4).padding(.top, 8)
+            Text(title).font(F(20, .semibold)).foregroundColor(c.onSurface).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView(.vertical, showsIndicators: false) {
+                content
+                    .background(GeometryReader { inner in
+                        Color.clear.preference(key: SheetNeed.self, value: inner.size.height)
+                    })
+            }
+            // The sheet is as tall as what it holds rather than as tall as the screen: before the inside is measured it
+            // has no height at all, so a menu of three rows no longer opens as a window of empty space with its last
+            // button under the home indicator.
+            .frame(height: need > 0 ? min(need, room) : 1)
+            .animation(Anim.soft, value: need)
+            .scrollDisabled(need <= room)
+            .clipped()
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 18)
+    }
+
     var body: some View {
         GeometryReader { g in
-            let room = max(140, g.size.height - 150)
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                VStack(spacing: 12) {
-                    Capsule().fill(c.outline).frame(width: 32, height: 4).padding(.top, 8)
-                    Text(title).font(F(20, .semibold)).foregroundColor(c.onSurface).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    ScrollView(.vertical, showsIndicators: false) {
-                        content
-                            .background(GeometryReader { inner in
-                                Color.clear.preference(key: SheetNeed.self, value: inner.size.height)
-                            })
-                    }
-                    // The sheet is as tall as what it holds rather than as tall as the screen: before the inside is
-                    // measured it has no height at all, so a menu of three rows no longer opens as a window of empty
-                    // space with its last button under the home indicator.
-                    .frame(height: need > 0 ? min(need, room) : 1)
-                    .animation(Anim.soft, value: need)
-                    .scrollDisabled(need <= room)
-                    .clipped()
+            let room = max(140, g.size.height - 60)
+            if floating {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    card(room)
+                        .background(CornerShape(tl: 28, tr: 28, bl: 0, br: 0).fill(c.surfaceLow).ignoresSafeArea(edges: .bottom))
                 }
-                .padding(.horizontal, 20)
-                .padding(.bottom, 18)
-            }
-            .frame(width: g.size.width, height: g.size.height, alignment: .bottom)
-            // The card is painted from the very top of the sheet down: whatever height the detent has beyond what the
-            // content holds stays the card's own surface, with no uncovered strip of system glass above it.
-            .background(CornerShape(tl: 28, tr: 28, bl: 0, br: 0).fill(c.surfaceLow).ignoresSafeArea(edges: .bottom))
-            .onPreferenceChange(SheetNeed.self) { v in
-                if abs(v - need) > 0.5 { need = v }
+                .frame(width: g.size.width, height: g.size.height)
+                .onPreferenceChange(SheetNeed.self) { v in
+                    if abs(v - need) > 0.5 { need = v }
+                }
+            } else {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    card(room)
+                }
+                .frame(width: g.size.width, height: g.size.height, alignment: .bottom)
+                // The card is painted from the very top of the sheet down: whatever height the detent has beyond what
+                // the content holds stays the card's own surface, with no uncovered strip of system glass above it.
+                .background(CornerShape(tl: 28, tr: 28, bl: 0, br: 0).fill(c.surfaceLow).ignoresSafeArea(edges: .bottom))
+                .onPreferenceChange(SheetNeed.self) { v in
+                    if abs(v - need) > 0.5 { need = v }
+                }
             }
         }
         // A sheet is only as tall as the card it holds and the page behind it stays in sight, rather than the system
         // handing the whole app over to a page of its own with a small card at the foot of it.
-        .presentationDetents([.height(max(need + 170, 240))])
+        .presentationDetents([.height(max(need + 136, 220))])
         .presentationDragIndicator(.hidden)
         .presentationBackground(.clear)
     }
@@ -7550,7 +7579,7 @@ struct AttachSheet: View {
     let group: Bool
     let go: (Int) -> Void
     var body: some View {
-        SheetFrame(tx("Attach")) {
+        SheetFrame(tx("Attach"), floating: true) {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 14) {
                 tile(.photo, tx("Photo or video"), 0)
                 tile(.video, tx("Camera"), 1)
@@ -7590,7 +7619,7 @@ struct SchedSheet: View {
     }
 
     var body: some View {
-        SheetFrame(tx("Schedule message")) {
+        SheetFrame(tx("Schedule message"), floating: true) {
             Text(preview)
                 .font(F(15))
                 .foregroundColor(c.onSurfaceVariant)
@@ -7619,7 +7648,7 @@ struct RemindSheet: View {
     @State var date = Date().addingTimeInterval(3600)
 
     var body: some View {
-        SheetFrame(tx("Remind me")) {
+        SheetFrame(tx("Remind me"), floating: true) {
             Text(preview)
                 .font(F(15))
                 .foregroundColor(c.onSurfaceVariant)
@@ -7650,7 +7679,7 @@ struct TTLSheet: View {
     let close: () -> Void
     let opts = [0, 10, 60, 3600, 86400]
     var body: some View {
-        SheetFrame(tx("Disappearing messages")) {
+        SheetFrame(tx("Disappearing messages"), floating: true) {
             Text(tx("Messages disappear after the chosen time"))
                 .font(F(14))
                 .foregroundColor(c.onSurfaceVariant)
@@ -7687,7 +7716,7 @@ struct ForwardSheet: View {
     let pick: (UUID) -> Void
     var list: [Chat] { st.shownChats.filter { $0.can(.write) } }
     var body: some View {
-        SheetFrame(tx("Forward to")) {
+        SheetFrame(tx("Forward to"), floating: true) {
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(list) { ch in
@@ -7722,7 +7751,7 @@ struct PollSheet: View {
     var clean: [String] { opts.map { $0.text.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
     var ready: Bool { !q.trimmingCharacters(in: .whitespaces).isEmpty && clean.count >= 2 }
     var body: some View {
-        SheetFrame(tx("New poll")) {
+        SheetFrame(tx("New poll"), floating: true) {
             ScrollView {
                 VStack(spacing: 10) {
                     M3Field(label: tx("Question"), text: $q, icon: .poll)
@@ -7766,7 +7795,7 @@ struct ScheduledSheet: View {
     let key: String
     var list: [Sched] { st.sched.filter { $0.key == key }.sorted { $0.at < $1.at } }
     var body: some View {
-        SheetFrame(tx("Scheduled messages")) {
+        SheetFrame(tx("Scheduled messages"), floating: true) {
             if list.isEmpty {
                 Text(tx("No scheduled messages")).font(F(15)).foregroundColor(c.onSurfaceVariant).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
             }
@@ -9680,7 +9709,7 @@ struct PlayerView: View {
                 .ignoresSafeArea()
                 .onTapGesture { withAnimation(Anim.sheet) { queue = false } }
                 .transition(.opacity)
-            SheetFrame(tx("Queue")) {
+            SheetFrame(tx("Queue"), floating: true) {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(pl.order) { t in queueRow(t) }
@@ -10261,71 +10290,24 @@ struct ProfileView: View {
         ZStack(alignment: .top) {
             ScrollView {
                 VStack(spacing: 0) {
-                    // The same page as the one in settings: a banner across the whole width that darkens into the page,
-                    // and the face and the three lines of the account as one row at one level. The handle is not left
-                    // floating under the ring with an arm of empty space above it.
-                    VStack(spacing: 0) {
-                        ZStack(alignment: .bottom) {
-                            ProfileBanner(image: st.banner, video: st.bannerVideo, hue: st.hue)
-                                .frame(height: 210)
-                            LinearGradient(stops: [
-                                .init(color: Color.black.opacity(0.0), location: 0.0),
-                                .init(color: Color.black.opacity(0.10), location: 0.45),
-                                .init(color: Color.black.opacity(0.42), location: 0.80),
-                                .init(color: Color.black.opacity(0.66), location: 1.0)
-                            ], startPoint: .top, endPoint: .bottom)
-                            LinearGradient(colors: [Color.black.opacity(0), c.surface],
-                                           startPoint: .top, endPoint: .bottom)
-                                .frame(height: 54)
-                        }
-                        .frame(height: 210)
-                        .clipped()
-                        .overlay(alignment: .bottomTrailing) {
-                            bannerChips(st.banner != nil, { st.setBanner(nil) })
-                                .padding(.trailing, Sp.l)
-                                .padding(.bottom, Sp.l)
-                        }
-                        HStack(alignment: .center, spacing: Sp.m) {
-                            BlobRing(shape: Blob(rawValue: st.avatar.shape) ?? .cookie12,
-                                     size: 92, gap: 3, band: 3,
-                                     color: c.surface) {
-                                OwnAvatar(size: 92, live: true)
-                            }
-                            .overlay(alignment: .bottomTrailing) {
-                                IconView(ic: .edit, size: 14, color: c.onPrimaryContainer, w: 2.4)
+                    // The same head as the one in settings: a banner across the whole width that darkens into the page,
+                    // and the face and the three lines of the account as one row at one level.
+                    ProfileHead(image: st.banner, video: st.bannerVideo, hue: st.hue,
+                                blob: Blob(rawValue: st.avatar.shape) ?? .cookie12,
+                                name: st.name.isEmpty ? tx("Your name") : st.name,
+                                verified: st.meVerified,
+                                handle: st.username.isEmpty ? st.email : "@" + st.username,
+                                about: st.about,
+                                trailing: AnyView(bannerChips(st.banner != nil, { st.setBanner(nil) })
+                                    .padding(.trailing, Sp.l)
+                                    .padding(.bottom, Sp.l)),
+                                badge: AnyView(IconView(ic: .edit, size: 14, color: c.onPrimaryContainer, w: 2.4)
                                     .frame(width: 30, height: 30)
                                     .background(Circle().fill(c.primaryContainer))
                                     .overlay(Circle().stroke(c.surface, lineWidth: 3))
-                                    .offset(x: 2, y: 1)
-                            }
-                            .onTapGesture { st.push(.avatar) }
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 7) {
-                                    Text(st.name.isEmpty ? tx("Your name") : st.name)
-                                        .font(F(23, .bold))
-                                        .kerning(-0.2)
-                                        .foregroundColor(c.onSurface)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.6)
-                                    if st.meVerified { VerifiedBadge(size: 17) }
-                                }
-                                Text(st.username.isEmpty ? st.email : "@" + st.username)
-                                    .font(F(14, .medium))
-                                    .foregroundColor(c.onSurfaceVariant)
-                                    .lineLimit(1)
-                                if !st.about.isEmpty {
-                                    Text(st.about)
-                                        .font(F(13.5))
-                                        .foregroundColor(c.onSurfaceVariant.opacity(0.85))
-                                        .lineLimit(2)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .padding(.horizontal, Sp.l)
-                        .padding(.top, -44)
-                        Color.clear.frame(height: 16)
+                                    .offset(x: 2, y: 1)),
+                                onFaceTap: { st.push(.avatar) }) {
+                        OwnAvatar(size: 92, live: true)
                     }
                     VStack(spacing: Sp.l) {
                         numbers
@@ -10385,60 +10367,23 @@ struct ProfileView: View {
     }
 
     func header(_ ch: Chat, _ canBanner: Bool) -> some View {
-        let lead: CGFloat = 20 + 112 + 14
-        return VStack(spacing: 0) {
-            ZStack(alignment: .bottomLeading) {
-                ProfileBanner(image: st.chatBanner(ch), video: st.chatBannerVideo(ch), hue: ch.hue)
-                scrim
-                HStack(spacing: 8) {
-                    Text(ch.title)
-                        .font(F(26, .bold))
-                        .foregroundColor(Color.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    if ch.isVerified { VerifiedBadge(size: 20) }
-                    if ch.kind == .direct && ch.online && st.onlineStatus {
-                        Circle().fill(c.primary).frame(width: 12, height: 12)
-                    }
-                }
-                .padding(.leading, lead)
-                .padding(.trailing, 20)
-                .padding(.bottom, 12)
-            }
-            .clipped()
-            .overlay(alignment: .bottomTrailing) {
-                if canBanner {
-                    bannerChips(ch.banner != nil, { st.setChatBanner(ch.id, nil) })
-                        .padding(.trailing, 16)
-                        .padding(.bottom, 56)
-                }
-            }
-            .overlay(alignment: .bottomLeading) {
-                BlobRing(shape: Blob(rawValue: (Int(ch.hue) / 10) % 5) ?? .cookie12,
-                         size: 100, gap: 3, band: 3,
-                         color: c.surface) {
-                    Avatar(name: ch.title, hue: ch.hue, kind: ch.kind, size: 100)
-                        .opacity(st.flyOn ? 0 : 1)
-                        .animation(nil, value: st.flyOn)
-                        .background(FrameProbe(box: st.profileAvatar))
-                }
-                .offset(x: 20, y: 56)
-            }
-            .zIndex(1)
-            /// The avatar hangs 56 below the banner, and this holds exactly that much room: the row under it starts
-            /// past the ring whatever the height of the banner came out as, so the buttons are never under the photo.
-            Color.clear.frame(height: 56)
-            HStack(alignment: .top, spacing: 0) {
-                Color.clear.frame(width: lead, height: 1)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(subtitle(ch, st.onlineStatus)).font(F(14, .medium)).foregroundColor(c.onSurfaceVariant)
-                    if !ch.handle.isEmpty {
-                        Text(ch.handle).font(F(15, .medium)).foregroundColor(c.primary)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(minHeight: 40, alignment: .top)
+        let sub = subtitle(ch, st.onlineStatus)
+        let line = ch.handle.isEmpty ? sub : sub + " · " + ch.handle
+        return ProfileHead(image: st.chatBanner(ch), video: st.chatBannerVideo(ch), hue: ch.hue,
+                           blob: Blob(rawValue: (Int(ch.hue) / 10) % 5) ?? .cookie12,
+                           name: ch.title,
+                           verified: ch.isVerified,
+                           handle: line,
+                           about: ch.aboutShown,
+                           trailing: canBanner
+                               ? AnyView(bannerChips(ch.banner != nil, { st.setChatBanner(ch.id, nil) })
+                                   .padding(.trailing, Sp.l)
+                                   .padding(.bottom, Sp.l))
+                               : nil) {
+            Avatar(name: ch.title, hue: ch.hue, kind: ch.kind, size: 92)
+                .opacity(st.flyOn ? 0 : 1)
+                .animation(nil, value: st.flyOn)
+                .background(FrameProbe(box: st.profileAvatar))
         }
     }
 
@@ -10481,7 +10426,6 @@ struct ProfileView: View {
 
     @ViewBuilder func infoCard(_ ch: Chat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            infoRow(.info, ch.kind == .direct ? tx("Bio") : tx("Description"), ch.aboutShown.isEmpty ? tx("No description") : ch.aboutShown, nil)
             if !ch.handle.isEmpty {
                 infoRow(.at, tx("Username"), ch.handle) {
                     Clipboard.copy(ch.handle)
@@ -12084,6 +12028,9 @@ struct Shell: View {
     @ObservedObject var pl = Player.shared
     @State var drag: CGFloat = 0
     @State var armed = false
+    /// The tabs that were opened, kept mounted under the one on screen so a tab that comes back keeps its place and its
+    /// scroll position instead of being built again from the top.
+    @State var tabsReady: Set<Int> = []
 
     func edge(_ w: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 6, coordinateSpace: .named("shell"))
@@ -12305,17 +12252,37 @@ struct Shell: View {
         .transition(.opacity)
     }
 
-    @ViewBuilder var tabs: some View {
-        ZStack {
-            switch st.tab {
-            case 0: ChatsView().transition(Trans.tab)
-            case 1: NotesView().transition(Trans.tab)
-            case 3: MusicScreen(tab: true).transition(Trans.tab)
-            case 4: ProfileView(id: nil, tab: true).transition(Trans.tab)
-            default: SettingsView().transition(Trans.tab)
+    @ViewBuilder func tabPane(_ t: Int) -> some View {
+        switch t {
+        case 0: ChatsView()
+        case 1: NotesView()
+        case 3: MusicScreen(tab: true)
+        case 4: ProfileView(id: nil, tab: true)
+        default: SettingsView()
+        }
+    }
+
+    /// The tab that is on screen, and the ones that were opened before it, under it in the same stack: a switch is one
+    /// short fade with a hint of scale, and a tab that comes back is where it was left.
+    var tabs: some View {
+        let current: Int = [0, 1, 3, 4].contains(st.tab) ? st.tab : 2
+        let ids = tabsReady.union([current])
+        return ZStack {
+            ForEach(Array(ids).sorted(), id: \.self) { t in
+                let on = t == current
+                tabPane(t)
+                    .opacity(on ? 1 : 0)
+                    .scaleEffect(on ? 1 : 0.985)
+                    .allowsHitTesting(on)
+                    .transition(Trans.tab)
+                    .zIndex(on ? 1 : 0)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: st.tab) { t in
+            let k: Int = [0, 1, 3, 4].contains(t) ? t : 2
+            tabsReady.insert(k)
+        }
     }
 
     /// k = 1 -> screen fully revealed, k = 0 -> screen is buried under the page above it.
@@ -12363,7 +12330,7 @@ struct Shell: View {
             .offset(x: x)
             .opacity(i >= n - 2 ? 1 : 0)
             .allowsHitTesting(top)
-            .transition(.identity)
+            .transition(Trans.push)
             .zIndex(Double(i + 1))
             // Swipe back from the left edge, on every page that has one below it.
             .simultaneousGesture(edge(w), including: top ? GestureMask.all : GestureMask.none)
@@ -15335,7 +15302,7 @@ struct GifLibraryView: View {
     @ViewBuilder func sheetBody(_ s: LibSheet) -> some View {
         switch s {
         case .newGroup:
-            SheetFrame(tx("New group")) {
+            SheetFrame(tx("New group"), floating: true) {
                 M3Field(label: tx("Group name"), text: $name, icon: .folder)
                 M3Button(title: tx("Create"), icon: .check, full: true, enabled: !name.trimmingCharacters(in: .whitespaces).isEmpty) {
                     let id = st.newGifGroup(name.trimmingCharacters(in: .whitespaces))
@@ -15345,7 +15312,7 @@ struct GifLibraryView: View {
                 }
             }
         case .moveTo:
-            SheetFrame(tx("Move to group")) {
+            SheetFrame(tx("Move to group"), floating: true) {
                 ScrollView {
                     VStack(spacing: 0) {
                         act(.close, tx("No group")) {
@@ -15369,7 +15336,7 @@ struct GifLibraryView: View {
                 .frame(maxHeight: 320)
             }
         case .groupMenu(let id):
-            SheetFrame(group?.name ?? "") {
+            SheetFrame(group?.name ?? "", floating: true) {
                 act(.edit, tx("Rename")) {
                     name = group?.name ?? ""
                     withAnimation(Anim.sheet) { sheet = .rename(id) }
@@ -15381,7 +15348,7 @@ struct GifLibraryView: View {
                 }
             }
         case .rename(let id):
-            SheetFrame(tx("Rename")) {
+            SheetFrame(tx("Rename"), floating: true) {
                 M3Field(label: tx("Group name"), text: $name, icon: .folder)
                 M3Button(title: tx("Save"), icon: .check, full: true, enabled: !name.trimmingCharacters(in: .whitespaces).isEmpty) {
                     st.renameGifGroup(id, name.trimmingCharacters(in: .whitespaces))
@@ -23088,7 +23055,7 @@ struct LocationSheet: View {
     }
 
     var body: some View {
-        SheetFrame(tx("Location")) {
+        SheetFrame(tx("Location"), floating: true) {
             ZStack {
                 MapPicker(start: start, target: loc.last?.coordinate, ping: ping, onEnd: { reverse($0) })
                 IconView(ic: .pin, size: 30, color: c.primary, w: 2.4).offset(y: -15).allowsHitTesting(false)
@@ -23726,7 +23693,7 @@ struct SleepSheet: View {
     }
 
     var body: some View {
-        SheetFrame(tx("Sleep timer")) {
+        SheetFrame(tx("Sleep timer"), floating: true) {
             if let e = pl.sleepEnd {
                 TimelineView(.periodic(from: Date(), by: 1)) { _ in
                     Text(tx("Music stops in") + " " + left(e))
@@ -25053,7 +25020,7 @@ struct SendMenuSheet: View {
     }
 
     var body: some View {
-        SheetFrame(tx("Send options")) {
+        SheetFrame(tx("Send options"), floating: true) {
             Text(preview)
                 .font(F(15))
                 .foregroundColor(c.onSurfaceVariant)
@@ -25506,6 +25473,89 @@ struct SettingsCat: Identifiable {
     let keys: String
 }
 
+/// The head every profile in the app opens with: the banner across the whole width, the face hanging over its foot,
+/// and the name, the handle and the words of the account beside the face. Settings, the profile of the account and the
+/// page of a person or a chat all use it, so a profile looks the same wherever it is opened from.
+struct ProfileHead<Face: View>: View {
+    @Environment(\.m3) var c
+    let image: UIImage?
+    let video: URL?
+    let hue: Double
+    let blob: Blob
+    let name: String
+    var verified = false
+    let handle: String
+    var about: String = ""
+    /// What hangs over the foot of the banner on the trailing side (the button that changes its banner).
+    var trailing: AnyView? = nil
+    /// A badge over the face itself (the pencil of the own profile).
+    var badge: AnyView? = nil
+    var onBannerTap: (() -> Void)? = nil
+    var onFaceTap: (() -> Void)? = nil
+    @ViewBuilder let face: () -> Face
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack(alignment: .bottom) {
+                ProfileBanner(image: image, video: video, hue: hue)
+                    .frame(height: 210)
+                // The dark the banner passes into: a smooth run from the picture to the surface of the page, so the
+                // face and the first row of the page sit on something quiet rather than on the middle of a photo.
+                LinearGradient(stops: [
+                    .init(color: Color.black.opacity(0.0), location: 0.0),
+                    .init(color: Color.black.opacity(0.10), location: 0.45),
+                    .init(color: Color.black.opacity(0.42), location: 0.80),
+                    .init(color: Color.black.opacity(0.66), location: 1.0)
+                ], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [Color.black.opacity(0), c.surface], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 54)
+            }
+            .frame(height: 210)
+            .clipped()
+            .contentShape(Rectangle())
+            .onTapGesture { onBannerTap?() }
+            .overlay(alignment: .bottomTrailing) { trailing }
+            HStack(alignment: .center, spacing: Sp.m) {
+                BlobRing(shape: blob, size: 92, gap: 3, band: 3, color: c.surface) {
+                    face()
+                }
+                .overlay(alignment: .bottomTrailing) { badge }
+                .contentShape(Circle())
+                .onTapGesture { onFaceTap?() }
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 7) {
+                        Text(name)
+                            .font(F(23, .bold))
+                            .kerning(-0.2)
+                            .foregroundColor(c.onSurface)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                        if verified { VerifiedBadge(size: 17) }
+                    }
+                    if !handle.isEmpty {
+                        Text(handle)
+                            .font(F(14, .medium))
+                            .foregroundColor(c.onSurfaceVariant)
+                            .lineLimit(1)
+                    }
+                    if !about.isEmpty {
+                        Text(about)
+                            .font(F(13.5))
+                            .foregroundColor(c.onSurfaceVariant.opacity(0.85))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            // The row is pulled up by half the face, so the face hangs over the bottom of the banner and the name sits
+            // at its middle instead of a hand's width above it.
+            .padding(.horizontal, Sp.l)
+            .padding(.top, -44)
+        }
+    }
+}
+
 struct SettingsProfileCard: View {
     @EnvironmentObject var st: AppState
     @ObservedObject var pl = Player.shared
@@ -25566,68 +25616,22 @@ struct SettingsProfileCard: View {
     }
 
     var body: some View {
-        // The banner is the whole width of the screen and the card has no edges of its own. The face and the three lines
-        // of the account are one row on one level: the face hangs half out of the banner and the name, the handle and
-        // the words sit beside it, at the same height, rather than floating above it.
+        // The head of every profile in the app: the banner is the whole width of the screen, the face hangs over its
+        // foot and the name, the handle and the words sit beside it — the same head as on the profile page itself.
         VStack(spacing: 0) {
-            ZStack(alignment: .bottom) {
-                ProfileBanner(image: st.banner, video: st.bannerVideo, hue: st.hue)
-                    .frame(height: 210)
-                // The dark the banner passes into: a smooth run from the picture to the surface of the page, so the face
-                // and the first row of the page sit on something quiet rather than on the middle of a photo.
-                LinearGradient(stops: [
-                    .init(color: Color.black.opacity(0.0), location: 0.0),
-                    .init(color: Color.black.opacity(0.10), location: 0.45),
-                    .init(color: Color.black.opacity(0.42), location: 0.80),
-                    .init(color: Color.black.opacity(0.66), location: 1.0)
-                ], startPoint: .top, endPoint: .bottom)
-                LinearGradient(colors: [Color.black.opacity(0), c.surface],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: 54)
+            ProfileHead(image: st.banner, video: st.bannerVideo, hue: st.hue,
+                        blob: Blob(rawValue: st.avatar.shape) ?? .cookie12,
+                        name: st.name.isEmpty ? tx("Your name") : st.name,
+                        verified: st.meVerified,
+                        handle: handleText,
+                        about: st.about,
+                        onBannerTap: { st.push(.myProfile) },
+                        onFaceTap: { st.push(.myProfile) }) {
+                OwnAvatar(size: 92, live: true)
             }
-            .frame(height: 210)
-            .clipped()
-            .contentShape(Rectangle())
-            .onTapGesture { st.push(.myProfile) }
-            HStack(alignment: .center, spacing: Sp.m) {
-                BlobRing(shape: Blob(rawValue: st.avatar.shape) ?? .cookie12,
-                         size: 92, gap: 3, band: 3,
-                         color: c.surface) {
-                    OwnAvatar(size: 92, live: true)
-                }
-                .onTapGesture { st.push(.myProfile) }
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 7) {
-                        Text(st.name.isEmpty ? tx("Your name") : st.name)
-                            .font(F(23, .bold))
-                            .kerning(-0.2)
-                            .foregroundColor(c.onSurface)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                        if st.meVerified { VerifiedBadge(size: 17) }
-                    }
-                    Text(handleText)
-                        .font(F(14, .medium))
-                        .foregroundColor(c.onSurfaceVariant)
-                        .lineLimit(1)
-                    if !st.about.isEmpty {
-                        Text(st.about)
-                            .font(F(13.5))
-                            .foregroundColor(c.onSurfaceVariant.opacity(0.85))
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            // The row is pulled up by half the face, so the face hangs over the bottom of the banner and the name sits
-            // at its middle instead of a hand's width above it.
-            .padding(.horizontal, Sp.l)
-            .padding(.top, -44)
-            Color.clear.frame(height: 18)
             pill
                 .padding(.horizontal, Sp.l)
-                .padding(.top, Sp.s)
+                .padding(.top, 18)
                 .padding(.bottom, Sp.m)
         }
     }
@@ -25659,48 +25663,15 @@ struct PublicProfileView: View {
     }
 
     var hero: some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .bottomLeading) {
-                ProfileBanner(image: st.banner, video: st.bannerVideo, hue: st.hue)
-                LinearGradient(colors: [Color.black.opacity(0), Color.black.opacity(0.55)],
-                               startPoint: .top, endPoint: .bottom)
-                    .frame(height: 120)
-                HStack(spacing: 8) {
-                    Text(name)
-                        .font(F(26, .bold))
-                        .foregroundColor(Color.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    if st.meVerified { VerifiedBadge(size: 20) }
-                }
-                .padding(.leading, lead)
-                .padding(.trailing, 20)
-                .padding(.bottom, 14)
-            }
-            .clipped()
-            .overlay(alignment: .bottomLeading) {
-                BlobRing(shape: Blob(rawValue: st.avatar.shape) ?? .cookie12,
-                         size: 100, gap: 3, band: 3,
-                         color: c.surface) {
-                    OwnAvatar(size: 100, live: true)
-                }
-                .offset(x: 20, y: 56)
-            }
-            .zIndex(1)
-            // The avatar hangs 56 below the banner, and this holds that room exactly.
-            Color.clear.frame(height: 56)
-            HStack(alignment: .top, spacing: 0) {
-                Color.clear.frame(width: lead, height: 1)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(handle).font(F(15, .medium)).foregroundColor(c.primary).lineLimit(1)
-                    Text(st.about.isEmpty ? tx("No description") : st.about)
-                        .font(F(14))
-                        .foregroundColor(c.onSurfaceVariant)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.trailing, 20)
+        // The same head as the profile of the account in settings: banner, the face over its foot and the three lines
+        // of the account beside it.
+        ProfileHead(image: st.banner, video: st.bannerVideo, hue: st.hue,
+                    blob: Blob(rawValue: st.avatar.shape) ?? .cookie12,
+                    name: name,
+                    verified: st.meVerified,
+                    handle: handle,
+                    about: st.about.isEmpty ? tx("No description") : st.about) {
+            OwnAvatar(size: 92, live: true)
         }
     }
 
