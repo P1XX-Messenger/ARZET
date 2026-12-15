@@ -219,11 +219,12 @@ enum Anim {
 /// Transitions that fall back to a plain cross-fade when Reduce Motion is on.
 enum Trans {
     static var sheet: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.move(edge: .bottom) }
-    static var push: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.move(edge: .trailing) }
+    /// A page opens and closes at once: nothing grows, slides or fades under the finger, so a screen is simply there.
+    static var push: AnyTransition { AnyTransition.identity }
     static var slideUp: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.move(edge: .bottom).combined(with: AnyTransition.opacity) }
     static var dropTop: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.move(edge: .top).combined(with: AnyTransition.opacity) }
-    /// Tabs only cross-fade: any scale here shrinks the whole screen and uncovers the backdrop at the top and bottom.
-    static var tab: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.97).combined(with: AnyTransition.opacity) }
+    /// Tabs swap in place: no scale and no fade, which is what made the whole screen jump on every switch.
+    static var tab: AnyTransition { AnyTransition.identity }
     static var cover: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.88).combined(with: AnyTransition.opacity) }
     static var row: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.96).combined(with: AnyTransition.opacity) }
     static var swap: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.4).combined(with: AnyTransition.opacity) }
@@ -3769,14 +3770,8 @@ final class AppState: ObservableObject {
     func selectTab(_ i: Int) {
         guard tabOrder.contains(i) else { return }
         if tab != i { Haptic.select() }
-        if split && !path.isEmpty {
-            withAnimation(Anim.fade) {
-                path = []
-                tab = i
-            }
-        } else {
-            withAnimation(Anim.fade) { tab = i }
-        }
+        if split && !path.isEmpty { path = [] }
+        tab = i
     }
 
     /// The window became wide: a chat that was a page of its own becomes the column's selection.
@@ -7395,12 +7390,14 @@ struct SheetFrame<Content: View>: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 18)
-                .background(CornerShape(tl: 28, tr: 28, bl: 0, br: 0).fill(c.surfaceLow).ignoresSafeArea(edges: .bottom))
-                .onPreferenceChange(SheetNeed.self) { v in
-                    if abs(v - need) > 0.5 { need = v }
-                }
             }
-            .frame(width: g.size.width, height: g.size.height)
+            .frame(width: g.size.width, height: g.size.height, alignment: .bottom)
+            // The card is painted from the very top of the sheet down: whatever height the detent has beyond what the
+            // content holds stays the card's own surface, with no uncovered strip of system glass above it.
+            .background(CornerShape(tl: 28, tr: 28, bl: 0, br: 0).fill(c.surfaceLow).ignoresSafeArea(edges: .bottom))
+            .onPreferenceChange(SheetNeed.self) { v in
+                if abs(v - need) > 0.5 { need = v }
+            }
         }
         // A sheet is only as tall as the card it holds and the page behind it stays in sight, rather than the system
         // handing the whole app over to a page of its own with a small card at the foot of it.
@@ -12328,7 +12325,7 @@ struct Shell: View {
         let dim: Double = drag == 0 ? 0 : 0.22 * Double(1 - k)
         ZStack {
             c.surface.ignoresSafeArea()
-            tabs.animation(Anim.fade, value: st.tab)
+            tabs
             VStack {
                 Spacer()
                 NavBar()
@@ -12366,9 +12363,7 @@ struct Shell: View {
             .offset(x: x)
             .opacity(i >= n - 2 ? 1 : 0)
             .allowsHitTesting(top)
-            .transition(rm ? AnyTransition.opacity : AnyTransition.modifier(
-                active: GrowMod(t: 0, from: TouchSpot.origin("\(r.id)")),
-                identity: GrowMod(t: 1, from: TouchSpot.origin("\(r.id)"))))
+            .transition(.identity)
             .zIndex(Double(i + 1))
             // Swipe back from the left edge, on every page that has one below it.
             .simultaneousGesture(edge(w), including: top ? GestureMask.all : GestureMask.none)
@@ -16533,11 +16528,10 @@ struct ViewerVideo: View {
     var body: some View {
         ZStack {
             if let k = att.shape {
-                // A video message is seen the way it is saved: the square of white ground with the movie in its shape.
+                // A video message is played in the shape it was recorded with, the same way the bubble of a chat shows it.
                 GeometryReader { g in
                     let side = min(g.size.width, g.size.height)
                     ZStack {
-                        RoundRender.ground
                         if let p = player {
                             PlayerLayerView(player: p)
                                 .frame(width: side, height: side)
@@ -16550,7 +16544,7 @@ struct ViewerVideo: View {
                         }
                     }
                     .frame(width: side, height: side)
-                    .contentShape(Rectangle())
+                    .contentShape(VidShape(k: k))
                     .onTapGesture { toggle() }
                     .frame(width: g.size.width, height: g.size.height)
                 }
@@ -16657,9 +16651,28 @@ enum RoundRender {
 }
 
 /// A video circle leaves the app as a 1:1 movie: the square of white ground with the movie cut to it and masked by the
-/// chosen shape (see `RoundRender`), with the sound of the circle carried along.
+/// chosen shape (see `RoundRender`), with the sound of the circle carried along. Two passes of the system exporter do
+/// it: the first cuts the turned frame to the square, the second lays that square on white and masks it, so what comes
+/// out is what the chat showed.
 enum RoundExport {
     static func square(_ src: URL, _ k: Int) async -> URL? {
+        guard let cut = await cropped(src), let side = await squareSide(cut) else { return nil }
+        defer { try? FileManager.default.removeItem(at: cut) }
+        return await masked(cut, k, side)
+    }
+
+    /// The side of the square of an already cut movie: its own size.
+    private static func squareSide(_ url: URL) async -> CGFloat? {
+        let asset = AVURLAsset(url: url)
+        guard let track = try? await asset.loadTracks(withMediaType: .video).first,
+              let size = try? await track.load(.naturalSize) else { return nil }
+        let side = min(size.width, size.height)
+        return side >= 2 ? side : nil
+    }
+
+    /// The first pass: the movie is turned the way it is shown and the middle of the frame is cut out as a square on
+    /// a side, with its sound carried along by the exporter itself.
+    private static func cropped(_ src: URL) async -> URL? {
         let asset = AVURLAsset(url: src)
         guard let track = try? await asset.loadTracks(withMediaType: .video).first,
               let natural = try? await track.load(.naturalSize),
@@ -16668,25 +16681,19 @@ enum RoundExport {
               dur.seconds.isFinite, dur.seconds > 0
         else { return nil }
         let side = RoundRender.side(natural, turn)
-        guard side >= 2, let maskImage = RoundRender.mask(k, side) else { return nil }
-        let box = CGRect(x: 0, y: 0, width: side, height: side)
+        guard side >= 2 else { return nil }
         let shown = RoundRender.shown(natural, turn)
         let crop = RoundRender.crop(natural, turn, side: side)
-
-        // The movie is cut to the square by the composition itself: the turn of the track, the frame moved so the crop
-        // starts at the corner, and the square rendered at its own size. The sound of the circle comes along.
         let mix = AVMutableComposition()
         guard let vt = mix.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid),
               (try? vt.insertTimeRange(CMTimeRange(start: .zero, duration: dur), of: track, at: .zero)) != nil
         else { return nil }
-        var at: AVCompositionTrack? = nil
         if let sound = try? await asset.loadTracks(withMediaType: .audio).first,
            let ct = mix.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
             let have = (try? await sound.load(.timeRange).duration) ?? dur
             let len = CMTimeCompare(have, dur) < 0 ? have : dur
-            if (try? ct.insertTimeRange(CMTimeRange(start: .zero, duration: len), of: sound, at: .zero)) != nil { at = ct }
+            _ = try? ct.insertTimeRange(CMTimeRange(start: .zero, duration: len), of: sound, at: .zero)
         }
-
         let tf = turn
             .concatenating(CGAffineTransform(translationX: -shown.minX, y: -shown.minY))
             .concatenating(CGAffineTransform(translationX: -crop.minX, y: -crop.minY))
@@ -16700,148 +16707,50 @@ enum RoundExport {
         let fps = (try? await track.load(.nominalFrameRate)) ?? 0
         comp.frameDuration = CMTime(value: 1, timescale: Int32(max(1, min(120, Int((fps > 0 ? fps : 30).rounded())))))
         comp.instructions = [inst]
-
-        guard let reader = try? AVAssetReader(asset: mix) else { return nil }
-        let vout = AVAssetReaderVideoCompositionOutput(videoTracks: [vt], videoSettings: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
-        ])
-        vout.videoComposition = comp
-        vout.alwaysCopiesSampleData = false
-        guard reader.canAdd(vout) else { return nil }
-        reader.add(vout)
-        var aout: AVAssetReaderTrackOutput? = nil
-        if let at {
-            let o = AVAssetReaderTrackOutput(track: at, outputSettings: [
-                AVFormatIDKey: kAudioFormatLinearPCM,
-                AVSampleRateKey: 44100,
-                AVNumberOfChannelsKey: 2,
-                AVLinearPCMBitDepthKey: 16,
-                AVLinearPCMIsFloatKey: false,
-                AVLinearPCMIsBigEndianKey: false,
-                AVLinearPCMIsNonInterleaved: false
-            ])
-            o.alwaysCopiesSampleData = false
-            if reader.canAdd(o) { reader.add(o); aout = o }
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cut_" + UUID().uuidString + ".mp4")
+        try? FileManager.default.removeItem(at: out)
+        guard let ex = AVAssetExportSession(asset: mix, presetName: AVAssetExportPresetHighestQuality) else { return nil }
+        ex.videoComposition = comp
+        ex.outputURL = out
+        ex.outputFileType = .mp4
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            ex.exportAsynchronously { c.resume() }
         }
+        return ex.status == .completed ? out : nil
+    }
 
+    /// The second pass: the square gets the solid white ground and the mask of the chosen shape, drawn with the same
+    /// `VidShape` the chat shows the message with.
+    private static func masked(_ url: URL, _ k: Int, _ side: CGFloat) async -> URL? {
+        guard let maskImage = RoundRender.mask(k, side) else { return nil }
+        let asset = AVURLAsset(url: url)
+        let box = CGRect(x: 0, y: 0, width: side, height: side)
+        let white = CIImage(color: RoundRender.groundCI).cropped(to: box)
+        let mask = CIImage(cgImage: maskImage)
+        let comp = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { req in
+            let frame = req.sourceImage
+            let e = frame.extent
+            let placed = frame.transformed(by: CGAffineTransform(translationX: box.midX - e.midX, y: box.midY - e.midY))
+                .cropped(to: box)
+            let f = CIFilter.blendWithMask()
+            f.inputImage = placed
+            f.backgroundImage = white
+            f.maskImage = mask
+            req.finish(with: (f.outputImage ?? white).cropped(to: box), context: nil)
+        })
+        comp.renderSize = box.size
         let out = FileManager.default.temporaryDirectory
             .appendingPathComponent("circle_" + UUID().uuidString + ".mp4")
         try? FileManager.default.removeItem(at: out)
-        guard let writer = try? AVAssetWriter(outputURL: out, fileType: .mp4) else { return nil }
-        let vin = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: Int(side),
-            AVVideoHeightKey: Int(side),
-            AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: Int(side * side * 5),
-                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel
-            ]
-        ])
-        vin.expectsMediaDataInRealTime = false
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: vin, sourcePixelBufferAttributes: [
-            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferWidthKey as String: Int(side),
-            kCVPixelBufferHeightKey as String: Int(side)
-        ])
-        guard writer.canAdd(vin) else { return nil }
-        writer.add(vin)
-        var ain: AVAssetWriterInput? = nil
-        if aout != nil {
-            let ai = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC,
-                AVSampleRateKey: 44100,
-                AVNumberOfChannelsKey: 2,
-                AVEncoderBitRateKey: 128_000
-            ])
-            ai.expectsMediaDataInRealTime = false
-            if writer.canAdd(ai) { writer.add(ai); ain = ai } else { aout = nil }
+        guard let ex = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else { return nil }
+        ex.videoComposition = comp
+        ex.outputURL = out
+        ex.outputFileType = .mp4
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            ex.exportAsynchronously { c.resume() }
         }
-
-        guard writer.startWriting() else { return nil }
-        writer.startSession(atSourceTime: .zero)
-        guard reader.startReading() else {
-            writer.cancelWriting()
-            try? FileManager.default.removeItem(at: out)
-            return nil
-        }
-
-        let ci = CIContext()
-        let ground = CIImage(color: RoundRender.groundCI).cropped(to: box)
-        let mask = CIImage(cgImage: maskImage)
-        let space = CGColorSpace(name: CGColorSpace.sRGB)
-        // One frame over the white ground: the square the composition rendered, masked by the shape of the message.
-        let paint: (CVPixelBuffer) -> CVPixelBuffer? = { pb in
-            var dst: CVPixelBuffer?
-            if let pool = adaptor.pixelBufferPool {
-                CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &dst)
-            }
-            if dst == nil {
-                let attrs: [String: Any] = [
-                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-                    kCVPixelBufferWidthKey as String: Int(side),
-                    kCVPixelBufferHeightKey as String: Int(side)
-                ]
-                CVPixelBufferCreate(kCFAllocatorDefault, Int(side), Int(side), kCVPixelFormatType_32BGRA,
-                                    attrs as CFDictionary, &dst)
-            }
-            guard let dst else { return nil }
-            let frame = CIImage(cvPixelBuffer: pb).cropped(to: box)
-            let blend = CIFilter(name: "CIBlendWithMask", parameters: [
-                kCIInputImageKey: frame,
-                kCIInputBackgroundImageKey: ground,
-                kCIInputMaskImageKey: mask
-            ])
-            guard let result = blend?.outputImage?.cropped(to: box) else { return nil }
-            ci.render(result, to: dst, bounds: box, colorSpace: space)
-            return dst
-        }
-
-        let finished: Bool = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
-            DispatchQueue.global(qos: .userInitiated).async {
-                var vDone = false
-                var aDone = aout == nil || ain == nil
-                while !vDone || !aDone {
-                    var moved = false
-                    if !vDone, vin.isReadyForMoreMediaData {
-                        if let sb = vout.copyNextSampleBuffer() {
-                            if let pb = CMSampleBufferGetImageBuffer(sb), let buf = paint(pb) {
-                                adaptor.append(buf, withPresentationTime: CMSampleBufferGetPresentationTimeStamp(sb))
-                            }
-                            moved = true
-                        } else {
-                            vDone = true
-                        }
-                    }
-                    if !aDone, let o = aout, let i = ain, i.isReadyForMoreMediaData {
-                        if let sb = o.copyNextSampleBuffer() {
-                            i.append(sb)
-                            moved = true
-                        } else {
-                            aDone = true
-                        }
-                    }
-                    if writer.status == .failed || reader.status == .failed { break }
-                    if !moved { usleep(2000) }
-                }
-                let bad = writer.status == .failed || reader.status == .failed
-                if reader.status == .reading { reader.cancelReading() }
-                if bad {
-                    if writer.status == .writing { writer.cancelWriting() }
-                    cont.resume(returning: false)
-                    return
-                }
-                vin.markAsFinished()
-                ain?.markAsFinished()
-                writer.finishWriting {
-                    cont.resume(returning: writer.status == .completed)
-                }
-            }
-        }
-        guard finished else {
-            try? FileManager.default.removeItem(at: out)
-            return nil
-        }
-        return out
+        return ex.status == .completed ? out : nil
     }
 }
 
@@ -18128,23 +18037,12 @@ struct RoundVideo: View {
 
     var body: some View {
         ZStack {
-            // The square the message lives in: solid white around the mask, the way it is saved and shared.
-            RoundRender.ground
-            Group {
-                if on {
-                    PlayerLayerView(player: rp.player)
-                } else if !att.thumb.isEmpty, let im = Disk.cached(att.thumb) {
-                    Image(uiImage: im).resizable().scaledToFill()
-                } else {
-                    c.surfaceHighest
-                }
-            }
-            .frame(width: size, height: size)
-            .clipShape(VidShape(k: k))
-            if !on {
-                IconView(ic: .play, size: 24, color: Color.white, solid: true)
-                    .frame(width: 50, height: 50)
-                    .background(Circle().fill(Color.black.opacity(0.45)))
+            if on {
+                PlayerLayerView(player: rp.player)
+                    .frame(width: size, height: size)
+                    .clipShape(VidShape(k: k))
+            } else {
+                thumb
             }
             VidShape(k: k)
                 .trim(from: 0, to: on ? CGFloat(rp.progress) : 0)
@@ -18152,8 +18050,24 @@ struct RoundVideo: View {
                 .frame(width: size - 4, height: size - 4)
         }
         .frame(width: size, height: size)
+        .contentShape(VidShape(k: k))
+        .onTapGesture { rp.toggle(att) }
+    }
+
+    @ViewBuilder var thumb: some View {
+        ZStack {
+            if !att.thumb.isEmpty, let im = Disk.cached(att.thumb) {
+                Image(uiImage: im).resizable().scaledToFill().frame(width: size, height: size).clipShape(VidShape(k: k))
+            } else {
+                VidShape(k: k).fill(c.surfaceHighest).frame(width: size, height: size)
+            }
+            IconView(ic: .play, size: 24, color: Color.white, solid: true)
+                .frame(width: 50, height: 50)
+                .background(Circle().fill(Color.black.opacity(0.45)))
+        }
+        .frame(width: size, height: size)
         .overlay(alignment: .bottomLeading) {
-            if !on && att.dur > 0 {
+            if att.dur > 0 {
                 Text(clock(att.dur))
                     .font(F(11, .medium))
                     .foregroundColor(Color.white)
@@ -18163,8 +18077,6 @@ struct RoundVideo: View {
                     .padding(10)
             }
         }
-        .contentShape(VidShape(k: k))
-        .onTapGesture { rp.toggle(att) }
     }
 }
 
@@ -18385,16 +18297,13 @@ struct RoundRecorder: View {
 
     var preview: some View {
         ZStack {
-            // The same square the message is saved in: solid white ground, the camera masked by the chosen shape.
-            RoundRender.ground
             if cam.denied {
-                VidShape(k: shape).fill(c.surfaceHighest)
+                VidShape(k: shape).fill(Color.white.opacity(0.1)).frame(width: side, height: side)
+                Text(tx("Camera access is needed")).font(F(14)).foregroundColor(Color.white).multilineTextAlignment(.center).padding(40)
             } else {
                 CamPreview(session: cam.session)
+                    .frame(width: side, height: side)
                     .clipShape(VidShape(k: shape))
-            }
-            if cam.denied {
-                Text(tx("Camera access is needed")).font(F(14)).foregroundColor(c.onSurface).multilineTextAlignment(.center).padding(40)
             }
             VidShape(k: shape)
                 .trim(from: 0, to: CGFloat(min(cam.secs / RoundCam.maxSecs, 1)))
@@ -18404,7 +18313,6 @@ struct RoundRecorder: View {
                 .stroke(Color.white.opacity(0.25), lineWidth: 2)
                 .frame(width: side + 12, height: side + 12)
         }
-        .frame(width: side, height: side)
         .animation(Anim.soft, value: shape)
     }
 
@@ -30075,9 +29983,9 @@ enum MusicSearch {
     /// The filter of a music search that asks for songs rather than for albums, lists or artists.
     private static let songsFilter = "EgWKAQIIAWoKEAkQChAJEA8QEA%3D%3D"
 
-    static func request(_ url: URL, _ headers: [String: String] = [:]) async -> (Data?, Int) {
+    static func request(_ url: URL, _ headers: [String: String] = [:], timeout: TimeInterval = 5) async -> (Data?, Int) {
         var r = URLRequest(url: url)
-        r.timeoutInterval = 5
+        r.timeoutInterval = timeout
         for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         do {
             let (d, resp) = try await URLSession.shared.data(for: r)
@@ -30231,17 +30139,40 @@ enum MusicSearch {
     /// The bytes of a cover, best size first: a picture the service has nothing bigger of is still kept, so a song
     /// never comes into the library without art. What is kept is the largest that answered, not the first, since a
     /// 1080 picture fills the player and the lock screen while the 120 one a search row was written with is soft there.
+    /// Every address is asked at once and the wait for the best one is bounded: a picture host that is out of reach
+    /// holds the cover back without holding the song, and a cover is never worth a wait of a whole minute.
     static func coverData(_ u: String, _ vid: String = "") async -> Data? {
-        var best: (Int, Data)? = nil
-        for a in coverSources(u, vid) {
-            guard let url = URL(string: a) else { continue }
-            let (d, code) = await request(url, coverHeaders)
-            guard code == 200, let d, d.count > 1200, let im = UIImage(data: d) else { continue }
-            let side = Int(min(im.size.width, im.size.height))
-            if side >= 640 { return d }
-            if best == nil || side > best!.0 { best = (side, d) }
+        let urls = coverSources(u, vid).compactMap { URL(string: $0) }
+        guard !urls.isEmpty else { return nil }
+        return await withTaskGroup(of: (Int, Data?).self) { group in
+            for url in urls {
+                group.addTask {
+                    let (d, code) = await request(url, coverHeaders, timeout: 4)
+                    guard code == 200, let d, d.count > 1200, let im = UIImage(data: d) else { return (0, nil) }
+                    return (Int(min(im.size.width, im.size.height)), d)
+                }
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                return (-1, nil)
+            }
+            var best: (Int, Data)? = nil
+            var left = urls.count
+            for await r in group {
+                if r.0 < 0 { break }
+                left -= 1
+                if let d = r.1 {
+                    if r.0 >= 640 {
+                        group.cancelAll()
+                        return d
+                    }
+                    if best == nil || r.0 > best!.0 { best = (r.0, d) }
+                }
+                if left == 0 { break }
+            }
+            group.cancelAll()
+            return best?.1
         }
-        return best?.1
     }
 
     /// A length written as minutes and seconds, as the catalog writes it.
@@ -30974,7 +30905,7 @@ enum MusicSearch {
                     if Task.isCancelled { return (nil, reason(NSURLErrorCancelled)) }
                     var batch: [URL] = []
                     var hosts: Set<String> = []
-                    for l in queue where batch.count < 3 {
+                    for l in queue where batch.count < 4 {
                         if hosts.insert((l.host ?? "").lowercased()).inserted { batch.append(l) }
                     }
                     for b in batch {
@@ -31292,13 +31223,14 @@ final class MediaFetcher: NSObject, URLSessionDownloadDelegate {
 
     override init() {
         super.init()
-        // A session of the background rather than one of the app: the system keeps a file coming in when the app is behind
-        // another one, when the screen is locked and when the app is not running at all, which is what a song downloaded
-        // into a pocket needs. A session of the app is suspended with the app, and a download used to stop exactly there.
-        let cfg = URLSessionConfiguration.background(withIdentifier: MediaFetcher.identifier)
-        cfg.isDiscretionary = false
-        cfg.sessionSendsLaunchEvents = true
+        // A session of the app rather than of the background one: a background task is handed to the system's daemon and
+        // starts slower, and a song of a few megabytes now comes in a couple of seconds while the app is on screen.
+        // What keeps a download alive after the app is left behind is the background time the download window holds
+        // while its file comes in; a song that was cut off is fetched again on the next launch.
+        let cfg = URLSessionConfiguration.default
         cfg.waitsForConnectivity = false
+        cfg.urlCache = nil
+        cfg.networkServiceType = .responsiveData
         // Each part of a file is a connection of its own, so as many at once as a song is cut into: sixteen parts of a
         // download are the fast ones, and the two the app keeps for what it browses would have them queue up.
         cfg.httpMaximumConnectionsPerHost = 16
@@ -31488,34 +31420,97 @@ enum LyricsWeb {
     /// The words of a song, with the times the database keeps beside them, when it has them: a text with a time on
     /// every line is what the player follows, so the line being sung lights up, and the plain text of the same song is
     /// the stand-in of a record that was never timed. The timed ones come first, since they are worth more.
+    /// The database is asked in several ways at once — by the song and the singer together, by the words of the title
+    /// alone and by what the two make without any fields — because a record is written there under the name the
+    /// service did not use: "Монеточка - Topic" is not the singer of a record, while the songs of the same name are.
     static func find(_ title: String, _ artist: String) async -> [LyricsHit] {
-        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return [] }
-        var comp = URLComponents(string: "https://lrclib.net/api/search")
-        var items = [URLQueryItem(name: "track_name", value: t)]
-        let a = artist.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !a.isEmpty { items.append(URLQueryItem(name: "artist_name", value: a)) }
-        comp?.queryItems = items
-        guard let url = comp?.url else { return [] }
-        let (d, code) = await MusicSearch.request(url, ["User-Agent": "ARZET/1.0 (iOS)"])
-        guard code == 200, let d,
-              let list = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]]
-        else { return [] }
+        let rawTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rawTitle.isEmpty else { return [] }
+        let t = cleanTitle(rawTitle)
+        let a = cleanArtist(artist)
+        var asks: [[URLQueryItem]] = []
+        func add(_ items: [URLQueryItem]) {
+            guard !items.isEmpty, !asks.contains(where: { $0 == items }) else { return }
+            asks.append(items)
+        }
+        if !a.isEmpty {
+            add([URLQueryItem(name: "track_name", value: t), URLQueryItem(name: "artist_name", value: a)])
+            add([URLQueryItem(name: "q", value: t + " " + a)])
+        }
+        add([URLQueryItem(name: "track_name", value: t)])
+        add([URLQueryItem(name: "q", value: t)])
+        let lists = await withTaskGroup(of: [[String: Any]].self) { group in
+            for items in asks { group.addTask { await ask(items) } }
+            var all: [[String: Any]] = []
+            for await list in group { all += list }
+            return all
+        }
+        var seen = Set<Int>()
         var timed: [LyricsHit] = []
         var plain: [LyricsHit] = []
-        for o in list {
+        for o in lists {
             // "syncedLyrics" is the same words as "[01:23.45] a line", which the player of the library reads as times.
             let synced = ((o["syncedLyrics"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let text = synced.isEmpty
                 ? ((o["plainLyrics"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 : synced
             guard !text.isEmpty else { continue }
-            let id = (o["id"] as? NSNumber)?.intValue ?? (timed.count + plain.count)
+            let id = (o["id"] as? NSNumber)?.intValue ?? abs((o["trackName"] as? String ?? t).hashValue)
+            guard seen.insert(id).inserted else { continue }
             let hit = LyricsHit(id: id, title: o["trackName"] as? String ?? t,
                                 artist: o["artistName"] as? String ?? a, text: text, timed: !synced.isEmpty)
             if synced.isEmpty { plain.append(hit) } else { timed.append(hit) }
         }
-        return timed + plain
+        // The record of the very song first: the same title and the same singer is the one that was asked for, the
+        // rest is what else the database keeps under those words.
+        func exact(_ h: LyricsHit) -> Bool {
+            let ht = cleanTitle(h.title).lowercased()
+            let tt = t.lowercased()
+            let titleOK = ht == tt || ht.contains(tt) || tt.contains(ht)
+            let ha = cleanArtist(h.artist).lowercased()
+            let aa = a.lowercased()
+            let artistOK = aa.isEmpty || ha.isEmpty || ha == aa || ha.contains(aa) || aa.contains(ha)
+            return titleOK && artistOK
+        }
+        return timed.filter(exact) + timed.filter { !exact($0) } + plain.filter(exact) + plain.filter { !exact($0) }
+    }
+
+    /// One question to the database; a missed answer is an empty list rather than an error, since another question
+    /// for the same song is asked at the same time.
+    private static func ask(_ items: [URLQueryItem]) async -> [[String: Any]] {
+        var comp = URLComponents(string: "https://lrclib.net/api/search")
+        comp?.queryItems = items
+        guard let url = comp?.url else { return [] }
+        let (d, code) = await MusicSearch.request(url, ["User-Agent": "ARZET/1.0 (iOS)"], timeout: 12)
+        guard code == 200, let d,
+              let list = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]]
+        else { return [] }
+        return list
+    }
+
+    /// The title as a record is named: the service writes its own tails into the name of a song that a video carries,
+    /// and those are not part of the words anyone searches for.
+    static func cleanTitle(_ s: String) -> String {
+        var t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        let tails = [
+            "(Official Video)", "[Official Video]", "(Official Music Video)", "[Official Music Video]",
+            "(Official Audio)", "[Official Audio]", "(Lyric Video)", "[Lyric Video]", "(Lyrics)", "[Lyrics]",
+            "(Audio)", "[Audio]", "(Visualizer)", "(Official)", "(MV)", "| Official Video"
+        ]
+        for tail in tails where t.lowercased().hasSuffix(tail.lowercased()) {
+            t = String(t.dropLast(tail.count)).trimmingCharacters(in: .whitespaces)
+        }
+        return t.isEmpty ? s : t
+    }
+
+    /// The singer as a record is filed: the service adds "- Topic" to the channel of a singer whose songs it keeps,
+    /// which is the name of the channel and not the name of the singer.
+    static func cleanArtist(_ s: String) -> String {
+        var a = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        for tail in [" - Topic", " - Theme", " Topic", " - Official"] where a.lowercased().hasSuffix(tail.lowercased()) {
+            a = String(a.dropLast(tail.count)).trimmingCharacters(in: .whitespaces)
+        }
+        return a
     }
 }
 
@@ -31543,28 +31538,20 @@ extension AppState {
         // under the id of the song that is already there, so the library fills in rather than staying a field of blobs.
         if let i = same {
             let cover = "trk_" + tracks[i].id.uuidString + ".jpg"
-            guard !Disk.exists(cover),
-                  let d = await MusicSearch.coverData(h.art, h.id),
-                  let im = UIImage(data: d),
-                  let j = im.fit(1000).jpegData(compressionQuality: 0.94)
-            else { return tx("Already in the library") }
-            Disk.write(j, cover)
-            return nil
-        }
-        // The cover comes in beside the audio rather than after it, and at the largest size the service answers with,
-        // so a full screen player and the lock screen draw the song at its own resolution and the wait is the audio's.
-        let art = Task { () -> Data? in
-            await MusicSearch.coverData(h.art, h.id)
+            if !Disk.exists(cover) {
+                let art = h.art
+                let vid = h.id
+                Task.detached(priority: .utility) {
+                    guard let d = await MusicSearch.coverData(art, vid), let im = UIImage(data: d),
+                          let j = im.fit(1000).jpegData(compressionQuality: 0.94) else { return }
+                    Disk.write(j, cover)
+                }
+            }
+            return tx("Already in the library")
         }
         let (src, why) = await MusicSearch.audioFile(h.id, step)
-        if Task.isCancelled {
-            art.cancel()
-            return tx("The download was interrupted")
-        }
-        guard let src else {
-            art.cancel()
-            return why ?? tx("No audio for this song")
-        }
+        if Task.isCancelled { return tx("The download was interrupted") }
+        guard let src else { return why ?? tx("No audio for this song") }
         let id = UUID()
         let file = "trk_" + id.uuidString + ".m4a"
         let dest = Disk.url(file)
@@ -31572,7 +31559,6 @@ extension AppState {
             try FileManager.default.copyItem(at: src, to: dest)
         } catch {
             Disk.remove(file)
-            art.cancel()
             return tx("Service error")
         }
         // A file the engine cannot read is written again as one it can, and a song neither player can play is not added
@@ -31580,18 +31566,25 @@ extension AppState {
         await Audio.settle(dest)
         guard await Audio.playable(dest) else {
             Disk.remove(file)
-            art.cancel()
             return tx("This song cannot be played here")
-        }
-        if let d = await art.value, let im = UIImage(data: d),
-           let j = im.fit(1000).jpegData(compressionQuality: 0.94) {
-            Disk.write(j, "trk_" + id.uuidString + ".jpg")
         }
         let meta = await Meta.read(dest, h.title)
         let t = Track(id: id, title: h.title, artist: h.artist, file: file,
                        duration: meta.duration > 0 ? meta.duration : h.duration,
                        hue: Double(Int.random(in: 0..<36) * 10))
         withAnimation(Anim.soft) { tracks.append(t) }
+        // The cover comes in beside the song rather than holding it back: the row gets its picture as soon as the
+        // host answers, and a song that is already playable is in the library at once.
+        let cover = "trk_" + id.uuidString + ".jpg"
+        let art = h.art
+        let vid = h.id
+        let songID = id
+        Task { @MainActor in
+            guard let d = await MusicSearch.coverData(art, vid), let im = UIImage(data: d),
+                  let j = im.fit(1000).jpegData(compressionQuality: 0.94) else { return }
+            Disk.write(j, cover)
+            if let k = tracks.firstIndex(where: { $0.id == songID }) { tracks[k] = tracks[k] }
+        }
         return nil
     }
 
@@ -33090,9 +33083,12 @@ final class Vibe: ObservableObject {
         why = nil
         loading = false
         if MusicStream.remote[h.id] != nil, MusicStream.cached(h.id) == nil {
-            // Keep the file coming for likes and replays; if the stream was refused, play it once it lands.
+            // Keep the file coming for likes and replays; if the stream was refused, play it once it lands. The
+            // background time keeps the last seconds of the file coming when the app is left behind.
             let song = t
             Task { @MainActor in
+                let hold = UIApplication.shared.beginBackgroundTask(withName: "vibe")
+                defer { UIApplication.shared.endBackgroundTask(hold) }
                 guard await MusicSearch.audioFile(h.id).0 != nil else { return }
                 if curID == song.id, Player.shared.why != nil { Player.shared.play(song) }
             }
@@ -33125,7 +33121,11 @@ final class Vibe: ObservableObject {
 
     private func prefetch() {
         for h in songs.prefix(2) {
-            Task.detached(priority: .utility) { _ = await MusicSearch.audioFile(h.id) }
+            Task.detached(priority: .utility) {
+                let hold = await MainActor.run { UIApplication.shared.beginBackgroundTask(withName: "vibe.prefetch") }
+                _ = await MusicSearch.audioFile(h.id)
+                await MainActor.run { UIApplication.shared.endBackgroundTask(hold) }
+            }
         }
     }
 
@@ -33149,11 +33149,19 @@ final class Vibe: ObservableObject {
         return songs.remove(at: songs.firstIndex { MusicStream.cached($0.id) != nil } ?? 0)
     }
 
+    /// A singer's name without the service's own tails ("- Topic"), in the one spelling the taste is kept in.
+    static func artistKey(_ a: String) -> String {
+        var s = a.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        for tail in [" - topic", " - theme", " topic"] where s.hasSuffix(tail) { s = String(s.dropLast(tail.count)) }
+        return s.trimmingCharacters(in: .whitespaces)
+    }
+
     @MainActor
     func like(_ h: MusicHit, _ st: AppState) {
         liked.insert(Vibe.key(h))
         disliked.remove(Vibe.key(h))
-        if !h.artist.isEmpty { taste[h.artist.lowercased(), default: 0] += 1 }
+        let a = Vibe.artistKey(h.artist)
+        if !a.isEmpty { taste[a, default: 0] += 3 }
         save()
         drop(h)
         if let t = st.temps.first(where: { $0.title == h.title && $0.artist == h.artist }) {
@@ -33164,6 +33172,8 @@ final class Vibe: ObservableObject {
                 else { return }
                 var kept = t
                 kept.file = name
+                let meta = await Meta.read(Disk.url(name), h.title)
+                if meta.duration > 0 { kept.duration = meta.duration }
                 st.temps.removeAll { $0.id == t.id }
                 st.tracks.append(kept)
             }
@@ -33177,9 +33187,9 @@ final class Vibe: ObservableObject {
     func dislike(_ h: MusicHit, _ st: AppState) {
         disliked.insert(Vibe.key(h))
         liked.remove(Vibe.key(h))
-        if !h.artist.isEmpty {
-            let a = h.artist.lowercased()
-            let n = max(0, (taste[a] ?? 1) - 1)
+        let a = Vibe.artistKey(h.artist)
+        if !a.isEmpty {
+            let n = max(0, (taste[a] ?? 3) - 3)
             if n == 0 { taste[a] = nil } else { taste[a] = n }
         }
         save()
@@ -33240,30 +33250,56 @@ final class Vibe: ObservableObject {
         let lang = cfg[1] == 1 ? " на русском" : ""
         let popular = en ? ["top hits", "popular songs", "viral hits"] : ["популярные песни", "хиты 2026", "топ чарт"]
         let fresh = en ? ["new indie", "underrated songs", "new music"] : ["инди новинки", "новая музыка", "новинки недели"]
-        var queries: [String]
-        switch cfg[0] {
-        case 1: queries = fresh
-        case 2: queries = popular
-        default: queries = wave(st).filter { $0 != "song" }
+        var found: [MusicHit] = []
+        if cfg[0] == 0 {
+            // My taste: the songs come from the singers the listener actually listens to and likes — the whole list of
+            // each of them, rather than a word search that happens to mention their name — so the wave is their music
+            // and not strangers with a similar name.
+            let names = wave(st)
+            found = await withTaskGroup(of: [MusicHit].self) { group in
+                for a in names.prefix(3) { group.addTask { await Vibe.seed(a, true) } }
+                var all: [MusicHit] = []
+                // Enough to start the wave at once: the rest of the singers fill it while the first song plays.
+                for await list in group {
+                    all += list
+                    if all.count >= 10 { group.cancelAll(); break }
+                }
+                return all
+            }
+            if found.isEmpty { found = await Vibe.collect(names.map { $0 + mood + lang }) }
+        } else {
+            let queries = (cfg[0] == 1 ? fresh : popular).map { $0 + mood + lang }
+            found = await Vibe.collect(queries)
+            if found.isEmpty { found = await Vibe.collect(popular) }
         }
-        queries = queries.map { cfg[0] == 0 ? $0 : $0 + mood + lang }
-        if cfg[0] == 0, !(mood + lang).isEmpty || en { queries.append((en ? "songs" : "песни") + mood + lang) }
-        var found = await Vibe.collect(queries)
-        if found.isEmpty { found = await Vibe.collect(popular) }
         guard g == gen else { return }
-        let own = Set(st.tracks.map { $0.artist.lowercased() })
+        let own = Set(st.tracks.map { Vibe.artistKey($0.artist) })
+        // A singer the listener turned down a song of is not handed back with another one.
+        let offArtists = Set(disliked.compactMap { k in
+            k.split(separator: "·").last.map { Vibe.artistKey(String($0)) }
+        })
         var ids: Set<String> = []
         let pool = found.shuffled().filter {
-            !disliked.contains(Vibe.key($0)) && track($0, st) == nil && ids.insert($0.id).inserted
+            let a = Vibe.artistKey($0.artist)
+            return !disliked.contains(Vibe.key($0)) && !offArtists.contains(a) && track($0, st) == nil && ids.insert($0.id).inserted
         }
         var out = pool.filter {
-            !seen.contains(Vibe.key($0)) && !liked.contains(Vibe.key($0)) && !(cfg[0] == 1 && own.contains($0.artist.lowercased()))
+            !seen.contains(Vibe.key($0)) && !liked.contains(Vibe.key($0)) && !(cfg[0] == 1 && own.contains(Vibe.artistKey($0.artist)))
         }
         // Everything was heard already: old songs are better than silence.
         if out.isEmpty {
             seen.removeAll()
             out = pool
         }
+        // The singers the listener listens to most come first, and within one singer the order is a draw, so the wave
+        // is never the same list twice.
+        let score = affinity(st)
+        out = out.enumerated().sorted { x, y in
+            let sx = score[Vibe.artistKey(x.element.artist)] ?? 0
+            let sy = score[Vibe.artistKey(y.element.artist)] ?? 0
+            if sx != sy { return sx > sy }
+            return x.offset < y.offset
+        }.map(\.element)
         out = Array(out.prefix(24))
         guard !out.isEmpty else {
             if songs.isEmpty { why = tx("Nothing found") }
@@ -33283,16 +33319,30 @@ final class Vibe: ObservableObject {
         }
     }
 
-    /// Artists are drawn by weight: each song in the library counts once, each like counts three times.
-    private func wave(_ st: AppState) -> [String] {
+    /// How much a singer means to the listener: every song of theirs in the library counts once, every liked song
+    /// three times and every song of the wave they kept listening to once more.
+    private func affinity(_ st: AppState) -> [String: Int] {
         var score: [String: Int] = [:]
         for t in st.tracks where !t.artist.isEmpty && t.artist.count < 60 {
-            score[t.artist.lowercased(), default: 0] += 1
+            score[Vibe.artistKey(t.artist), default: 0] += 1
         }
-        for (a, n) in taste where n > 0 && !a.isEmpty { score[a, default: 0] += n * 3 }
+        for (a, n) in taste where n > 0 && !a.isEmpty { score[Vibe.artistKey(a), default: 0] += n * 3 }
+        for h in history where !h.artist.isEmpty { score[Vibe.artistKey(h.artist), default: 0] += 1 }
+        return score
+    }
+
+    /// The singers the wave is made of, drawn by weight from what the listener listens to and likes; a singer whose
+    /// song was turned down is never drawn again.
+    private func wave(_ st: AppState) -> [String] {
+        var score = affinity(st)
+        for k in disliked {
+            if let a = k.split(separator: "·").last { score[Vibe.artistKey(String(a))] = nil }
+        }
         var names: [String] = []
         while names.count < 3, !score.isEmpty {
-            var roll = Int.random(in: 0..<score.values.reduce(0, +))
+            let total = score.values.reduce(0, +)
+            guard total > 0 else { break }
+            var roll = Int.random(in: 0..<total)
             for (a, n) in score {
                 roll -= n
                 if roll < 0 {
@@ -33307,14 +33357,50 @@ final class Vibe: ObservableObject {
 
     private static func seed(_ s: String, _ deep: Bool) async -> [MusicHit] {
         let found = await MusicSearch.find(s)
-        guard deep else {
-            return found.songs.count > 12 ? Array(found.songs.shuffled().prefix(12)) : found.songs
+        let key = Vibe.artistKey(s)
+        // A search by a name also hands over covers and namesakes: only the songs of the singer asked for are kept.
+        func mine(_ list: [MusicHit]) -> [MusicHit] {
+            list.filter { h in
+                let a = Vibe.artistKey(h.artist)
+                return !a.isEmpty && (a.contains(key) || key.contains(a))
+            }
         }
-        let a = found.artists.first { $0.name.caseInsensitiveCompare(s) == .orderedSame } ?? found.artists.first
-        guard let a else { return found.songs.count > 12 ? Array(found.songs.shuffled().prefix(12)) : found.songs }
-        let (top, all, _) = await MusicSearch.artistSongs(a.id)
-        let list = all.isEmpty ? top : all
-        return list.count > 20 ? Array(list.shuffled().prefix(20)) : list
+        let own = mine(found.songs)
+        let loose = own.isEmpty ? found.songs : own
+        guard deep else {
+            return loose.count > 12 ? Array(loose.shuffled().prefix(12)) : loose
+        }
+        let a = found.artists.first { $0.name.caseInsensitiveCompare(s) == .orderedSame }
+            ?? found.artists.first { h in
+                let n = Vibe.artistKey(h.name)
+                return !n.isEmpty && (n.contains(key) || key.contains(n))
+            }
+            ?? found.artists.first
+        guard let a else { return loose.count > 12 ? Array(loose.shuffled().prefix(12)) : loose }
+        // The whole list of the singer is asked for, but not waited on forever: an answer of the catalog that is slow
+        // or out of reach leaves the songs that the search itself found of the same singer.
+        let deep: [MusicHit]? = await withTaskGroup(of: [MusicHit]?.self) { group -> [MusicHit]? in
+            group.addTask {
+                let (top, all, _) = await MusicSearch.artistSongs(a.id)
+                let list = all.isEmpty ? top : all
+                return list.isEmpty ? nil : list
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 3_500_000_000)
+                return nil
+            }
+            for await r in group {
+                if let r {
+                    group.cancelAll()
+                    return r
+                }
+            }
+            return nil
+        }
+        let list = deep ?? loose
+        let mineOnes = mine(list)
+        let out = mineOnes.isEmpty ? list : mineOnes
+        return out.count > 20 ? Array(out.shuffled().prefix(20)) : out
     }
 }
 
