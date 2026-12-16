@@ -1530,7 +1530,17 @@ enum Tr {
         "Group color": "Цвет группы",
         "Channel permissions": "Права канала",
         "Protection": "Защита",
-        "Own rights": "Свои права"
+        "Own rights": "Свои права",
+        "Found": "Найдено",
+        "Try another word": "Попробуйте другое слово",
+        "Theme, color, language, text and bubbles": "Тема, цвет, язык, текст и пузыри",
+        "Folders, archive, templates and translation": "Папки, архив, шаблоны и перевод",
+        "Wallpaper, GIF, stickers and video shape": "Обои, GIF, стикеры и форма видео",
+        "Private chats, groups and channels": "Личные чаты, группы и каналы",
+        "Lock, sessions and hidden chats": "Блокировка, сеансы и скрытые чаты",
+        "Cache, memory and data": "Кэш, память и данные",
+        "My code, scanner and links": "Мой QR-код, сканер и ссылки",
+        "Profile, backup and sign out": "Профиль, резервная копия и выход"
     ]
 
     static let ru: [String: String] = ruBase
@@ -5038,49 +5048,101 @@ struct NavBar: View {
     @Environment(\.m3) var c
     @Namespace var ns
     var unread: Int { st.activeChats.filter { !$0.muted }.reduce(0) { $0 + $1.unread } }
+    /// The tab the pill marks: a tab that is no longer in the bar follows the first one rather than leaving no tab selected.
+    var current: Int { st.tabOrder.contains(st.tab) ? st.tab : (st.tabOrder.first ?? 0) }
+
+    func badge(_ n: Int) -> some View {
+        Text(n > 99 ? "99+" : "\(n)")
+            .font(F(10, .bold))
+            .foregroundColor(c.onError)
+            .modifier(NumText(value: Double(n)))
+            .padding(.horizontal, 5)
+            .frame(minWidth: 17, minHeight: 17)
+            .background(Capsule().fill(c.error))
+            .offset(x: 10, y: -7)
+            .transition(Trans.pop(0.4))
+    }
+
+    /// A tab of the dock: the active one is a wide pill with its icon and, when there is room and the bar is not
+    /// compact, its name; the others are large icons alone, so the dock has a clear centre and a comfortable
+    /// target for every tab.
+    @ViewBuilder func item(_ t: Int, _ compact: Bool, _ labeled: Bool, _ h: CGFloat) -> some View {
+        let on = t == current
+        let title: String = tx(TabMeta.title(t))
+        let pillW: CGFloat? = labeled ? nil : 46
+        let pillH: CGFloat = labeled ? h : 46
+        let minW: CGFloat? = (labeled || on) ? nil : 40
+        let wide: Bool = on && labeled
+        Button {
+            st.selectTab(t)
+        } label: {
+            HStack(spacing: 6) {
+                IconView(ic: TabMeta.icon(t), size: on && !labeled ? 24 : 22,
+                         color: on ? (labeled ? c.onSecondaryContainer : c.onPrimaryContainer) : c.onSurfaceVariant,
+                         w: on ? (labeled ? 2.2 : 2.4) : 2)
+                    .overlay(alignment: .topTrailing) {
+                        if t == 0 && unread > 0 { badge(unread) }
+                    }
+                if wide {
+                    Text(title)
+                        .font(F(13, .semibold))
+                        .foregroundColor(c.onSecondaryContainer)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .transition(.opacity)
+                }
+            }
+            .padding(.horizontal, wide ? 12 : 0)
+            .frame(height: h)
+            .frame(maxWidth: wide ? nil : .infinity)
+            .frame(minWidth: minW)
+            .background {
+                if on {
+                    Capsule(style: .continuous)
+                        .fill(labeled ? c.secondaryContainer : c.primaryContainer)
+                        .frame(width: pillW, height: pillH)
+                        .matchedGeometryEffect(id: "pill", in: ns)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(Press(scale: 0.93, feel: false))
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(t == 0 && unread > 0 ? Text("\(unread)") : Text(""))
+        .accessibilityAddTraits(on ? AccessibilityTraits.isSelected : AccessibilityTraits())
+    }
+
     var body: some View {
         let compact: Bool = st.tabCompact
-        HStack(spacing: 0) {
-            ForEach(st.tabOrder, id: \.self) { t in
-                let on = st.tab == t
-                VStack(spacing: compact ? 0 : 3) {
-                    ZStack {
-                        if on {
-                            Capsule().fill(c.secondaryContainer).frame(maxWidth: compact ? 52 : 58).frame(height: compact ? 34 : 32).matchedGeometryEffect(id: "pill", in: ns)
-                        }
-                        IconView(ic: TabMeta.icon(t), size: 22, color: on ? c.onSecondaryContainer : c.onSurfaceVariant, w: 2.2)
-                        if t == 0 && unread > 0 {
-                            Text(unread > 99 ? "99+" : "\(unread)")
-                                .font(F(10, .bold))
-                                .foregroundColor(c.onError)
-                                .modifier(NumText(value: Double(unread)))
-                                .padding(.horizontal, 5)
-                                .frame(minWidth: 16, minHeight: 16)
-                                .background(Capsule().fill(c.error))
-                                .offset(x: 15, y: -9)
-                                .transition(Trans.pop(0.4))
-                        }
-                    }
-                    .frame(maxWidth: 60)
-                    .frame(height: compact ? 34 : 32)
-                    .animation(Anim.bouncy, value: unread)
-                    if !compact {
-                        Text(tx(TabMeta.title(t))).font(F(10.5, on ? .semibold : .medium)).foregroundColor(on ? c.onSurface : c.onSurfaceVariant).lineLimit(1).minimumScaleFactor(0.8)
-                    }
+        let h: CGFloat = compact ? 50 : 54
+        let vpad: CGFloat = compact ? 5 : 7
+        let rad: CGFloat = compact ? 32 : 34
+        GeometryReader { g in
+            // The name in the pill is dropped when the dock is too narrow for it (a five-tab bar in a Split View
+            // column): the pill then keeps its shape around the icon and every tab keeps its full target.
+            let n: CGFloat = CGFloat(max(st.tabOrder.count, 1))
+            let labeled: Bool = !compact && g.size.width >= 136 + max(n - 1, 0) * 44
+            HStack(spacing: 4) {
+                ForEach(st.tabOrder, id: \.self) { t in
+                    item(t, compact, labeled, h)
                 }
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture { st.selectTab(t) }
             }
+            .padding(.horizontal, 6)
+            .padding(.vertical, vpad)
+            .background(
+                RoundedRectangle(cornerRadius: rad, style: .continuous)
+                    .fill(c.surfaceHigh)
+                    .overlay(RoundedRectangle(cornerRadius: rad, style: .continuous).stroke(c.outlineVariant.opacity(c.dark ? 0.5 : 0.45), lineWidth: 1))
+            )
+            .shadow(color: Color.black.opacity(c.dark ? 0.55 : 0.16), radius: 22, x: 0, y: 8)
         }
-        .padding(.vertical, compact ? 7 : 8)
-        .padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: compact ? Rad.xl : 30, style: .continuous).fill(c.surfaceHigh))
-        .shadow(color: Color.black.opacity(c.dark ? 0.4 : 0.12), radius: 14, x: 0, y: 4)
-        .padding(.horizontal, compact ? 28 : 16)
+        .frame(height: h + vpad * 2)
+        .padding(.horizontal, compact ? 34 : 14)
         .padding(.bottom, Sp.s)
+        .animation(Anim.expressive, value: st.tab)
         .animation(Anim.expressive, value: compact)
         .animation(Anim.expressive, value: st.tabOrder)
+        .animation(Anim.bouncy, value: unread)
     }
 }
 
@@ -25468,9 +25530,18 @@ struct DueSheet: View {
 struct SettingsCat: Identifiable {
     let id: Int
     let title: String
+    let sub: String
     let ic: Ic
     let hue: Double
     let keys: String
+}
+
+/// A heading of the settings page and the categories under it, so the hub reads as a few clear groups rather than
+/// as one long set of equal tiles.
+struct SettingsGroup: Identifiable {
+    let id: Int
+    let title: String
+    let cats: [Int]
 }
 
 /// The head every profile in the app opens with: the banner across the whole width, the face hanging over its foot,
@@ -25812,17 +25883,25 @@ struct SettingsView: View {
     @State var disk: Int64 = 0
 
     static let cats: [SettingsCat] = [
-        SettingsCat(id: 0, title: "Appearance and language", ic: .brush, hue: 255, keys: "theme dark light color seed text size language emoji bubble bubbles navigation bar tabs тема темная светлая цвет размер текста язык эмодзи пузыри пузырь нижняя панель вкладки оформление"),
-        SettingsCat(id: 1, title: "Chats and translation", ic: .folder, hue: 160, keys: "folders archive templates quick replies translate voice chats папки архив шаблоны быстрые ответы перевод голос чаты"),
-        SettingsCat(id: 2, title: "Media and stickers", ic: .sticker, hue: 290, keys: "wallpaper gif stickers video message shape media обои стикеры гиф видеосообщение медиа"),
-        SettingsCat(id: 3, title: "Notifications", ic: .bell, hue: 45, keys: "notifications sound groups channels private уведомления звук группы каналы личные"),
-        SettingsCat(id: 4, title: "Privacy and security", ic: .shield, hue: 200, keys: "privacy security lock sessions blocked read receipts online anti-spy конфиденциальность защита блокировка сеансы заблокированные статус"),
-        SettingsCat(id: 5, title: "Storage and statistics", ic: .poll, hue: 15, keys: "storage cache statistics memory data хранилище кэш статистика память данные"),
-        SettingsCat(id: 6, title: "QR code and invites", ic: .qr, hue: 140, keys: "qr scan invite link join код сканер приглашения ссылка вход"),
-        SettingsCat(id: 7, title: "Account and rules", ic: .person, hue: 250, keys: "account email profile verification rules sign out delete аккаунт почта профиль подтверждение правила выйти удалить")
+        SettingsCat(id: 0, title: "Appearance and language", sub: "Theme, color, language, text and bubbles", ic: .brush, hue: 255, keys: "theme dark light color seed text size language emoji bubble bubbles navigation bar tabs тема темная светлая цвет размер текста язык эмодзи пузыри пузырь нижняя панель вкладки оформление внешний вид"),
+        SettingsCat(id: 1, title: "Chats and translation", sub: "Folders, archive, templates and translation", ic: .folder, hue: 160, keys: "folders archive templates quick replies translate voice chats папки архив шаблоны быстрые ответы перевод голос чаты"),
+        SettingsCat(id: 2, title: "Media and stickers", sub: "Wallpaper, GIF, stickers and video shape", ic: .sticker, hue: 290, keys: "wallpaper gif stickers video message shape media обои стикеры гиф видеосообщение видео медиа"),
+        SettingsCat(id: 3, title: "Notifications", sub: "Private chats, groups and channels", ic: .bell, hue: 45, keys: "notifications sound groups channels private уведомления звук группы каналы личные"),
+        SettingsCat(id: 4, title: "Privacy and security", sub: "Lock, sessions and hidden chats", ic: .shield, hue: 200, keys: "privacy security lock sessions blocked read receipts online anti-spy конфиденциальность приватность защита блокировка сеансы заблокированные скрытые статус"),
+        SettingsCat(id: 5, title: "Storage and statistics", sub: "Cache, memory and data", ic: .poll, hue: 15, keys: "storage cache statistics memory data хранилище кэш статистика память данные"),
+        SettingsCat(id: 6, title: "QR code and invites", sub: "My code, scanner and links", ic: .qr, hue: 140, keys: "qr scan invite link join code код сканер приглашения ссылка вход"),
+        SettingsCat(id: 7, title: "Account and rules", sub: "Profile, backup and sign out", ic: .person, hue: 250, keys: "account email profile verification rules sign out delete backup reserve аккаунт почта профиль подтверждение правила выйти удалить резервная копия")
+    ]
+
+    static let groups: [SettingsGroup] = [
+        SettingsGroup(id: 0, title: "Personalization", cats: [0, 2, 3]),
+        SettingsGroup(id: 1, title: "Communication and privacy", cats: [1, 4]),
+        SettingsGroup(id: 2, title: "Data and account", cats: [5, 6, 7])
     ]
 
     var msgCount: Int { st.chats.reduce(0) { $0 + $1.msgs.count } }
+    var query: String { q.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var searching: Bool { !query.isEmpty }
 
     func loadDisk() {
         let files: Set<String> = Set(st.tracks.map { $0.file })
@@ -25837,79 +25916,126 @@ struct SettingsView: View {
         withAnimation(Anim.theme) { st.mode = c.dark ? 1 : 2 }
     }
 
-    func round<Content: View>(_ a: @escaping () -> Void, @ViewBuilder _ content: () -> Content) -> some View {
+    func round<Content: View>(_ label: String, _ a: @escaping () -> Void, @ViewBuilder _ content: () -> Content) -> some View {
         Button(action: a) {
             content()
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(c.secondaryContainer))
         }
         .buttonStyle(Press())
+        .accessibilityLabel(Text(tx(label)))
     }
 
     var header: some View {
         HStack(spacing: Sp.s) {
             Text(tx("Settings")).screenTitle().foregroundColor(c.onSurface)
             Spacer()
-            round({ toggleTheme() }) { ThemeGlyph(dark: c.dark, color: c.onSecondaryContainer, size: 22) }
+            round("Theme", { toggleTheme() }) { ThemeGlyph(dark: c.dark, color: c.onSecondaryContainer, size: 22) }
             // The profile as a visitor sees it, still one tap away now that the banner is only a banner.
-            round({ st.push(.publicProfile) }) { IconView(ic: .eye, size: 22, color: c.onSecondaryContainer) }
-            round({ st.push(.qr) }) { IconView(ic: .qr, size: 22, color: c.onSecondaryContainer) }
+            round("Public profile", { st.push(.publicProfile) }) { IconView(ic: .eye, size: 22, color: c.onSecondaryContainer) }
+            round("My QR code", { st.push(.qr) }) { IconView(ic: .qr, size: 22, color: c.onSecondaryContainer) }
         }
         .padding(.horizontal, Sp.xl)
         .padding(.top, Sp.l)
     }
 
-    /// One settings category as a tile: the icon on a surface of its own with the name under it. Four of them sit in a
-    /// row across the screen, so a screen of settings is looked over in one glance rather than scrolled through.
-    @ViewBuilder func tile(_ k: SettingsCat) -> some View {
-        VStack(spacing: 8) {
-            IconView(ic: k.ic, size: 22, color: c.onSecondaryContainer, w: 2)
-                .frame(maxWidth: .infinity)
-                .frame(height: 58)
-                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceLow))
-            Text(tx(k.title))
-                .font(F(11, .medium))
-                .foregroundColor(c.onSurface)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
+    /// One category as a full row: an icon on a spot of its own colour, the name, a short line on what is inside,
+    /// and a chevron. The whole row is the target, and the name never breaks inside a word.
+    @ViewBuilder func row(_ k: SettingsCat) -> some View {
+        Button {
             Haptic.select()
             st.push(.settingsCat(k.id))
+        } label: {
+            HStack(spacing: 14) {
+                IconView(ic: k.ic, size: 20, color: c.onTint(k.hue), w: 2)
+                    .frame(width: 42, height: 42)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(c.tint(k.hue)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tx(k.title))
+                        .font(F(16, .medium))
+                        .foregroundColor(c.onSurface)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Text(tx(k.sub))
+                        .font(F(13))
+                        .foregroundColor(c.onSurfaceVariant)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant.opacity(0.65))
+            }
+            .padding(.horizontal, Sp.l)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel(tx(k.title))
+        .buttonStyle(Press(feel: false))
     }
 
-    /// Four tiles in a row, whatever the width of the screen, and never a fifth: the name of a category is under its
-    /// icon, so the grid reads as a set of buttons rather than as a list of rows.
-    @ViewBuilder func tileGrid(_ ids: [Int]) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Sp.m), count: 4),
-                  spacing: Sp.l) {
-            // A tile is found by its id rather than by its place in the list, so a category is drawn once and once only.
-            ForEach(ids.compactMap { id in SettingsView.cats.first { $0.id == id } }) { k in
-                tile(k)
+    @ViewBuilder func list(_ items: [SettingsCat]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, k in
+                if i > 0 {
+                    Rectangle()
+                        .fill(c.outlineVariant.opacity(0.45))
+                        .frame(height: 1)
+                        .padding(.leading, 72)
+                }
+                row(k)
             }
         }
-        .padding(.horizontal, Sp.l)
+        .background(RoundedRectangle(cornerRadius: Rad.l, style: .continuous).fill(c.surfaceLow))
+    }
+
+    @ViewBuilder func section(_ g: SettingsGroup) -> some View {
+        let items: [SettingsCat] = g.cats.compactMap { id in SettingsView.cats.first { $0.id == id } }
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(tx(g.title))
+                    .font(F(13, .semibold))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .padding(.horizontal, Sp.l)
+                list(items)
+            }
+            .padding(.horizontal, Sp.l)
+        }
     }
 
     var hits: [Int] {
-        let k: String = q.trimmingCharacters(in: .whitespaces).lowercased()
-        if k.isEmpty { return [] }
+        if !searching { return [] }
+        let k: String = query.lowercased()
         return SettingsView.cats.filter { cat in
-            cat.title.lowercased().contains(k) || tx(cat.title).lowercased().contains(k) || cat.keys.contains(k)
+            cat.title.lowercased().contains(k) || tx(cat.title).lowercased().contains(k) ||
+            cat.sub.lowercased().contains(k) || tx(cat.sub).lowercased().contains(k) || cat.keys.contains(k)
         }.map { $0.id }
+    }
+
+    var results: [SettingsCat] {
+        hits.compactMap { id in SettingsView.cats.first { $0.id == id } }
     }
 
     var hint: String {
         let n: Int = SettingsView.cats.count
         return Tr.lang == .ru ? "Поиск по \(n) категориям настроек…" : "Search \(n) settings categories…"
+    }
+
+    var empty: some View {
+        VStack(spacing: 10) {
+            IconView(ic: .search, size: 26, color: c.onSurfaceVariant, w: 2)
+                .frame(width: 64, height: 64)
+                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceLow))
+            Text(tx("Nothing found"))
+                .font(F(17, .semibold))
+                .foregroundColor(c.onSurface)
+            Text(tx("Try another word"))
+                .font(F(14))
+                .foregroundColor(c.onSurfaceVariant)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 28)
+        .padding(.horizontal, 32)
     }
 
     var body: some View {
@@ -25918,14 +26044,23 @@ struct SettingsView: View {
                 header
                 SettingsProfileCard()
                 SearchBar(text: $q, hint: hint).padding(.horizontal, 16)
-                if q.trimmingCharacters(in: .whitespaces).isEmpty {
-                    // No names over the rows: the icons and their words say what each one is, and a heading over a
-                    // set of eight buttons is a line of text that only makes the screen longer.
-                    tileGrid([0, 1, 2, 3, 4, 5, 6, 7])
-                } else if hits.isEmpty {
-                    Text(tx("Nothing found")).font(F(15)).foregroundColor(c.onSurfaceVariant).padding(.top, 24)
+                if searching {
+                    if hits.isEmpty {
+                        empty
+                    } else {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(tx("Found") + ": \(hits.count)")
+                                .font(F(13, .semibold))
+                                .foregroundColor(c.onSurfaceVariant)
+                                .padding(.horizontal, Sp.l)
+                            list(results)
+                        }
+                        .padding(.horizontal, Sp.l)
+                    }
                 } else {
-                    tileGrid(hits)
+                    ForEach(SettingsView.groups) { g in
+                        section(g)
+                    }
                 }
             }
             .padding(.bottom, 150)
