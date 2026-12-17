@@ -38,6 +38,13 @@
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_arzet-shake._tcp</string>
+		<string>_arzet-shake._udp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ARZET uses your local network to find other people who shake their phone next to you.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>ARZET uses the camera so you can take photos and videos, record video messages and scan QR codes.</string>
 	<key>NSSupportsLiveActivities</key>

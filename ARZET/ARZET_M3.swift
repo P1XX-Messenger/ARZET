@@ -28,6 +28,9 @@ import MapKit
 import NaturalLanguage
 import Contacts
 import ContactsUI
+import SceneKit
+import simd
+import MultipeerConnectivity
 #if canImport(WidgetKit)
 import WidgetKit
 #endif
@@ -185,6 +188,9 @@ enum Anim {
     static var nav: Animation { reduce ? fade : Animation.timingCurve(0.2, 0.8, 0.2, 1.0, duration: 0.28) }
     /// Switching a tab: a short ease without a bounce, so the new tab settles at once.
     static var tab: Animation { reduce ? fade : Animation.timingCurve(0.2, 0.8, 0.2, 1.0, duration: 0.24) }
+    /// The tab that arrives comes in over the one that leaves (which stays solid underneath), so the two are never
+    /// half-visible at once: short, no overshoot, no scale.
+    static var tabFade: Animation { Animation.easeOut(duration: reduce ? 0.12 : 0.16) }
     static var soft: Animation { reduce ? fade : Animation.spring(response: 0.4, dampingFraction: 0.86) }
     static var pop: Animation { reduce ? fade : Animation.spring(response: 0.34, dampingFraction: 0.72) }
     static var sheet: Animation { reduce ? fade : Animation.spring(response: 0.42, dampingFraction: 0.9) }
@@ -221,9 +227,10 @@ enum Anim {
 /// Transitions that fall back to a plain cross-fade when Reduce Motion is on.
 enum Trans {
     static var sheet: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.move(edge: .bottom) }
-    /// A page opens with a short fade and a hint of scale, so a screen arrives smoothly without growing out of a control.
+    /// A page opens by sliding in from the trailing edge and slides back out the same way. Only its position moves: the page
+    /// stays solid the whole time, so the screen below never shows through it and there is no half-transparent frame.
     static var push: AnyTransition {
-        Anim.reduce ? AnyTransition.opacity : AnyTransition.opacity.combined(with: AnyTransition.scale(scale: 0.985))
+        Anim.reduce ? AnyTransition.opacity : AnyTransition.move(edge: .trailing)
     }
     static var slideUp: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.move(edge: .bottom).combined(with: AnyTransition.opacity) }
     static var dropTop: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.move(edge: .top).combined(with: AnyTransition.opacity) }
@@ -1540,7 +1547,30 @@ enum Tr {
         "Lock, sessions and hidden chats": "Блокировка, сеансы и скрытые чаты",
         "Cache, memory and data": "Кэш, память и данные",
         "My code, scanner and links": "Мой QR-код, сканер и ссылки",
-        "Profile, backup and sign out": "Профиль, резервная копия и выход"
+        "Profile, backup and sign out": "Профиль, резервная копия и выход",
+        "Shake nearby": "Потрясите рядом",
+        "Sound": "Звук",
+        "Voice caption": "Голосовая подпись",
+        "Frame statistics": "Статистика фреймов",
+        "Live": "Активные",
+        "Best frame of the week": "Лучший фрейм недели",
+        "Restore for a day": "Вернуть на сутки",
+        "Frame restored for a day": "Фрейм возвращён на сутки",
+        "Expired on": "Истёк",
+        "Published": "Опубликован",
+        "No live frames": "Активных фреймов нет",
+        "Expired frames stay in the archive for 30 days": "Истёкшие фреймы хранятся в архиве 30 дней",
+        "Shake settings": "Настройки Трях-Тряхи",
+        "Show me in Shake-shake": "Показывать меня в Трях-Тряхе",
+        "Others nearby can find you when you shake the phone": "Другие рядом смогут найти вас, когда вы тряхнёте телефон",
+        "You are hidden in Shake-shake": "Вас не видно в Трях-Тряхе",
+        "Recently found": "Недавно найдено",
+        "No one yet": "Пока никого",
+        "Shake again": "Тряхнуть ещё",
+        "Person hidden": "Человек скрыт",
+        "No one nearby": "Рядом никого",
+        "Motion sensor is not available": "Датчик движения недоступен",
+        "Nearby now": "Рядом сейчас"
     ]
 
     static let ru: [String: String] = ruBase
@@ -3309,7 +3339,25 @@ final class AppState: ObservableObject {
             }
         }
     }
-    @Published var tab = 0
+    @Published var tab = 0 {
+        didSet {
+            guard oldValue != tab else { return }
+            // The tab that was just left stays on screen, solid, under the arriving one for the length of the fade.
+            tabFrom = oldValue
+            tabUnder = true
+            tabGen += 1
+            let g = tabGen
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { [weak self] in
+                guard let self = self, self.tabGen == g else { return }
+                var t = Transaction()
+                t.disablesAnimations = true
+                withTransaction(t) { self.tabUnder = false }
+            }
+        }
+    }
+    @Published var tabFrom = 0
+    @Published var tabUnder = false
+    var tabGen = 0
     @Published var newSheet = false
     @Published var typing: Set<UUID> = []
     @Published var receipts: Bool = store.object(forKey: "p.receipts") as? Bool ?? true { didSet { store.set(receipts, forKey: "p.receipts") } }
@@ -3417,6 +3465,11 @@ final class AppState: ObservableObject {
     @Published var frames: [Frame] = KV.load("frames") ?? [] { didSet { KV.save(frames, "frames") } }
     @Published var frameDraft: FrameDraft? = nil
     @Published var frameView: FrameShow? = nil
+    /// Whether other people may find this account in Трях-Тряха, and who was found there: kept on the phone so the
+    /// settings and the recent people survive a launch.
+    @Published var shakeVisible: Bool = (store.object(forKey: "shakevisible") as? Bool) ?? true { didSet { store.set(shakeVisible, forKey: "shakevisible") } }
+    @Published var shakeHistory: [ShakeMeet] = KV.load("shakehistory") ?? [] { didSet { KV.save(shakeHistory, "shakehistory") } }
+    @Published var shakeBlocked: [String] = KV.load("shakeblocked") ?? [] { didSet { KV.save(shakeBlocked, "shakeblocked") } }
     /// Set when the previous launch did not survive: the app started again with the newest data set aside.
     @Published var recovered = CrashMark.previousFailed
     /// Where the launch that died had got to, shown on the recovery screen.
@@ -6066,12 +6119,15 @@ final class RotatingPicker: UIImagePickerController {
 
 struct CameraPicker: UIViewControllerRepresentable {
     let done: (UIImage?, URL?) -> Void
+    /// How long a recorded clip may last; a frame of a story takes ten seconds, everything else is not cut here.
+    var maxVideo: TimeInterval? = nil
     func makeCoordinator() -> Coord { Coord(done) }
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let p = RotatingPicker()
         p.sourceType = .camera
         p.mediaTypes = [UTType.image.identifier, UTType.movie.identifier]
         p.videoQuality = .typeHigh
+        if let m = maxVideo { p.videoMaximumDuration = m }
         p.delegate = context.coordinator
         return p
     }
@@ -7212,7 +7268,7 @@ struct MsgRow: View {
     }
 }
 
-enum MsgOp { case reply, copy, forward, translate, edit, delete, pin, report, hide, ban, select, save, unsave, remind, saveRound }
+enum MsgOp { case reply, frameReply, copy, forward, translate, edit, delete, pin, report, hide, ban, select, save, unsave, remind, saveRound }
 
 struct MsgMenu: View {
     @Environment(\.m3) var c
@@ -7254,6 +7310,7 @@ struct MsgMenu: View {
             r.append(Item(id: n, ic: ic, title: t, col: col, op: o))
         }
         if canReply { add(.reply, tx("Reply"), nil, .reply) }
+        if let fr = m.frame, !m.mine, canReply { add(.reply, tx("Reply to frame"), nil, .frameReply) }
         if m.sysNote == nil { add(.checklist, tx("Select"), nil, .select) }
         if m.sysNote == nil && !locked { add(.bookmark, saved ? tx("Remove from saved") : tx("Save"), nil, saved ? .unsave : .save) }
         if canPin { add(.pin, ch.pins.contains(m.id) ? tx("Unpin") : tx("Pin"), nil, .pin) }
@@ -9221,6 +9278,8 @@ struct ChatView: View {
             st.unsaveMessage(ch.id, m.id)
         case .reply:
             startReply(ch, m.id)
+        case .frameReply:
+            if let fr = m.frame { st.openFrames(fr.authorKey, start: fr.id, reply: true) }
         case .copy:
             Clipboard.copy(m.shown)
             st.toast("Copied")
@@ -10043,7 +10102,12 @@ struct ProfileView: View {
             }
         }
         .animation(Anim.soft, value: draft)
-        .onAppear { draft = st.username }
+        .onAppear {
+            // The field is filled in as the screen appears, so this first fill is not animated (it would jitter the field).
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { draft = st.username }
+        }
     }
 
     /// The account in one card: a column of numbers each, split by a hairline, the way a list of numbers reads in MD3.
@@ -12080,6 +12144,30 @@ struct GrowMod: ViewModifier, Animatable {
     }
 }
 
+/// One tab of the tab stack. It is always opaque (its own surface behind it), so a tab that fades in covers the one under it
+/// completely. The one that leaves keeps full opacity until the arriving tab is done, then drops out without animating.
+struct TabLayer<Content: View>: View {
+    @Environment(\.m3) var c
+    let on: Bool
+    let under: Bool
+    /// True for the short moment of a switch: nothing inside the tab is animated by it.
+    let settling: Bool
+    @ViewBuilder let content: () -> Content
+    @State private var shown = false
+
+    var body: some View {
+        content()
+            .background(c.surface.ignoresSafeArea())
+            .transaction { t in
+                if settling { t.animation = nil }
+            }
+            .opacity(on ? (shown ? 1 : 0) : (under ? 1 : 0))
+            .animation(on ? Anim.tabFade : nil, value: shown)
+            .onAppear { if on { shown = true } }
+            .onChange(of: on) { v in shown = v }
+    }
+}
+
 struct Shell: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
@@ -12324,26 +12412,32 @@ struct Shell: View {
         }
     }
 
-    /// The tab that is on screen, and the ones that were opened before it, under it in the same stack: a switch is one
-    /// short fade with a hint of scale, and a tab that comes back is where it was left.
+    func tabKey(_ t: Int) -> Int { [0, 1, 3, 4].contains(t) ? t : 2 }
+
+    /// The tab that is on screen, and the ones that were opened before it, under it in the same stack. A switch: the tab
+    /// that arrives fades in over the one that leaves, and the one that leaves stays fully solid until the fade is done,
+    /// so the two are never mixed on screen. Nothing inside a tab is animated by the switch itself (no scale, no
+    /// layout settling), and a tab that comes back is where it was left.
     var tabs: some View {
-        let current: Int = [0, 1, 3, 4].contains(st.tab) ? st.tab : 2
-        let ids = tabsReady.union([current])
+        let current: Int = tabKey(st.tab)
+        let from: Int = tabKey(st.tabFrom)
+        var ids: Set<Int> = tabsReady
+        ids.insert(current)
+        if st.tabUnder { ids.insert(from) }
         return ZStack {
             ForEach(Array(ids).sorted(), id: \.self) { t in
                 let on = t == current
-                tabPane(t)
-                    .opacity(on ? 1 : 0)
-                    .scaleEffect(on ? 1 : 0.985)
+                let under = !on && st.tabUnder && t == from
+                TabLayer(on: on, under: under, settling: st.tabUnder) { tabPane(t) }
                     .allowsHitTesting(on)
-                    .transition(Trans.tab)
-                    .zIndex(on ? 1 : 0)
+                    .zIndex(on ? 2 : (under ? 1 : 0))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear { tabsReady.insert(current) }
         .onChange(of: st.tab) { t in
-            let k: Int = [0, 1, 3, 4].contains(t) ? t : 2
-            tabsReady.insert(k)
+            tabsReady.insert(tabKey(t))
+            tabsReady.insert(tabKey(st.tabFrom))
         }
     }
 
@@ -24208,12 +24302,14 @@ final class LoopBox {
     var url: URL? = nil
 }
 
-/// Muted, endlessly looping video that fills its frame.
+/// Endlessly looping video that fills its frame or fits inside it; a frame of a story can turn its sound on.
 struct LoopVideo: UIViewRepresentable {
     let url: URL
     /// A banner fills its frame; a frame of a story keeps the whole picture and lets the blurred copy behind it show,
     /// so the clip is asked to fit rather than to fill.
     var fill: Bool = true
+    /// A banner and a preview stay quiet; only a frame whose sound was turned on lets the clip be heard.
+    var muted: Bool = true
 
     func makeCoordinator() -> LoopBox { LoopBox() }
 
@@ -24227,6 +24323,13 @@ struct LoopVideo: UIViewRepresentable {
 
     func updateUIView(_ v: PlayerUIView, context: Context) {
         if context.coordinator.url != url { load(v, context.coordinator) }
+        if context.coordinator.player?.isMuted != muted {
+            context.coordinator.player?.isMuted = muted
+            if !muted {
+                try? AVAudioSession.sharedInstance().setCategory(.playback)
+                try? AVAudioSession.sharedInstance().setActive(true)
+            }
+        }
     }
 
     static func dismantleUIView(_ v: PlayerUIView, coordinator: LoopBox) {
@@ -24238,11 +24341,15 @@ struct LoopVideo: UIViewRepresentable {
     private func load(_ v: PlayerUIView, _ b: LoopBox) {
         b.player?.pause()
         let p = AVQueuePlayer()
-        p.isMuted = true
+        p.isMuted = muted
         b.looper = AVPlayerLooper(player: p, templateItem: AVPlayerItem(url: url))
         b.player = p
         b.url = url
         v.pl.player = p
+        if !muted {
+            try? AVAudioSession.sharedInstance().setCategory(.playback)
+            try? AVAudioSession.sharedInstance().setActive(true)
+        }
         p.play()
     }
 }
@@ -27843,6 +27950,9 @@ struct Frame: Identifiable, Codable {
     /// The clip a frame was made from, when it was made from a video; `file` is its first still, shown while the clip
     /// loads and, blurred, behind it. Optional, so frames saved by an older build still decode.
     var video: String? = nil
+    /// A voice caption of the frame: the recording plays in the viewer under the caption. Optional, so frames saved
+    /// by an older build still decode.
+    var voice: VoiceInfo? = nil
     var hue: Double = 295
     var strokes: [FrameStroke] = []
     var labels: [FrameLabel] = []
@@ -27869,6 +27979,7 @@ struct FrameDraft: Identifiable {
     let id = UUID()
     var file = ""
     var video: String? = nil
+    var voice: VoiceInfo? = nil
     var hue: Double = 295
     var strokes: [FrameStroke] = []
     var labels: [FrameLabel] = []
@@ -27884,6 +27995,8 @@ struct FrameShow: Identifiable {
     let id = UUID()
     let authorKey: String
     var start: UUID? = nil
+    /// A frame opened from a message with «Reply to frame»: the reply field takes the keyboard at once.
+    var reply: Bool = false
 }
 
 enum FrameInk {
@@ -27944,10 +28057,28 @@ func frameSecs(_ s: Double) -> String { "\(Int(s))" + (Tr.lang == .ru ? " с" : 
 func frameHours(_ h: Int) -> String { "\(h)" + (Tr.lang == .ru ? " ч" : " h") }
 
 extension AppState {
-    var liveFrames: [Frame] { frames.filter { $0.expires > Date() } }
+    /// A frame is visible when it is the owner's own or its privacy lets the current account see it; audience lists
+    /// use the chat keys the composer offered, and an expired frame is no longer in the rail but stays in the archive.
+    func canSeeFrame(_ f: Frame) -> Bool {
+        if f.authorKey == Identity.id { return true }
+        switch f.privacyKind {
+        case .everyone: return true
+        case .selected: return f.audience.contains(Identity.id)
+        case .except: return !f.audience.contains(Identity.id)
+        case .onlyMe: return false
+        }
+    }
+
+    var liveFrames: [Frame] { frames.filter { $0.expires > Date() && canSeeFrame($0) } }
 
     func framesFor(_ key: String) -> [Frame] {
         liveFrames.filter { $0.authorKey == key }.sorted { $0.createdAt < $1.createdAt }
+    }
+
+    /// Frames of the owner that have run their time: kept for the archive rather than thrown away with their pictures.
+    func archiveFor(_ key: String) -> [Frame] {
+        guard key == Identity.id else { return [] }
+        return frames.filter { $0.authorKey == key && $0.expires <= Date() }.sorted { $0.createdAt > $1.createdAt }
     }
 
     /// The authors worth a circle in the rail: the owner first, locked and hidden chats left out.
@@ -27987,7 +28118,7 @@ extension AppState {
         frames[i].views.append(Identity.id)
     }
 
-    func openFrames(_ key: String, start: UUID? = nil) {
+    func openFrames(_ key: String, start: UUID? = nil, reply: Bool = false) {
         let list = framesFor(key)
         guard !list.isEmpty else {
             toast("No frames yet")
@@ -27996,7 +28127,7 @@ extension AppState {
         let s = start ?? list.first(where: { !$0.views.contains(Identity.id) })?.id
         Haptic.select()
         // The carousel comes in from a little closer and grows: the circles it was opened from stay where they are.
-        withAnimation(Anim.sheet) { frameView = FrameShow(authorKey: key, start: s) }
+        withAnimation(Anim.sheet) { frameView = FrameShow(authorKey: key, start: s, reply: reply) }
     }
 
     func closeFrames() {
@@ -28017,6 +28148,7 @@ extension AppState {
         var f = Frame(authorKey: Identity.id)
         f.file = d.file
         f.video = d.video
+        f.voice = d.voice
         f.hue = d.hue
         f.strokes = d.strokes
         f.labels = d.labels
@@ -28030,15 +28162,48 @@ extension AppState {
         toast("Frame published")
     }
 
+    /// Removes every file a frame was made from: its still, its clip and its voice caption.
+    func clearFrameFiles(_ f: Frame) {
+        if !f.file.isEmpty { Disk.remove(f.file) }
+        if let clip = f.video, !clip.isEmpty { Disk.remove(clip) }
+        if let v = f.voice, !v.file.isEmpty { Disk.remove(v.file) }
+    }
+
     func deleteFrame(_ id: UUID) {
         guard let i = frames.firstIndex(where: { $0.id == id }) else { return }
-        let file = frames[i].file
-        let clip = frames[i].video
+        let f = frames[i]
         withAnimation(Anim.soft) { _ = frames.remove(at: i) }
-        if !file.isEmpty { Disk.remove(file) }
-        if let clip, !clip.isEmpty { Disk.remove(clip) }
+        clearFrameFiles(f)
         Haptic.tap()
         toast("Frame deleted")
+    }
+
+    /// Puts an expired frame back in the rail for a day: its views, reactions and viewers stay with it.
+    func restoreFrame(_ id: UUID) {
+        guard let i = frames.firstIndex(where: { $0.id == id }), frames[i].authorKey == Identity.id else { return }
+        Haptic.tap()
+        withAnimation(Anim.pop) {
+            frames[i].createdAt = Date()
+            frames[i].lifetimeHours = 24
+            frames[i].showSeconds = max(frames[i].showSeconds, 3)
+        }
+        toast("Frame restored for a day")
+    }
+
+    /// How much of an audience a frame has gathered: a view counts once, a reaction and an answer count twice.
+    func frameScore(_ f: Frame) -> Int {
+        f.views.count + frameReactionTotal(f) * 2 + (f.replied?.count ?? 0) * 2
+    }
+
+    func frameReactionTotal(_ f: Frame) -> Int {
+        f.reactions.values.reduce(0, +)
+    }
+
+    /// The frame of the owner that has gathered the most in the last seven days; nil when nothing was posted.
+    func bestFrameOfWeek() -> Frame? {
+        let since = Date().addingTimeInterval(-7 * 24 * 3600)
+        return frames.filter { $0.authorKey == Identity.id && $0.createdAt >= since }
+            .max { frameScore($0) < frameScore($1) }
     }
 
     func reactFrame(_ id: UUID, _ e: String) {
@@ -28080,13 +28245,14 @@ extension AppState {
         Haptic.tap()
     }
 
-    /// Frames go away by themselves, taking their pictures with them.
+    /// Frames go away from the rail by themselves, but they are kept in the archive for thirty days together with
+    /// their pictures; only an archive that has been expired for longer than that is removed whole.
     func pruneFrames() {
-        let now = Date()
-        let gone = frames.filter { $0.expires <= now }
+        let cut = Date().addingTimeInterval(-30 * 24 * 3600)
+        let gone = frames.filter { $0.expires <= cut }
         guard !gone.isEmpty else { return }
-        frames.removeAll { $0.expires <= now }
-        for f in gone where !f.file.isEmpty { Disk.remove(f.file) }
+        frames.removeAll { $0.expires <= cut }
+        for f in gone { clearFrameFiles(f) }
     }
 
     /// A fresh install opens with a few frames from the seeded chats, so the rail is never empty.
@@ -28283,6 +28449,8 @@ struct FrameArt: View {
     let labels: [FrameLabel]
     /// A list of frames shows the still of a clip rather than playing every clip there is.
     var plays: Bool = true
+    /// A frame whose sound was turned on in the viewer lets its clip be heard.
+    var sound: Bool = false
 
     /// The still of the frame, if it is still on disk.
     var still: UIImage? { file.isEmpty ? nil : Disk.cached(file) }
@@ -28308,7 +28476,7 @@ struct FrameArt: View {
                         .clipped()
                 }
                 if let u = clip, plays {
-                    LoopVideo(url: u, fill: false)
+                    LoopVideo(url: u, fill: false, muted: !sound)
                         .frame(width: g.size.width, height: g.size.height)
                 } else if let im = still {
                     Image(uiImage: im).resizable().scaledToFit()
@@ -28330,11 +28498,16 @@ struct FrameArt: View {
 struct FrameEditSheet: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
+    @ObservedObject var rec = Rec.shared
+    @ObservedObject var fv = FrameVoice.shared
     let d: FrameDraft
 
     @State var file = ""
     /// The clip the frame is made from, when one was picked; `file` then holds its first still.
     @State var video: String? = nil
+    /// The voice caption recorded for the frame, if there is one.
+    @State var voice: VoiceInfo? = nil
+    @State var recOn = false
     @State var hue: Double = 295
     @State var strokes: [FrameStroke] = []
     @State var labels: [FrameLabel] = []
@@ -28357,9 +28530,10 @@ struct FrameEditSheet: View {
     @State var stage = 0
     @State var camera = false
 
-    /// Nothing to post yet: neither a picture, nor a drawing, nor words.
+    /// Nothing to post yet: neither a picture, nor a drawing, nor words, nor a voice caption.
     var canNext: Bool {
         !file.isEmpty || !strokes.isEmpty || !labels.isEmpty
+            || voice != nil
             || !caption.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -28374,19 +28548,37 @@ struct FrameEditSheet: View {
                 VStack(spacing: 10) {
                     topBar
                     Spacer(minLength: 0)
-                    if tool == 0 { brushBar } else { textBar }
-                    toolsRow
+                    if recOn {
+                        RecBar(cancel: cancelVoice, send: saveVoice)
+                    } else {
+                        if let v = voice { voiceBar(v) }
+                        if tool == 0 { brushBar } else { textBar }
+                        toolsRow
+                    }
                     captionBar
                 }
                 if details { detailsCard }
             }
         }
         .onAppear(perform: seed)
+        .onDisappear {
+            if recOn { _ = rec.finish(false) }
+            FrameVoice.shared.stop()
+        }
+        .onChange(of: rec.secs) { v in
+            if recOn && v >= 15 { saveVoice() }
+        }
+        .onChange(of: photos) { on in
+            if on {
+                photos = false
+                pickFromLibrary()
+            }
+        }
         .sheet(isPresented: $camera) {
-            CameraPicker(done: { im, _ in
+            CameraPicker(done: { im, url in
                 camera = false
-                gotCamera(im)
-            })
+                gotCamera(im, url)
+            }, maxVideo: 10)
             .ignoresSafeArea()
         }
     }
@@ -28616,6 +28808,21 @@ struct FrameEditSheet: View {
             HStack(spacing: 10) {
                 Chip(title: tx("Draw"), on: tool == 0) { tool = 0 }
                 Chip(title: tx("Text"), on: tool == 1) { tool = 1 }
+                HStack(spacing: 6) {
+                    IconView(ic: .mic, size: 16, color: voice == nil ? Color.white : c.onPrimary)
+                    Text(tx("Voice caption"))
+                        .font(F(13, .medium))
+                        .foregroundColor(voice == nil ? Color.white : c.onPrimary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 42)
+                .background(Capsule().fill(voice == nil ? Color.black.opacity(0.38) : c.primary))
+                .contentShape(Capsule())
+                .onTapGesture {
+                    Haptic.light()
+                    toggleRec()
+                }
                 round(.photo) { photos = true }
                 round(.back) { undo() }
                 round(.trash) { clear() }
@@ -28760,6 +28967,70 @@ struct FrameEditSheet: View {
         Haptic.tap()
     }
 
+    /// The voice caption in the composer: play it back before publishing, or throw it away and record another one.
+    func voiceBar(_ v: VoiceInfo) -> some View {
+        HStack(spacing: 10) {
+            IconView(ic: fv.current == d.id && fv.playing ? .pause : .play, size: 16, color: c.onPrimary, solid: true)
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(c.primary))
+                .contentShape(Circle())
+                .onTapGesture {
+                    Haptic.light()
+                    FrameVoice.shared.toggle(d.id, v.file)
+                }
+            Wave(samples: v.wave, progress: fv.current == d.id ? fv.progress : 0,
+                 on: Color.white, off: Color.white.opacity(0.4))
+                .frame(height: 24)
+            Text(clock(v.duration))
+                .font(F(12, .medium))
+                .foregroundColor(Color.white.opacity(0.85))
+            IconView(ic: .trash, size: 18, color: Color.white.opacity(0.85))
+                .frame(width: 32, height: 32)
+                .contentShape(Rectangle())
+                .onTapGesture { removeVoice() }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 48)
+        .background(Capsule().fill(Color.black.opacity(0.42)))
+        .padding(.horizontal, 12)
+    }
+
+    func toggleRec() {
+        if recOn { saveVoice(); return }
+        let s = st
+        Rec.shared.start { ok in
+            if ok {
+                FrameVoice.shared.stop()
+                withAnimation(Anim.soft) { recOn = true }
+                Haptic.light()
+            } else {
+                s.toast("Microphone access is needed")
+            }
+        }
+    }
+
+    func cancelVoice() {
+        _ = rec.finish(false)
+        withAnimation(Anim.soft) { recOn = false }
+    }
+
+    func saveVoice() {
+        let v = rec.finish(true)
+        withAnimation(Anim.soft) { recOn = false }
+        guard let v = v else { return }
+        if let old = voice, old.file != v.file { Disk.remove(old.file) }
+        FrameVoice.shared.stop()
+        withAnimation(Anim.soft) { voice = v }
+        Haptic.tap()
+    }
+
+    func removeVoice() {
+        FrameVoice.shared.stop()
+        if let old = voice { Disk.remove(old.file) }
+        withAnimation(Anim.soft) { voice = nil }
+        Haptic.tap()
+    }
+
     func useGradient(_ h: Double) {
         hue = h
         clearMedia()
@@ -28789,6 +29060,7 @@ struct FrameEditSheet: View {
 
     /// Drops whatever the frame was made from, so a picture and a clip never end up on the frame together.
     func clearMedia() {
+        FrameVoice.shared.stop()
         if !file.isEmpty { Disk.remove(file) }
         if let v = video, !v.isEmpty { Disk.remove(v) }
         video = nil
@@ -28802,9 +29074,20 @@ struct FrameEditSheet: View {
         withAnimation(Anim.soft) { stage = 1 }
     }
 
-    /// A picture taken with the camera becomes the frame, exactly as one picked from the library.
-    func gotCamera(_ im: UIImage?) {
-        guard let im, let a = Attach.photo(im) else { return }
+    /// A picture or a clip taken with the camera becomes the frame, exactly as one picked from the library. A clip
+    /// is capped at ten seconds by the picker and kept with its first still, so it loops as the background.
+    func gotCamera(_ im: UIImage?, _ url: URL? = nil) {
+        if let url = url {
+            Task { @MainActor in
+                guard let a = await Attach.video(url) else { return }
+                clearMedia()
+                file = a.thumb.isEmpty ? a.file : a.thumb
+                video = a.file
+                withAnimation(Anim.soft) { stage = 1 }
+            }
+            return
+        }
+        guard let im = im, let a = Attach.photo(im) else { return }
         clearMedia()
         file = a.file
         withAnimation(Anim.soft) { stage = 1 }
@@ -28824,6 +29107,7 @@ struct FrameEditSheet: View {
         var out = FrameDraft(hue: hue)
         out.file = file
         out.video = video
+        out.voice = voice
         out.strokes = strokes
         out.labels = labels
         out.caption = caption
@@ -28835,18 +29119,94 @@ struct FrameEditSheet: View {
         st.publishFrame(out)
     }
 
-    /// Closing without publishing leaves the picked picture behind on disk, so it goes with the draft.
+    /// Closing without publishing leaves the picked picture, the clip and the voice caption behind on disk, so they
+    /// go with the draft.
     func leave() {
-        if !published && !file.isEmpty { Disk.remove(file) }
+        if recOn {
+            _ = rec.finish(false)
+            recOn = false
+        }
+        FrameVoice.shared.stop()
+        if !published {
+            if !file.isEmpty { Disk.remove(file) }
+            if let v = video, !v.isEmpty { Disk.remove(v) }
+            if let v = voice { Disk.remove(v.file) }
+        }
         st.closeComposer()
     }
 }
 
 // MARK: viewer
 
+/// The voice caption of a frame: one recording plays at a time, in the composer and in the viewer, and it stops when
+/// the frame is answered or put away.
+final class FrameVoice: NSObject, ObservableObject, AVAudioPlayerDelegate {
+    static let shared = FrameVoice()
+    @Published var current: UUID? = nil
+    @Published var playing = false
+    @Published var progress: Double = 0
+    private var ap: AVAudioPlayer?
+    private var timer: Timer?
+
+    func toggle(_ id: UUID, _ file: String) {
+        if current == id, let p = ap {
+            if p.isPlaying {
+                p.pause()
+                playing = false
+                timer?.invalidate()
+                timer = nil
+            } else {
+                start(p)
+            }
+        } else {
+            load(id, file)
+        }
+    }
+
+    private func load(_ id: UUID, _ file: String) {
+        stop()
+        guard let p = try? AVAudioPlayer(contentsOf: Disk.url(file)) else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        p.delegate = self
+        p.prepareToPlay()
+        ap = p
+        current = id
+        progress = 0
+        start(p)
+    }
+
+    private func start(_ p: AVAudioPlayer) {
+        Player.shared.pause()
+        VoicePlayer.shared.stop()
+        p.play()
+        playing = true
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in
+            guard let self = self, let p = self.ap, p.duration > 0 else { return }
+            self.progress = p.currentTime / p.duration
+        }
+    }
+
+    func stop() {
+        ap?.stop()
+        ap = nil
+        current = nil
+        playing = false
+        progress = 0
+        timer?.invalidate()
+        timer = nil
+    }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        DispatchQueue.main.async { self.stop() }
+    }
+}
+
 struct FrameViewer: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
+    @ObservedObject var voice = FrameVoice.shared
     let v: FrameShow
 
     @State var ix = 0
@@ -28855,6 +29215,7 @@ struct FrameViewer: View {
     @State var viewers = false
     @State var loaded = false
     @State var reply = ""
+    @State var sound = false
     @FocusState var replying: Bool
 
     private let tick = Timer.publish(every: 0.03, on: .main, in: .common).autoconnect()
@@ -28867,7 +29228,7 @@ struct FrameViewer: View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let f = cur {
-                FrameArt(file: f.file, video: f.video, hue: f.hue, strokes: f.strokes, labels: f.labels)
+                FrameArt(file: f.file, video: f.video, hue: f.hue, strokes: f.strokes, labels: f.labels, sound: sound)
                     .ignoresSafeArea()
                 zones
                 VStack(spacing: 0) {
@@ -28878,10 +29239,32 @@ struct FrameViewer: View {
                 }
             }
         }
-        .onAppear(perform: start)
+        .onAppear {
+            start()
+            guard v.reply, !mine else { return }
+            // A frame opened from «Reply to frame» stops on its own and puts the cursor in the reply field.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                guard cur != nil, !mine else { return }
+                paused = true
+                replying = true
+            }
+        }
+        .onDisappear {
+            FrameVoice.shared.stop()
+            sound = false
+        }
         .onChange(of: ix) { _ in seen() }
+        .onChange(of: replying) { on in
+            if on {
+                paused = true
+                FrameVoice.shared.stop()
+            }
+        }
         .onReceive(tick) { _ in advance() }
-        .sheet(isPresented: $viewers) { FrameViewersSheet(keys: cur?.views ?? [], replied: cur?.replied ?? []) }        // Like a story in Telegram: it slides away when pulled down.
+        .sheet(isPresented: $viewers) {
+            FrameViewersSheet(keys: cur?.views ?? [], replied: cur?.replied ?? [])
+                .presentationDetents([.medium, .large])
+        }        // Like a story in Telegram: it slides away when pulled down.
         .simultaneousGesture(
             DragGesture(minimumDistance: 24)
                 .onEnded { v in
@@ -28892,15 +29275,34 @@ struct FrameViewer: View {
         )
     }
 
-    /// The two halves of the screen. A touch pauses the frame and letting go without moving moves on: holding the
-    /// frame keeps it still, exactly as a story does.
+    /// The two halves of the screen and, on a clip, the middle that turns its sound on or off. A touch pauses the
+    /// frame and letting go without moving moves on: holding the frame keeps it still, exactly as a story does.
     var zones: some View {
         HStack(spacing: 0) {
             zone(-1)
+            if let f = cur, f.video != nil {
+                Color.black.opacity(0.001)
+                    .frame(width: 120)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        Haptic.light()
+                        toggleSound()
+                    }
+                    .accessibilityLabel(Text(tx(sound ? "Mute" : "Sound")))
+            }
             zone(1)
         }
         .padding(.top, 110)
         .padding(.bottom, 210)
+    }
+
+    func toggleSound() {
+        sound.toggle()
+        if sound {
+            FrameVoice.shared.stop()
+            try? AVAudioSession.sharedInstance().setCategory(.playback)
+            try? AVAudioSession.sharedInstance().setActive(true)
+        }
     }
 
     func zone(_ d: Int) -> some View {
@@ -28949,6 +29351,17 @@ struct FrameViewer: View {
                 Text(frameWhen(f.createdAt)).font(F(12)).foregroundColor(Color.white.opacity(0.75))
             }
             Spacer(minLength: 8)
+            if f.video != nil {
+                IconView(ic: sound ? .bell : .bellOff, size: 20, color: Color.white.opacity(sound ? 1 : 0.8))
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(Color.white.opacity(sound ? 0.22 : 0.001)))
+                    .contentShape(Circle())
+                    .onTapGesture {
+                        Haptic.light()
+                        toggleSound()
+                    }
+                    .accessibilityLabel(Text(tx(sound ? "Mute" : "Sound")))
+            }
             IconView(ic: paused ? .play : .pause, size: 20, color: Color.white)
                 .frame(width: 40, height: 40)
                 .contentShape(Circle())
@@ -28987,6 +29400,9 @@ struct FrameViewer: View {
                     .foregroundColor(Color.white)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let vo = f.voice {
+                voiceRow(f, vo)
+            }
             HStack(spacing: 8) {
                 ForEach(["❤️", "🔥", "😂", "👍"], id: \.self) { e in
                     HStack(spacing: 4) {
@@ -29022,6 +29438,32 @@ struct FrameViewer: View {
         .padding(.bottom, 18)
     }
 
+    /// The voice caption of a frame: it plays under the caption, and tapping it again stops it.
+    func voiceRow(_ f: Frame, _ v: VoiceInfo) -> some View {
+        HStack(spacing: 10) {
+            IconView(ic: voice.current == f.id && voice.playing ? .pause : .play, size: 16, color: c.onPrimary, solid: true)
+                .frame(width: 34, height: 34)
+                .background(Circle().fill(c.primary))
+                .contentShape(Circle())
+                .onTapGesture {
+                    Haptic.light()
+                    if sound { sound = false }
+                    voice.toggle(f.id, v.file)
+                }
+                .accessibilityLabel(Text(tx(voice.current == f.id && voice.playing ? "Pause" : "Play")))
+            Wave(samples: v.wave, progress: voice.current == f.id ? voice.progress : 0,
+                 on: Color.white, off: Color.white.opacity(0.35))
+                .frame(height: 22)
+            Text(clock(v.duration))
+                .font(F(11, .medium))
+                .foregroundColor(Color.white.opacity(0.85))
+                .fixedSize()
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 44)
+        .background(Capsule().fill(Color.white.opacity(0.18)))
+    }
+
     /// Answering a frame, as a reply to a story: the words land in the chat that posted it.
     func replyField(_ f: Frame) -> some View {
         HStack(spacing: 8) {
@@ -29050,6 +29492,7 @@ struct FrameViewer: View {
         reply = ""
         replying = false
         paused = false
+        FrameVoice.shared.stop()
         st.replyToFrame(f, t)
         st.toast("Reply sent")
         if mine == false, let cur = cur { st.markFrameSeen(cur.id) }
@@ -29075,6 +29518,8 @@ struct FrameViewer: View {
 
     func next() {
         p = 0
+        FrameVoice.shared.stop()
+        sound = false
         if ix + 1 < list.count {
             ix += 1
             Haptic.light()
@@ -29085,6 +29530,8 @@ struct FrameViewer: View {
 
     func prev() {
         p = 0
+        FrameVoice.shared.stop()
+        sound = false
         if ix > 0 {
             ix -= 1
             Haptic.light()
@@ -29155,13 +29602,19 @@ struct FrameViewersSheet: View {
 struct MyFramesView: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
+    @State var viewersFrame: Frame? = nil
 
     var list: [Frame] { st.framesFor(Identity.id).sorted { $0.createdAt > $1.createdAt } }
+    var archive: [Frame] { st.archiveFor(Identity.id) }
+    var all: [Frame] { list + archive }
+    var totalViews: Int { all.reduce(0) { $0 + $1.views.count } }
+    var totalReacts: Int { all.reduce(0) { $0 + st.frameReactionTotal($1) } }
+    var best: Frame? { st.bestFrameOfWeek() }
 
     var body: some View {
         ArzetPage(tx("My frames")) {
             VStack(spacing: 12) {
-                if list.isEmpty {
+                if all.isEmpty {
                     VStack(spacing: 12) {
                         IconView(ic: .circleVideo, size: 30, color: c.onSecondaryContainer)
                             .frame(width: 84, height: 84)
@@ -29171,14 +29624,113 @@ struct MyFramesView: View {
                         M3Button(title: tx("New frame"), icon: .plus, style: .tonal) { st.composeFrame() }
                     }
                     .padding(.top, 40)
-                }
-                ForEach(list) { f in row(f) }
-                if !list.isEmpty {
+                } else {
+                    summary
+                    if let b = best { bestCard(b) }
+                    if list.isEmpty {
+                        Text(tx("No live frames"))
+                            .font(F(14))
+                            .foregroundColor(c.onSurfaceVariant)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 4)
+                    }
+                    ForEach(list) { f in row(f) }
                     M3Button(title: tx("New frame"), icon: .plus, full: true) { st.composeFrame() }
-                        .padding(.top, 8)
+                        .padding(.top, 2)
+                    if !archive.isEmpty { archiveSection }
                 }
             }
             .padding(.horizontal, 20)
+        }
+        .sheet(item: $viewersFrame) { f in
+            FrameViewersSheet(keys: f.views, replied: f.replied ?? [])
+                .presentationDetents([.medium, .large])
+        }
+    }
+
+    func stat(_ v: String, _ l: String) -> some View {
+        VStack(spacing: 2) {
+            Text(v)
+                .font(F(20, .semibold))
+                .monospacedDigit()
+                .foregroundColor(c.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(l)
+                .font(F(11.5, .medium))
+                .foregroundColor(c.onSurfaceVariant)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// The numbers of every frame of the owner in one place: how many are live, how many were looked at and how many
+    /// reactions they have gathered, live and archived together.
+    var summary: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(tx("Frame statistics")).font(F(15, .semibold)).foregroundColor(c.onSurface)
+                Spacer()
+                Text("\(all.count)").font(F(13, .medium)).foregroundColor(c.onSurfaceVariant)
+            }
+            HStack(spacing: 0) {
+                stat("\(list.count)", tx("Live"))
+                Rectangle().fill(c.outlineVariant.opacity(0.5)).frame(width: 1, height: 34)
+                stat("\(totalViews)", tx("Views"))
+                Rectangle().fill(c.outlineVariant.opacity(0.5)).frame(width: 1, height: 34)
+                stat("\(totalReacts)", tx("Reactions"))
+            }
+            .padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceHigh))
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(c.surfaceLow))
+    }
+
+    /// The frame of the week: the one that has gathered the most views, reactions and answers in the last seven days.
+    /// A tap opens the list of who viewed it.
+    func bestCard(_ f: Frame) -> some View {
+        Button {
+            Haptic.select()
+            viewersFrame = f
+        } label: {
+            HStack(spacing: 12) {
+                FrameArt(file: f.file, video: f.video, hue: f.hue, strokes: f.strokes, labels: f.labels, plays: false)
+                    .frame(width: 46, height: 62)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(tx("Best frame of the week"))
+                        .font(F(12, .semibold))
+                        .foregroundColor(c.primary)
+                        .lineLimit(1)
+                    Text(f.caption.isEmpty ? tx("Without caption") : f.caption)
+                        .font(F(14, .medium))
+                        .foregroundColor(c.onSurface)
+                        .lineLimit(1)
+                    Text("\(f.views.count) \(tx("Views").lowercased()) · \(st.frameReactionTotal(f)) \(tx("Reactions").lowercased())")
+                        .font(F(12))
+                        .foregroundColor(c.onSurfaceVariant)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 6)
+                IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant.opacity(0.7))
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(c.surfaceLow))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(c.primary.opacity(0.35), lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Press(feel: false))
+    }
+
+    @ViewBuilder func chip(_ ic: Ic, _ n: Int) -> some View {
+        HStack(spacing: 4) {
+            IconView(ic: ic, size: 13, color: c.onSurfaceVariant)
+            Text("\(n)").font(F(12, .medium)).foregroundColor(c.onSurfaceVariant)
         }
     }
 
@@ -29192,26 +29744,29 @@ struct MyFramesView: View {
                     .font(F(15, .medium))
                     .foregroundColor(c.onSurface)
                     .lineLimit(2)
-                Text(frameWhen(f.createdAt)).font(F(12)).foregroundColor(c.onSurfaceVariant)
+                HStack(spacing: 6) {
+                    Text(frameWhen(f.createdAt)).font(F(12)).foregroundColor(c.onSurfaceVariant)
+                    Text("·")
+                        .font(F(12))
+                        .foregroundColor(c.onSurfaceVariant.opacity(0.6))
+                    Text(f.privacyKind.title)
+                        .font(F(12))
+                        .foregroundColor(c.onSurfaceVariant)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
                 HStack(spacing: 12) {
-                    HStack(spacing: 4) {
-                        IconView(ic: .eye, size: 13, color: c.onSurfaceVariant)
-                        Text("\(f.views.count)").font(F(12, .medium)).foregroundColor(c.onSurfaceVariant)
-                    }
-                    HStack(spacing: 4) {
-                        IconView(ic: .timer, size: 13, color: c.onSurfaceVariant)
-                        Text(frameHours(f.lifetimeHours)).font(F(12, .medium)).foregroundColor(c.onSurfaceVariant)
-                    }
-                    HStack(spacing: 4) {
-                        IconView(ic: .lock, size: 13, color: c.onSurfaceVariant)
-                        Text(f.privacyKind.title).font(F(12, .medium)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
-                    }
+                    chip(.eye, f.views.count)
+                    chip(.like, st.frameReactionTotal(f))
+                    chip(.reply, f.replied?.count ?? 0)
                 }
             }
-            Spacer(minLength: 8)
+            .contentShape(Rectangle())
+            .onTapGesture { st.openFrames(Identity.id, start: f.id) }
+            Spacer(minLength: 4)
             Button {
                 st.menu(nil, [
-                    M3MenuItem(title: tx("Who viewed") + " · \(f.views.count)", icon: .eye) { st.openFrames(Identity.id, start: f.id) },
+                    M3MenuItem(title: tx("Who viewed") + " · \(f.views.count)", icon: .eye) { viewersFrame = f },
                     M3MenuItem(title: tx("Delete frame"), icon: .trash, destructive: true) { st.deleteFrame(f.id) }
                 ])
             } label: {
@@ -29223,8 +29778,100 @@ struct MyFramesView: View {
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(c.surfaceLow))
-        .contentShape(Rectangle())
-        .onTapGesture { st.openFrames(Identity.id, start: f.id) }
+    }
+
+    /// Frames whose time is over stay here with their pictures: a summary of each (views, reactions and when it was
+    /// posted), and a button that puts the frame back in the rail for a day. A tap opens who viewed it.
+    var archiveSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(tx("Archive")).font(F(16, .semibold)).foregroundColor(c.onSurface)
+                Spacer()
+                Text("\(archive.count)").font(F(13, .medium)).foregroundColor(c.onSurfaceVariant)
+            }
+            .padding(.horizontal, 4)
+            .padding(.top, 6)
+            Text(tx("Expired frames stay in the archive for 30 days"))
+                .font(F(12.5))
+                .foregroundColor(c.onSurfaceVariant)
+                .padding(.horizontal, 4)
+            ForEach(archive) { f in archiveRow(f) }
+        }
+        .padding(.top, 6)
+    }
+
+    func archiveRow(_ f: Frame) -> some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    FrameArt(file: f.file, video: f.video, hue: f.hue, strokes: f.strokes, labels: f.labels, plays: false)
+                        .frame(width: 54, height: 76)
+                        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(f.caption.isEmpty ? tx("Without caption") : f.caption)
+                            .font(F(14.5, .medium))
+                            .foregroundColor(c.onSurface)
+                            .lineLimit(2)
+                        Text(tx("Expired on") + " " + frameWhen(f.expires))
+                            .font(F(12))
+                            .foregroundColor(c.onSurfaceVariant)
+                            .lineLimit(1)
+                        Text(tx("Published") + " " + frameWhen(f.createdAt))
+                            .font(F(12))
+                            .foregroundColor(c.onSurfaceVariant)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Button {
+                        st.menu(nil, [
+                            M3MenuItem(title: tx("Delete frame"), icon: .trash, destructive: true) { st.deleteFrame(f.id) }
+                        ])
+                    } label: {
+                        IconView(ic: .more, size: 20, color: c.onSurfaceVariant)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { viewersFrame = f }
+                HStack(spacing: 10) {
+                    Button {
+                        Haptic.select()
+                        viewersFrame = f
+                    } label: {
+                        HStack(spacing: 10) {
+                            chip(.eye, f.views.count)
+                            chip(.like, st.frameReactionTotal(f))
+                            chip(.reply, f.replied?.count ?? 0)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    Spacer(minLength: 4)
+                    Button {
+                        st.restoreFrame(f.id)
+                    } label: {
+                        HStack(spacing: 5) {
+                            IconView(ic: .loop, size: 14, color: c.onPrimaryContainer, w: 2.2)
+                            Text(tx("Restore for a day"))
+                                .font(F(12, .semibold))
+                                .foregroundColor(c.onPrimaryContainer)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .background(Capsule().fill(c.primaryContainer))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(Press(feel: false))
+                }
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(c.surfaceLow))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(c.outlineVariant.opacity(0.45), lineWidth: 1))
     }
 }
 
@@ -33804,6 +34451,22 @@ struct ShakePartner {
     let online: Bool
 }
 
+/// A person found by a shake, kept in the recent list: the same fields as a partner and the moment of the meeting,
+/// so the list can show when the shake happened and open the same card again.
+struct ShakeMeet: Identifiable, Codable {
+    var id = UUID()
+    var name: String
+    var handle: String
+    var about: String
+    var hue: Double
+    var online: Bool
+    var at: Date = Date()
+
+    var partner: ShakePartner {
+        ShakePartner(name: name, handle: handle, about: about, hue: hue, online: online)
+    }
+}
+
 enum ShakePartners {
     static let all: [ShakePartner] = [
         ShakePartner(name: "Артём", handle: "@artem", about: "iOS-разработчик, живёт на другом конце города", hue: 260, online: true),
@@ -33813,12 +34476,16 @@ enum ShakePartners {
 
     private static var turn = 0
 
-    /// The next person to be found, in turn, so the first preview always opens on the same one.
-    static func next() -> ShakePartner {
-        let p = all[turn % all.count]
+    /// The next person to be found from the people the shake still shows, in turn, so a preview always opens on the
+    /// same one until a person is hidden from the shake.
+    static func next(from list: [ShakePartner]) -> ShakePartner? {
+        guard !list.isEmpty else { return nil }
+        let p = list[turn % list.count]
         turn += 1
         return p
     }
+
+    static func next() -> ShakePartner { next(from: all) ?? all[0] }
 }
 
 extension AppState {
@@ -33836,6 +34503,48 @@ extension AppState {
         withAnimation(Anim.soft) { chats.insert(ch, at: 0) }
         toast(tx("Chat created"))
         showChat(ch.id)
+    }
+
+    /// People the shake may still show: everyone except those hidden from it before.
+    var shakeCandidates: [ShakePartner] {
+        ShakePartners.all.filter { p in !shakeBlocked.contains(p.handle.lowercased()) }
+    }
+
+    /// The next person a shake finds: after the one just found when there is one, other people in turn, and nil
+    /// when every person has been hidden from the shake.
+    func nextShakePartner(after: ShakePartner? = nil) -> ShakePartner? {
+        let list = shakeCandidates
+        guard !list.isEmpty else { return nil }
+        if let after = after, let i = list.firstIndex(where: { $0.handle.lowercased() == after.handle.lowercased() }) {
+            return list[(i + 1) % list.count]
+        }
+        return ShakePartners.next(from: list)
+    }
+
+    /// Remembers a person found by a shake: the most recent on top, one row per person and no more than twelve.
+    func rememberShake(_ p: ShakePartner) {
+        let key = p.handle.lowercased()
+        withAnimation(Anim.soft) {
+            shakeHistory.removeAll { $0.handle.lowercased() == key }
+            shakeHistory.insert(ShakeMeet(name: p.name, handle: p.handle, about: p.about, hue: p.hue, online: p.online), at: 0)
+            if shakeHistory.count > 12 { shakeHistory.removeLast(shakeHistory.count - 12) }
+        }
+    }
+
+    /// Hides a person from the shake: the card is closed and the next shake never finds them again.
+    func hideShakePartner(_ p: ShakePartner) {
+        let key = p.handle.lowercased()
+        withAnimation(Anim.soft) {
+            shakeHistory.removeAll { $0.handle.lowercased() == key }
+            if !shakeBlocked.contains(key) { shakeBlocked.append(key) }
+        }
+        Haptic.tap()
+        toast("Person hidden")
+    }
+
+    func clearShakeHistory() {
+        withAnimation(Anim.soft) { shakeHistory = [] }
+        Haptic.tap()
     }
 }
 
@@ -33887,16 +34596,132 @@ final class ShakeWatcher: ObservableObject {
     }
 }
 
+/// Other phones running ARZET on the same local network, found over Bonjour: a phone advertises its card while
+/// «Show me in Shake-shake» is on, and a browser collects the cards of the phones around it. A shake takes a real
+/// phone next to it first, and only falls back to the built-in people when nobody is around.
+final class ShakeNearby: NSObject, ObservableObject, MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserDelegate {
+    static let shared = ShakeNearby()
+    static let service = "arzet-shake"
+    @Published private(set) var nearby: [ShakePartner] = []
+    private var advertiser: MCNearbyServiceAdvertiser?
+    private var browser: MCNearbyServiceBrowser?
+    private var myPeer: MCPeerID?
+    private var key = ""
+    private var found: [String: ShakePartner] = [:]
+    private var turn = 0
+    private var running = false
+
+    func start(name: String, handle: String, hue: Double, about: String, visible: Bool) {
+        let clean = handle.isEmpty ? "arzet" : (handle.hasPrefix("@") ? String(handle.dropFirst()) : handle)
+        let k = [name, clean, String(Int(hue)), about, visible ? "1" : "0"].joined(separator: "|")
+        if running && k == key { return }
+        stop()
+        key = k
+        let id = MCPeerID(displayName: String(clean.prefix(50)))
+        myPeer = id
+        let info: [String: String] = [
+            "name": String(name.prefix(48)),
+            "handle": "@" + clean,
+            "hue": String(Int(hue)),
+            "about": String(about.prefix(120)),
+            "online": "1"
+        ]
+        if visible {
+            let a = MCNearbyServiceAdvertiser(peer: id, discoveryInfo: info, serviceType: ShakeNearby.service)
+            a.delegate = self
+            advertiser = a
+            a.startAdvertisingPeer()
+        }
+        let b = MCNearbyServiceBrowser(peer: id, serviceType: ShakeNearby.service)
+        b.delegate = self
+        browser = b
+        b.startBrowsingForPeers()
+        running = true
+    }
+
+    func stop() {
+        advertiser?.stopAdvertisingPeer()
+        advertiser?.delegate = nil
+        advertiser = nil
+        browser?.stopBrowsingForPeers()
+        browser?.delegate = nil
+        browser = nil
+        running = false
+        if !found.isEmpty {
+            found = [:]
+            nearby = []
+        }
+    }
+
+    /// The next real phone found on the local network, in turn after the one just found, hidden people left out.
+    func pick(blocked: [String], after: ShakePartner? = nil) -> ShakePartner? {
+        let list = nearby.filter { !blocked.contains($0.handle.lowercased()) }.sorted { $0.handle < $1.handle }
+        guard !list.isEmpty else { return nil }
+        if let after = after, let i = list.firstIndex(where: { $0.handle.lowercased() == after.handle.lowercased() }) {
+            return list[(i + 1) % list.count]
+        }
+        let p = list[turn % list.count]
+        turn += 1
+        return p
+    }
+
+    func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
+        DispatchQueue.main.async {
+            advertiser.stopAdvertisingPeer()
+        }
+    }
+
+    func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID,
+                    withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
+        // The card is enough to open a chat on this phone; a session is not needed for it.
+        invitationHandler(false, nil)
+    }
+
+    func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
+        let id = peerID.displayName
+        let name = (info?["name"] ?? id).trimmingCharacters(in: .whitespacesAndNewlines)
+        let handle = (info?["handle"] ?? "@" + id).trimmingCharacters(in: .whitespacesAndNewlines)
+        let hue = Double(info?["hue"] ?? "") ?? 260
+        let about = info?["about"] ?? ""
+        let online = info?["online"] != "0"
+        let p = ShakePartner(name: name.isEmpty ? id : name, handle: handle.isEmpty ? "@" + id : handle,
+                             about: about, hue: hue, online: online)
+        DispatchQueue.main.async {
+            guard peerID.displayName != self.myPeer?.displayName else { return }
+            self.found[id] = p
+            self.sync()
+        }
+    }
+
+    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
+        DispatchQueue.main.async {
+            self.found.removeValue(forKey: peerID.displayName)
+            self.sync()
+        }
+    }
+
+    func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {}
+
+    private func sync() {
+        let list = found.values.sorted { $0.handle < $1.handle }
+        let same = list.count == nearby.count && zip(list, nearby).allSatisfy { $0.handle == $1.handle }
+        if !same { withAnimation(Anim.soft) { nearby = list } }
+    }
+}
+
 struct ShakeScreen: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
     @ObservedObject var watch = ShakeWatcher.shared
+    @ObservedObject var radar = ShakeNearby.shared
     /// 0 — two phones are waiting; 1 — a shake was caught and the phones come together; 2 — the person is found.
     @State var phase = 0
     @State var partner: ShakePartner? = nil
     @State var glow = false
-    @State var bob = false
     @State var near = false
+    /// The moment the welcome scene was put on screen: every round of its loop is counted from here.
+    @State var demoFrom = Date()
+    @State var showSettings = false
     @State var job: Task<Void, Never>? = nil
 
     var demo: Bool { st.email == DemoAccount.email }
@@ -33911,19 +34736,29 @@ struct ShakeScreen: View {
             }
         }
         .onAppear {
-            bob = true
+            demoFrom = Date()
             watch.matched = false
             watch.start()
+            startRadar()
         }
         .onChange(of: watch.matched) { v in
             guard v else { return }
             watch.matched = false
             go()
         }
+        .onChange(of: st.shakeVisible) { _ in startRadar() }
+        .sheet(isPresented: $showSettings) {
+            ShakeSettingsSheet { p in showPartner(p) }
+        }
         .onDisappear {
             job?.cancel()
             watch.stop()
+            radar.stop()
         }
+    }
+
+    func startRadar() {
+        radar.start(name: st.name, handle: st.username, hue: st.hue, about: st.about, visible: st.shakeVisible)
     }
 
     /// The room the phones meet in: the surface of the app, with the brand colour's light behind it breathing.
@@ -33955,13 +34790,25 @@ struct ShakeScreen: View {
             Spacer()
             Text(tx("Shake-shake")).font(F(18, .semibold)).foregroundColor(c.onSurface)
             Spacer()
-            Color.clear.frame(width: 44, height: 44)
+            Button {
+                Haptic.select()
+                showSettings = true
+            } label: {
+                IconView(ic: .sliders, size: 22, color: c.onSurfaceVariant)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(c.surfaceHigh))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(Press())
+            .accessibilityLabel(Text(tx("Shake settings")))
         }
         .padding(.top, 6)
     }
 
     /// The two phones, the light between them and the rings a shake throws out: it takes the whole room it can get,
     /// so the screen is a place the phones meet in rather than a dark field with two small shapes on it.
+    /// While nothing is happening it plays the welcome scene: the phones are shaken, they come together, and on each
+    /// screen the card of the other person opens. The same phones then answer a real shake and the search.
     var stage: some View {
         ZStack {
             Circle()
@@ -33995,9 +34842,30 @@ struct ShakeScreen: View {
                 }
             }
             .opacity(phase == 1 ? 0 : 1)
-            HStack(spacing: near ? 40 : 96) {
-                phone(c.primaryContainer, lean: near ? 0 : -8, side: 1)
-                phone(c.tertiaryContainer, lean: near ? 0 : 8, side: -1)
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: Anim.reduce)) { tl in
+                let b: ShakeBeat = sceneBeat(tl.date)
+                let spacing: CGFloat = 30 + 50 * b.apart
+                let lean: CGFloat = 6 * (0.4 + 0.6 * b.apart)
+                let kick: Double = watch.jolt == 0 ? 0 : Double(watch.jolt % 2 == 0 ? 1 : -1) * 1.5
+                ZStack {
+                    // The light that flashes between the phones at the moment they meet, before the cards come up.
+                    Circle()
+                        .fill(c.primary.opacity(Double(b.spark) * 0.24))
+                        .frame(width: 104, height: 104)
+                        .scaleEffect(0.4 + b.spark * 1.2)
+                    Circle()
+                        .fill(c.primary.opacity(Double(b.spark) * 0.55))
+                        .frame(width: 46, height: 46)
+                        .scaleEffect(0.5 + b.spark * 0.9)
+                    HStack(spacing: spacing) {
+                        // The left phone belongs to Артём and opens the card of Ксения; the right one is the other way round.
+                        ShakePhone(card: ShakePartners.all[1], open: b.open, pulse: b.pulse, searching: phase == 1,
+                                   angle: Double(-lean) + Double(b.wave) * 8 + kick, dy: -b.wave * 3)
+                        ShakePhone(card: ShakePartners.all[0], open: b.open, pulse: b.pulse, searching: phase == 1,
+                                   angle: Double(lean) + Double(b.wave) * 8 + kick, dy: b.wave * 3)
+                    }
+                    .animation(Anim.bouncy, value: phase)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -34012,29 +34880,60 @@ struct ShakeScreen: View {
             .animation(.easeOut(duration: 1.6).repeatForever(autoreverses: false).delay(Double(i) * 0.52), value: glow)
     }
 
-    /// One phone, drawn rather than photographed: a body with a lit screen is all a shake needs to say "phone". A jolt of
-    /// the hand leans it a little, so the screen answers the hand that shakes it.
-    func phone(_ col: Color, lean: CGFloat, side: Double) -> some View {
-        let kick: Double = Double(watch.jolt % 2 == 0 ? 1 : -1) * side
-        return RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .fill(LinearGradient(colors: [col, col.opacity(0.72)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .frame(width: 84, height: 146)
-            .overlay(
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(Color.white.opacity(0.26))
-                    .padding(8)
-            )
-            .overlay(alignment: .bottom) {
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(Color.white.opacity(0.4))
-                    .frame(width: 22, height: 3)
-                    .padding(.bottom, 10)
-            }
-            .rotationEffect(.degrees(lean + kick * 2))
-            .offset(y: bob ? -7 : 7)
-            .animation(.spring(response: 0.45, dampingFraction: 0.55), value: watch.jolt)
-            .animation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true), value: bob)
-            .shadow(color: Color.black.opacity(0.3), radius: 18, y: 10)
+    /// One frame of the welcome scene: how far the phones are apart, how hard the hand is shaking them, how far the
+    /// card of the other person has come up on their screens, and the flash between the phones as they meet.
+    struct ShakeBeat {
+        var apart: CGFloat = 1
+        var wave: CGFloat = 0
+        var open: CGFloat = 0
+        var spark: CGFloat = 0
+        var pulse: Double = 0
+    }
+
+    /// One round of the welcome scene, in seconds: the phones rest, rattle, meet with a flash, the card of each other
+    /// slides up on both screens and stays a little, then slides down and the phones part for the next round.
+    func beat(_ t: TimeInterval) -> ShakeBeat {
+        let x: Double = max(0, t.truncatingRemainder(dividingBy: 6.4))
+        var b = ShakeBeat()
+        b.pulse = (max(0, t) / 1.8).truncatingRemainder(dividingBy: 1)
+        if x >= 1.15 && x < 2.55 {
+            let k = (x - 1.15) / 1.4
+            b.apart = CGFloat(1 - k * 0.85)
+            b.wave = CGFloat(sin(k * .pi * 6) * (1 - k * 0.25))
+        } else if x >= 2.55 && x < 5.25 {
+            b.apart = 0.15
+        } else if x >= 5.25 && x < 5.95 {
+            let k = (x - 5.25) / 0.7
+            b.apart = CGFloat(0.15 + k * 0.85)
+            b.wave = CGFloat(sin(k * .pi * 2) * (1 - k) * 0.3)
+        } else {
+            b.apart = 1
+        }
+        if x >= 2.5 && x < 2.8 {
+            b.spark = CGFloat(sin((x - 2.5) / 0.3 * .pi))
+        }
+        if x >= 2.72 && x < 3.25 {
+            let k = (x - 2.72) / 0.53
+            b.open = CGFloat(1 - pow(1 - k, 3))
+        } else if x >= 3.25 && x < 4.95 {
+            b.open = 1
+        } else if x >= 4.95 && x < 5.45 {
+            let k = (x - 4.95) / 0.5
+            b.open = CGFloat(max(0, 1 - k * k))
+        }
+        return b
+    }
+
+    /// The scene a real shake and Reduce Motion change: a search keeps the phones together with their screens waiting,
+    /// and Reduce Motion shows the open cards still instead of shaking anything.
+    func sceneBeat(_ date: Date) -> ShakeBeat {
+        let t = date.timeIntervalSince(demoFrom)
+        if phase == 1 {
+            return ShakeBeat(apart: 0.15, wave: 0, open: 0, spark: 0,
+                             pulse: Anim.reduce ? 0.55 : (max(0, t) / 1.8).truncatingRemainder(dividingBy: 1))
+        }
+        if Anim.reduce { return ShakeBeat(apart: 0.15, wave: 0, open: 1, spark: 0, pulse: 0.55) }
+        return beat(t)
     }
 
     var texts: some View {
@@ -34048,6 +34947,12 @@ struct ShakeScreen: View {
                 .foregroundColor(c.onSurfaceVariant)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 310)
+            if phase == 0 && !radar.nearby.isEmpty {
+                Text(tx("Nearby now") + ": \(radar.nearby.count)")
+                    .font(F(12, .medium))
+                    .foregroundColor(c.primary)
+                    .padding(.top, 2)
+            }
         }
         .padding(.top, 18)
     }
@@ -34061,6 +34966,27 @@ struct ShakeScreen: View {
                         .font(F(12))
                         .foregroundColor(c.onSurfaceVariant)
                         .multilineTextAlignment(.center)
+                } else if !watch.available {
+                    Text(tx("Motion sensor is not available"))
+                        .font(F(12))
+                        .foregroundColor(c.onSurfaceVariant)
+                        .multilineTextAlignment(.center)
+                }
+                if !st.shakeVisible {
+                    Button {
+                        Haptic.tap()
+                        showSettings = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            IconView(ic: .eyeOff, size: 14, color: c.onSurfaceVariant)
+                            Text(tx("You are hidden in Shake-shake"))
+                                .font(F(12, .medium))
+                                .foregroundColor(c.onSurfaceVariant)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                    }
+                    .buttonStyle(.plain)
                 }
             } else {
                 HStack(spacing: 10) {
@@ -34079,6 +35005,10 @@ struct ShakeScreen: View {
     /// moment later the profile of the person the shake found rises from the bottom.
     func go() {
         guard phase == 0 else { return }
+        guard let chosen = radar.pick(blocked: st.shakeBlocked) ?? st.nextShakePartner() else {
+            st.toast("No one nearby")
+            return
+        }
         phase = 1
         glow = true
         Haptic.light()
@@ -34087,8 +35017,54 @@ struct ShakeScreen: View {
             try? await Task.sleep(nanoseconds: 1_250_000_000)
             guard !Task.isCancelled else { return }
             Haptic.select()
-            withAnimation(Anim.sheet) { partner = ShakePartners.next() }
+            st.rememberShake(chosen)
+            withAnimation(Anim.sheet) { partner = chosen }
             phase = 2
+        }
+    }
+
+    /// Opens a person from the recent list in the same card a shake opens, without shaking again.
+    func showPartner(_ p: ShakePartner) {
+        withAnimation(Anim.sheet) {
+            partner = p
+            phase = 2
+            near = false
+            glow = false
+            demoFrom = Date()
+        }
+    }
+
+    /// Looks for somebody else from the card that is already open: a real phone next to this one first, then the
+    /// built-in people when nobody is around.
+    func again(_ p: ShakePartner) {
+        guard let next = radar.pick(blocked: st.shakeBlocked, after: p) ?? st.nextShakePartner(after: p) else {
+            st.toast("No one nearby")
+            return
+        }
+        Haptic.select()
+        st.rememberShake(next)
+        withAnimation(Anim.sheet) { partner = next }
+    }
+
+    func hide(_ p: ShakePartner) {
+        st.hideShakePartner(p)
+        withAnimation(Anim.soft) {
+            partner = nil
+            phase = 0
+            near = false
+            glow = false
+            demoFrom = Date()
+        }
+    }
+
+    func closeCard() {
+        Haptic.tap()
+        withAnimation(Anim.soft) {
+            partner = nil
+            phase = 0
+            near = false
+            glow = false
+            demoFrom = Date()
         }
     }
 
@@ -34125,14 +35101,12 @@ struct ShakeScreen: View {
                     st.pop()
                     st.writeTo(p)
                 }
+                HStack(spacing: 8) {
+                    cardAction(tx("Shake again"), .shuffle) { again(p) }
+                    cardAction(tx("Hide"), .eyeOff) { hide(p) }
+                }
                 Button {
-                    Haptic.tap()
-                    withAnimation(Anim.soft) {
-                        partner = nil
-                        phase = 0
-                        near = false
-                        glow = false
-                    }
+                    closeCard()
                 } label: {
                     Text(tx("Close"))
                         .font(F(14, .medium))
@@ -34155,4 +35129,460 @@ struct ShakeScreen: View {
         )
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
+
+    func cardAction(_ title: String, _ ic: Ic, _ action: @escaping () -> Void) -> some View {
+        Button {
+            Haptic.tap()
+            action()
+        } label: {
+            HStack(spacing: 6) {
+                IconView(ic: ic, size: 16, color: c.onSecondaryContainer, w: 2)
+                Text(title)
+                    .font(F(13.5, .semibold))
+                    .foregroundColor(c.onSecondaryContainer)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 42)
+            .background(Capsule().fill(c.secondaryContainer))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(Press(feel: false))
+        .accessibilityLabel(Text(title))
+    }
+}
+
+/// The settings of Трях-Тряха: whether other people may find this account there, and the people a shake has found
+/// recently, with a way to hide one of them or to open their card again.
+struct ShakeSettingsSheet: View {
+    @EnvironmentObject var st: AppState
+    @Environment(\.m3) var c
+    @Environment(\.dismiss) var dismiss
+    @ObservedObject var radar = ShakeNearby.shared
+    let open: (ShakePartner) -> Void
+
+    var body: some View {
+        SheetFrame(tx("Shake settings"), floating: true) {
+            VStack(spacing: 12) {
+                ToggleRow(icon: .eye, title: tx("Show me in Shake-shake"),
+                          sub: tx("Others nearby can find you when you shake the phone"),
+                          on: $st.shakeVisible)
+                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceHigh))
+                if !radar.nearby.isEmpty {
+                    Text(tx("Nearby now") + ": \(radar.nearby.count)")
+                        .font(F(13, .medium))
+                        .foregroundColor(c.primary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 8)
+                }
+                if st.shakeHistory.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(tx("Recently found"))
+                            .font(F(13, .semibold))
+                            .foregroundColor(c.onSurfaceVariant)
+                        Text(tx("No one yet"))
+                            .font(F(14))
+                            .foregroundColor(c.onSurfaceVariant)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceHigh))
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(tx("Recently found"))
+                            .font(F(13, .semibold))
+                            .foregroundColor(c.onSurfaceVariant)
+                            .padding(.horizontal, 4)
+                        VStack(spacing: 0) {
+                            ForEach(Array(st.shakeHistory.enumerated()), id: \.element.id) { i, m in
+                                if i > 0 {
+                                    Rectangle()
+                                        .fill(c.outlineVariant.opacity(0.45))
+                                        .frame(height: 1)
+                                        .padding(.leading, 62)
+                                }
+                                meetRow(m)
+                            }
+                        }
+                        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceHigh))
+                    }
+                    M3Button(title: tx("Clear history"), icon: .trash, style: .tonal, full: true) {
+                        st.clearShakeHistory()
+                    }
+                }
+            }
+            .padding(.bottom, 6)
+        }
+    }
+
+    func meetRow(_ m: ShakeMeet) -> some View {
+        HStack(spacing: 10) {
+            Button {
+                Haptic.select()
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { open(m.partner) }
+            } label: {
+                HStack(spacing: 12) {
+                    Avatar(name: m.name, hue: m.hue, kind: .direct, size: 40)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(m.name)
+                            .font(F(15, .medium))
+                            .foregroundColor(c.onSurface)
+                            .lineLimit(1)
+                        Text(m.handle + " · " + frameWhen(m.at))
+                            .font(F(11.5))
+                            .foregroundColor(c.onSurfaceVariant)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    Spacer(minLength: 4)
+                }
+                .frame(height: 56)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Button {
+                st.hideShakePartner(m.partner)
+            } label: {
+                IconView(ic: .eyeOff, size: 17, color: c.onSurfaceVariant)
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(c.surfaceHighest))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(Press(feel: false))
+            .accessibilityLabel(Text(tx("Hide")))
+        }
+        .padding(.horizontal, 12)
+    }
+}
+
+
+
+/// One phone of the welcome scene: the iPhone 14 Pro model from the bundle gives it the body and the rim, and the
+/// screen painted over it is the Трях-Тряха screen of the app itself rather than a plain wallpaper. The screen pulses
+/// while it waits, and the card of the other person slides up from its bottom. If the model cannot be read, the drawn
+/// body underneath is still a phone, so the screen works without it.
+struct ShakePhone: View {
+    @Environment(\.m3) var c
+    @ObservedObject var model: ShakeModel = .shared
+    let card: ShakePartner
+    let open: CGFloat
+    let pulse: Double
+    let searching: Bool
+    let angle: Double
+    let dy: CGFloat
+
+    let w: CGFloat = 70
+    let h: CGFloat = 154
+
+    func ring(_ i: Int) -> some View {
+        let p: Double = (pulse + Double(i) * 0.5).truncatingRemainder(dividingBy: 1)
+        return Circle()
+            .stroke(c.primary.opacity(0.55 * (1 - p)), lineWidth: 1.2)
+            .frame(width: 30, height: 30)
+            .scaleEffect(0.55 + CGFloat(p) * 0.95)
+    }
+
+    var layout: some View {
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("9:41").font(F(6.5, .semibold)).foregroundColor(c.onSurface)
+                    Spacer()
+                    HStack(spacing: 2) {
+                        Capsule().fill(c.onSurface.opacity(0.75)).frame(width: 8, height: 4)
+                        Circle().fill(c.onSurface.opacity(0.55)).frame(width: 2.5, height: 2.5)
+                    }
+                }
+                .padding(.top, 7)
+                .padding(.horizontal, 7)
+                Text(tx("Shake-shake"))
+                    .font(F(8, .semibold))
+                    .foregroundColor(c.onSurface)
+                    .padding(.top, 5)
+                Spacer(minLength: 0)
+                ZStack {
+                    ring(0)
+                    ring(1)
+                    Circle().fill(c.primaryContainer).frame(width: 28, height: 28)
+                    IconView(ic: .shuffle, size: 13, color: c.onPrimaryContainer, w: 2)
+                }
+                .frame(height: 46)
+                Text(tx("Shake nearby"))
+                    .font(F(6.3, .medium))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.top, 2)
+                Spacer(minLength: 0)
+                if searching {
+                    Text(tx("Searching nearby…"))
+                        .font(F(6, .semibold))
+                        .foregroundColor(c.onPrimaryContainer)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 16)
+                        .background(Capsule().fill(c.primaryContainer))
+                        .padding(.horizontal, 7)
+                        .padding(.bottom, 10)
+                } else {
+                    Text(tx("Shake"))
+                        .font(F(6.5, .semibold))
+                        .foregroundColor(c.onPrimary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 16)
+                        .background(Capsule().fill(c.primary))
+                        .padding(.horizontal, 7)
+                        .padding(.bottom, 10)
+                }
+            }
+            .frame(width: w, height: h)
+            if open > 0.001 {
+                profileCard
+                    .offset(y: (1 - open) * 112)
+                    .opacity(min(1, open * 2.2))
+            }
+        }
+        .frame(width: w, height: h)
+        .background(c.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    var profileCard: some View {
+        VStack(spacing: 0) {
+            Capsule()
+                .fill(c.outline.opacity(0.55))
+                .frame(width: 16, height: 2.2)
+                .padding(.top, 5)
+            Avatar(name: card.name, hue: card.hue, kind: .direct, size: 34)
+                .padding(.top, 3)
+            Text(card.name)
+                .font(F(9.5, .semibold))
+                .foregroundColor(c.onSurface)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.top, 3)
+            Text(card.handle)
+                .font(F(7.3, .medium))
+                .foregroundColor(c.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            HStack(spacing: 2.5) {
+                Circle()
+                    .fill(card.online ? c.primary : c.outline)
+                    .frame(width: 3.5, height: 3.5)
+                Text(card.online ? tx("online") : tx("last seen recently"))
+                    .font(F(6.4))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+            }
+            .padding(.top, 1)
+            Text(tx("Write a message"))
+                .font(F(6.4, .semibold))
+                .foregroundColor(c.onPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+                .frame(height: 15)
+                .background(Capsule().fill(c.primary))
+                .padding(.horizontal, 8)
+                .padding(.top, 4)
+        }
+        .padding(.bottom, 8)
+        .frame(width: w)
+        .background(CornerShape(tl: 12, tr: 12, bl: 0, br: 0).fill(c.surfaceHigh))
+    }
+
+    var body: some View {
+        ZStack {
+            if model.ready {
+                ShakePhoneBody(model: model)
+                    .frame(width: 84, height: 170)
+                    .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
+                    .allowsHitTesting(false)
+            } else {
+                RoundedRectangle(cornerRadius: 21, style: .continuous)
+                    .fill(Color(white: 0.085))
+                    .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).stroke(Color.white.opacity(0.16), lineWidth: 1))
+                    .frame(width: 84, height: 170)
+            }
+            // The bezel and the island stay painted over the model, so the front of the phone is the Трях-Тряха
+            // screen whichever side of the model the light brings forward.
+            ZStack {
+                RoundedRectangle(cornerRadius: 19, style: .continuous).fill(Color.black)
+                layout
+                    .overlay(alignment: .top) {
+                        Capsule().fill(Color.black).frame(width: 19, height: 5.5).padding(.top, 5)
+                    }
+                    .overlay(alignment: .bottom) {
+                        Capsule().fill(c.onSurface.opacity(0.4)).frame(width: 24, height: 2.2).padding(.bottom, 4)
+                    }
+                    .padding(2.2)
+            }
+            .frame(width: 75, height: 159)
+        }
+        .frame(width: 84, height: 170)
+        .shadow(color: Color.black.opacity(0.34), radius: 16, x: 0, y: 10)
+        .rotationEffect(.degrees(angle))
+        .offset(y: dy)
+    }
+}
+
+/// The iPhone 14 Pro model from the bundle, loaded once on a background queue and turned into a template: upright,
+/// centered on its middle, one unit tall and lit from the front. Every phone of the scene gets its own copy of that
+/// template, and a file that cannot be read leaves `ready` false so the drawn phone is used in its place.
+final class ShakeModel: ObservableObject {
+    static let shared = ShakeModel()
+    @Published private(set) var ready = false
+    private(set) var template: SCNNode?
+    private(set) var ortho: CGFloat = 0.51
+
+    private init() {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let loaded = ShakeModel.loadTemplate()
+            DispatchQueue.main.async {
+                guard let self = self, let loaded = loaded else { return }
+                self.template = loaded.0
+                self.ortho = loaded.1
+                self.ready = true
+            }
+        }
+    }
+
+    func makeScene() -> SCNScene? {
+        guard let template = template else { return nil }
+        let scene = SCNScene()
+        scene.background.contents = UIColor.clear
+        scene.lightingEnvironment.contents = UIColor(white: 0.72, alpha: 1)
+        scene.lightingEnvironment.intensity = 1.2
+        scene.rootNode.addChildNode(template.clone())
+        let camNode = SCNNode()
+        let cam = SCNCamera()
+        cam.usesOrthographicProjection = true
+        cam.orthographicScale = ortho
+        cam.zNear = 0.01
+        cam.zFar = 20
+        camNode.camera = cam
+        camNode.position = SCNVector3(x: 0, y: 0, z: 4)
+        scene.rootNode.addChildNode(camNode)
+        let key = SCNNode()
+        let kl = SCNLight()
+        kl.type = .directional
+        kl.intensity = 1000
+        kl.color = UIColor.white
+        key.light = kl
+        key.eulerAngles = SCNVector3(x: -0.5, y: 0.55, z: 0)
+        scene.rootNode.addChildNode(key)
+        let fill = SCNNode()
+        let fl = SCNLight()
+        fl.type = .directional
+        fl.intensity = 380
+        fl.color = UIColor(white: 0.85, alpha: 1)
+        fill.light = fl
+        fill.eulerAngles = SCNVector3(x: 0.15, y: -0.9, z: 0)
+        scene.rootNode.addChildNode(fill)
+        let rim = SCNNode()
+        let rl = SCNLight()
+        rl.type = .directional
+        rl.intensity = 520
+        rl.color = UIColor(white: 0.9, alpha: 1)
+        rim.light = rl
+        rim.eulerAngles = SCNVector3(x: 0.4, y: 2.4, z: 0)
+        scene.rootNode.addChildNode(rim)
+        return scene
+    }
+
+    private static func modelURL() -> URL? {
+        Bundle.main.url(forResource: "Iphone_14_Pro", withExtension: "usdz")
+            ?? Bundle.main.url(forResource: "Iphone_14_Pro", withExtension: "usdz", subdirectory: "ARZET")
+            ?? Bundle.main.url(forResource: "Iphone_14_Pro", withExtension: "usdz", subdirectory: "Resources")
+    }
+
+    /// The bounding box of everything under a node, in the local space of that node's parent: every transform of the
+    /// hierarchy is applied by hand, so a model that carries its own pivots and scales is still measured as it comes.
+    private static func bounds(_ root: SCNNode) -> (SIMD3<Float>, SIMD3<Float>)? {
+        var mn = SIMD3<Float>(repeating: Float.greatestFiniteMagnitude)
+        var mx = SIMD3<Float>(repeating: -Float.greatestFiniteMagnitude)
+        var any = false
+        func walk(_ node: SCNNode, _ parent: simd_float4x4) {
+            let world = parent * node.simdTransform
+            if node.geometry != nil {
+                let (bmin, bmax) = node.boundingBox
+                let corners: [SIMD3<Float>] = [
+                    SIMD3<Float>(bmin.x, bmin.y, bmin.z), SIMD3<Float>(bmax.x, bmin.y, bmin.z),
+                    SIMD3<Float>(bmin.x, bmax.y, bmin.z), SIMD3<Float>(bmax.x, bmax.y, bmin.z),
+                    SIMD3<Float>(bmin.x, bmin.y, bmax.z), SIMD3<Float>(bmax.x, bmin.y, bmax.z),
+                    SIMD3<Float>(bmin.x, bmax.y, bmax.z), SIMD3<Float>(bmax.x, bmax.y, bmax.z)
+                ]
+                for corner in corners {
+                    let v = world * SIMD4<Float>(corner.x, corner.y, corner.z, 1)
+                    let p = SIMD3<Float>(v.x, v.y, v.z)
+                    mn = SIMD3<Float>(Swift.min(mn.x, p.x), Swift.min(mn.y, p.y), Swift.min(mn.z, p.z))
+                    mx = SIMD3<Float>(Swift.max(mx.x, p.x), Swift.max(mx.y, p.y), Swift.max(mx.z, p.z))
+                    any = true
+                }
+            }
+            for child in node.childNodes {
+                walk(child, world)
+            }
+        }
+        walk(root, matrix_identity_float4x4)
+        return any ? (mn, mx) : nil
+    }
+
+    /// Loads the model, turns its longest side upright and centers it; a phone that is modelled lying on its side is
+    /// stood up the same way as one that is already upright.
+    private static func loadTemplate() -> (SCNNode, CGFloat)? {
+        guard let url = modelURL(), let scene = try? SCNScene(url: url, options: nil) else { return nil }
+        let sizing = SCNNode()
+        sizing.addChildNode(scene.rootNode.clone())
+        guard let (mn, mx) = bounds(sizing) else { return nil }
+        let size = mx - mn
+        guard size.x > 0 || size.y > 0 || size.z > 0 else { return nil }
+        let holder = SCNNode()
+        if size.z >= size.x && size.z >= size.y {
+            holder.eulerAngles = SCNVector3(x: -.pi / 2, y: 0, z: 0)
+        } else if size.x >= size.y && size.x >= size.z {
+            holder.eulerAngles = SCNVector3(x: 0, y: 0, z: .pi / 2)
+        }
+        holder.addChildNode(sizing)
+        guard let (rmn, rmx) = bounds(holder) else { return nil }
+        let rsize = rmx - rmn
+        guard rsize.y > 0.0001, rsize.x > 0.0001 else { return nil }
+        let center = (rmn + rmx) / 2
+        holder.position = SCNVector3(x: -center.x, y: -center.y, z: -center.z)
+        let k: Float = 1 / rsize.y
+        let scaler = SCNNode()
+        scaler.scale = SCNVector3(x: k, y: k, z: k)
+        scaler.addChildNode(holder)
+        return (scaler, 0.51)
+    }
+}
+
+/// The SceneKit view the model is drawn in: clear behind the phone, lit by the lights of its scene, never turning
+/// with a finger, since the welcome scene moves the whole view itself.
+struct ShakePhoneBody: UIViewRepresentable {
+    let model: ShakeModel
+
+    func makeUIView(context: Context) -> SCNView {
+        let view = SCNView(frame: .zero)
+        view.backgroundColor = .clear
+        view.isOpaque = false
+        view.layer.isOpaque = false
+        view.layer.backgroundColor = UIColor.clear.cgColor
+        view.allowsCameraControl = false
+        view.autoenablesDefaultLighting = false
+        view.antialiasingMode = .multisampling4X
+        view.isPlaying = false
+        view.isUserInteractionEnabled = false
+        if let scene = model.makeScene() {
+            view.scene = scene
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: SCNView, context: Context) {}
 }
