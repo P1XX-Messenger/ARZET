@@ -34718,7 +34718,6 @@ struct ShakeScreen: View {
     @State var phase = 0
     @State var partner: ShakePartner? = nil
     @State var glow = false
-    @State var near = false
     /// The moment the welcome scene was put on screen: every round of its loop is counted from here.
     @State var demoFrom = Date()
     @State var showSettings = false
@@ -34805,10 +34804,10 @@ struct ShakeScreen: View {
         .padding(.top, 6)
     }
 
-    /// The two phones, the light between them and the rings a shake throws out: it takes the whole room it can get,
-    /// so the screen is a place the phones meet in rather than a dark field with two small shapes on it.
+    /// The two phones in a real 3D scene, with the brand colour's light behind them and the rings a search throws out.
     /// While nothing is happening it plays the welcome scene: the phones are shaken, they come together, and on each
-    /// screen the card of the other person opens. The same phones then answer a real shake and the search.
+    /// screen the card of the other person opens. The same phones then answer a real shake and the search, and a
+    /// sideways drag turns the scene to look at them from the side.
     var stage: some View {
         ZStack {
             Circle()
@@ -34817,56 +34816,14 @@ struct ShakeScreen: View {
                 .frame(width: 420, height: 420)
                 .scaleEffect(glow ? 1.08 : 0.92)
                 .animation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true), value: glow)
-            Circle()
-                .stroke(c.primary.opacity(0.2), style: StrokeStyle(lineWidth: 1, dash: [3, 9]))
-                .frame(width: 282, height: 282)
-                .rotationEffect(.degrees(glow ? 360 : 0))
-                .animation(.linear(duration: 28).repeatForever(autoreverses: false), value: glow)
-            Circle()
-                .fill(c.surface.opacity(0.55))
-                .frame(width: 236, height: 236)
             if phase == 1 {
                 ForEach(0..<3, id: \.self) { i in ripple(i) }
-            } else {
-                Circle()
-                    .stroke(c.primary.opacity(0.18), lineWidth: 1.5)
-                    .frame(width: 236, height: 236)
             }
-            HStack(spacing: 7) {
-                ForEach(0..<3, id: \.self) { i in
-                    Circle()
-                        .fill(c.primary.opacity(near ? 0.95 : 0.3))
-                        .frame(width: 6, height: 6)
-                        .scaleEffect(near ? 1 : 0.7)
-                        .animation(.easeInOut(duration: 0.7).repeatForever(autoreverses: true).delay(Double(i) * 0.18), value: near)
-                }
-            }
-            .opacity(phase == 1 ? 0 : 1)
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: Anim.reduce)) { tl in
-                let b: ShakeBeat = sceneBeat(tl.date)
-                let spacing: CGFloat = 30 + 50 * b.apart
-                let lean: CGFloat = 6 * (0.4 + 0.6 * b.apart)
-                let kick: Double = watch.jolt == 0 ? 0 : Double(watch.jolt % 2 == 0 ? 1 : -1) * 1.5
-                ZStack {
-                    // The light that flashes between the phones at the moment they meet, before the cards come up.
-                    Circle()
-                        .fill(c.primary.opacity(Double(b.spark) * 0.24))
-                        .frame(width: 104, height: 104)
-                        .scaleEffect(0.4 + b.spark * 1.2)
-                    Circle()
-                        .fill(c.primary.opacity(Double(b.spark) * 0.55))
-                        .frame(width: 46, height: 46)
-                        .scaleEffect(0.5 + b.spark * 0.9)
-                    HStack(spacing: spacing) {
-                        // The left phone belongs to Артём and opens the card of Ксения; the right one is the other way round.
-                        ShakePhone(card: ShakePartners.all[1], open: b.open, pulse: b.pulse, searching: phase == 1,
-                                   angle: Double(-lean) + Double(b.wave) * 8 + kick, dy: -b.wave * 3)
-                        ShakePhone(card: ShakePartners.all[0], open: b.open, pulse: b.pulse, searching: phase == 1,
-                                   angle: Double(lean) + Double(b.wave) * 8 + kick, dy: b.wave * 3)
-                    }
-                    .animation(Anim.bouncy, value: phase)
-                }
-            }
+            // The left phone belongs to Артём and opens the card of Ксения; the right one is the other way round.
+            ShakeStage3D(left: ShakePartners.all[1], right: ShakePartners.all[0], searching: phase == 1,
+                         from: demoFrom, jolt: watch.jolt)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -34878,62 +34835,6 @@ struct ShakeScreen: View {
             .scaleEffect(glow ? 2.2 : 0.3)
             .opacity(glow ? 0 : 0.9)
             .animation(.easeOut(duration: 1.6).repeatForever(autoreverses: false).delay(Double(i) * 0.52), value: glow)
-    }
-
-    /// One frame of the welcome scene: how far the phones are apart, how hard the hand is shaking them, how far the
-    /// card of the other person has come up on their screens, and the flash between the phones as they meet.
-    struct ShakeBeat {
-        var apart: CGFloat = 1
-        var wave: CGFloat = 0
-        var open: CGFloat = 0
-        var spark: CGFloat = 0
-        var pulse: Double = 0
-    }
-
-    /// One round of the welcome scene, in seconds: the phones rest, rattle, meet with a flash, the card of each other
-    /// slides up on both screens and stays a little, then slides down and the phones part for the next round.
-    func beat(_ t: TimeInterval) -> ShakeBeat {
-        let x: Double = max(0, t.truncatingRemainder(dividingBy: 6.4))
-        var b = ShakeBeat()
-        b.pulse = (max(0, t) / 1.8).truncatingRemainder(dividingBy: 1)
-        if x >= 1.15 && x < 2.55 {
-            let k = (x - 1.15) / 1.4
-            b.apart = CGFloat(1 - k * 0.85)
-            b.wave = CGFloat(sin(k * .pi * 6) * (1 - k * 0.25))
-        } else if x >= 2.55 && x < 5.25 {
-            b.apart = 0.15
-        } else if x >= 5.25 && x < 5.95 {
-            let k = (x - 5.25) / 0.7
-            b.apart = CGFloat(0.15 + k * 0.85)
-            b.wave = CGFloat(sin(k * .pi * 2) * (1 - k) * 0.3)
-        } else {
-            b.apart = 1
-        }
-        if x >= 2.5 && x < 2.8 {
-            b.spark = CGFloat(sin((x - 2.5) / 0.3 * .pi))
-        }
-        if x >= 2.72 && x < 3.25 {
-            let k = (x - 2.72) / 0.53
-            b.open = CGFloat(1 - pow(1 - k, 3))
-        } else if x >= 3.25 && x < 4.95 {
-            b.open = 1
-        } else if x >= 4.95 && x < 5.45 {
-            let k = (x - 4.95) / 0.5
-            b.open = CGFloat(max(0, 1 - k * k))
-        }
-        return b
-    }
-
-    /// The scene a real shake and Reduce Motion change: a search keeps the phones together with their screens waiting,
-    /// and Reduce Motion shows the open cards still instead of shaking anything.
-    func sceneBeat(_ date: Date) -> ShakeBeat {
-        let t = date.timeIntervalSince(demoFrom)
-        if phase == 1 {
-            return ShakeBeat(apart: 0.15, wave: 0, open: 0, spark: 0,
-                             pulse: Anim.reduce ? 0.55 : (max(0, t) / 1.8).truncatingRemainder(dividingBy: 1))
-        }
-        if Anim.reduce { return ShakeBeat(apart: 0.15, wave: 0, open: 1, spark: 0, pulse: 0.55) }
-        return beat(t)
     }
 
     var texts: some View {
@@ -35012,7 +34913,6 @@ struct ShakeScreen: View {
         phase = 1
         glow = true
         Haptic.light()
-        withAnimation(Anim.bouncy) { near = true }
         job = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_250_000_000)
             guard !Task.isCancelled else { return }
@@ -35028,7 +34928,6 @@ struct ShakeScreen: View {
         withAnimation(Anim.sheet) {
             partner = p
             phase = 2
-            near = false
             glow = false
             demoFrom = Date()
         }
@@ -35051,7 +34950,6 @@ struct ShakeScreen: View {
         withAnimation(Anim.soft) {
             partner = nil
             phase = 0
-            near = false
             glow = false
             demoFrom = Date()
         }
@@ -35062,7 +34960,6 @@ struct ShakeScreen: View {
         withAnimation(Anim.soft) {
             partner = nil
             phase = 0
-            near = false
             glow = false
             demoFrom = Date()
         }
@@ -35259,186 +35156,183 @@ struct ShakeSettingsSheet: View {
 
 
 
-/// One phone of the welcome scene: the iPhone 14 Pro model from the bundle gives it the body and the rim, and the
-/// screen painted over it is the Трях-Тряха screen of the app itself rather than a plain wallpaper. The screen pulses
-/// while it waits, and the card of the other person slides up from its bottom. If the model cannot be read, the drawn
-/// body underneath is still a phone, so the screen works without it.
-struct ShakePhone: View {
+/// The screen of a phone in the welcome scene, painted by SwiftUI and then used as the texture of the glass: the
+/// Трях-Тряха screen of the app itself rather than a plain wallpaper. Each piece — the screen that waits, the pill of
+/// a search, the card of the other person, the ring that pulses — is painted once for the theme in use, and the scene
+/// only moves and fades those pictures.
+struct ShakeGlassHome: View {
     @Environment(\.m3) var c
-    @ObservedObject var model: ShakeModel = .shared
-    let card: ShakePartner
-    let open: CGFloat
-    let pulse: Double
-    let searching: Bool
-    let angle: Double
-    let dy: CGFloat
+    let w: CGFloat
+    let h: CGFloat
 
-    let w: CGFloat = 70
-    let h: CGFloat = 154
-
-    func ring(_ i: Int) -> some View {
-        let p: Double = (pulse + Double(i) * 0.5).truncatingRemainder(dividingBy: 1)
-        return Circle()
-            .stroke(c.primary.opacity(0.55 * (1 - p)), lineWidth: 1.2)
-            .frame(width: 30, height: 30)
-            .scaleEffect(0.55 + CGFloat(p) * 0.95)
-    }
-
-    var layout: some View {
-        ZStack(alignment: .bottom) {
+    var body: some View {
+        ZStack(alignment: .top) {
+            c.surface
+            RadialGradient(colors: [c.primary.opacity(0.34), Color.clear],
+                           center: UnitPoint(x: 0.5, y: 0.34), startRadius: 2, endRadius: w * 0.95)
             VStack(spacing: 0) {
                 HStack {
-                    Text("9:41").font(F(6.5, .semibold)).foregroundColor(c.onSurface)
+                    Text("9:41").font(F(8, .semibold)).foregroundColor(c.onSurface)
                     Spacer()
-                    HStack(spacing: 2) {
-                        Capsule().fill(c.onSurface.opacity(0.75)).frame(width: 8, height: 4)
-                        Circle().fill(c.onSurface.opacity(0.55)).frame(width: 2.5, height: 2.5)
+                    HStack(spacing: 2.5) {
+                        Capsule().fill(c.onSurface.opacity(0.8)).frame(width: 10, height: 5)
+                        Circle().fill(c.onSurface.opacity(0.55)).frame(width: 3, height: 3)
                     }
                 }
-                .padding(.top, 7)
-                .padding(.horizontal, 7)
+                .padding(.top, 9)
+                .padding(.horizontal, 11)
                 Text(tx("Shake-shake"))
-                    .font(F(8, .semibold))
+                    .font(F(10.5, .semibold))
                     .foregroundColor(c.onSurface)
-                    .padding(.top, 5)
+                    .padding(.top, 7)
                 Spacer(minLength: 0)
-                ZStack {
-                    ring(0)
-                    ring(1)
-                    Circle().fill(c.primaryContainer).frame(width: 28, height: 28)
-                    IconView(ic: .shuffle, size: 13, color: c.onPrimaryContainer, w: 2)
-                }
-                .frame(height: 46)
-                Text(tx("Shake nearby"))
-                    .font(F(6.3, .medium))
-                    .foregroundColor(c.onSurfaceVariant)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .padding(.top, 2)
-                Spacer(minLength: 0)
-                if searching {
-                    Text(tx("Searching nearby…"))
-                        .font(F(6, .semibold))
-                        .foregroundColor(c.onPrimaryContainer)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 16)
-                        .background(Capsule().fill(c.primaryContainer))
-                        .padding(.horizontal, 7)
-                        .padding(.bottom, 10)
-                } else {
-                    Text(tx("Shake"))
-                        .font(F(6.5, .semibold))
-                        .foregroundColor(c.onPrimary)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 16)
-                        .background(Capsule().fill(c.primary))
-                        .padding(.horizontal, 7)
-                        .padding(.bottom, 10)
-                }
-            }
-            .frame(width: w, height: h)
-            if open > 0.001 {
-                profileCard
-                    .offset(y: (1 - open) * 112)
-                    .opacity(min(1, open * 2.2))
+                Text(tx("Shake"))
+                    .font(F(7.5, .semibold))
+                    .foregroundColor(c.onPrimary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 19)
+                    .background(Capsule().fill(c.primary))
+                    .padding(.horizontal, 9)
+                    .padding(.bottom, 12)
             }
         }
         .frame(width: w, height: h)
-        .background(c.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(alignment: .top) {
+            ZStack {
+                Circle().fill(c.primaryContainer)
+                IconView(ic: .shuffle, size: w * 0.2, color: c.onPrimaryContainer, w: 2)
+            }
+            .frame(width: w * 0.44, height: w * 0.44)
+            .padding(.top, h * 0.3)
+        }
+        .overlay(alignment: .top) {
+            Text(tx("Shake nearby"))
+                .font(F(7.5, .medium))
+                .foregroundColor(c.onSurfaceVariant)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .padding(.top, h * 0.3 + w * 0.44 + 10)
+        }
+        .overlay(alignment: .top) {
+            // The island: the model has none of its own, and a screen without one is not an iPhone.
+            Capsule().fill(Color.black).frame(width: w * 0.26, height: 7).padding(.top, 6)
+        }
     }
+}
 
-    var profileCard: some View {
+/// The screen while a shake is looking for somebody: the pill where the button was says what is going on.
+struct ShakeGlassSearch: View {
+    @Environment(\.m3) var c
+    let w: CGFloat
+    let h: CGFloat
+
+    var body: some View {
+        VStack {
+            Spacer(minLength: 0)
+            HStack(spacing: 5) {
+                Circle().fill(c.onPrimaryContainer).frame(width: 4, height: 4)
+                Text(tx("Searching nearby…"))
+                    .font(F(7.5, .semibold))
+                    .foregroundColor(c.onPrimaryContainer)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 19)
+            .background(Capsule().fill(c.primaryContainer))
+            .padding(.horizontal, 9)
+            .padding(.bottom, 12)
+        }
+        .frame(width: w, height: h)
+    }
+}
+
+/// The card of the person the shake found, as it comes up over the screen of the other phone.
+struct ShakeGlassCard: View {
+    @Environment(\.m3) var c
+    let card: ShakePartner
+    let w: CGFloat
+    let h: CGFloat
+
+    var body: some View {
         VStack(spacing: 0) {
             Capsule()
-                .fill(c.outline.opacity(0.55))
-                .frame(width: 16, height: 2.2)
-                .padding(.top, 5)
-            Avatar(name: card.name, hue: card.hue, kind: .direct, size: 34)
-                .padding(.top, 3)
+                .fill(c.outline.opacity(0.5))
+                .frame(width: w * 0.28, height: 3)
+                .padding(.top, 8)
+            Avatar(name: card.name, hue: card.hue, kind: .direct, size: w * 0.46)
+                .padding(.top, 10)
             Text(card.name)
-                .font(F(9.5, .semibold))
+                .font(F(13, .semibold))
                 .foregroundColor(c.onSurface)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .padding(.top, 3)
+                .padding(.top, 9)
             Text(card.handle)
-                .font(F(7.3, .medium))
+                .font(F(10, .medium))
                 .foregroundColor(c.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            HStack(spacing: 2.5) {
+                .padding(.top, 1)
+            HStack(spacing: 3) {
                 Circle()
                     .fill(card.online ? c.primary : c.outline)
-                    .frame(width: 3.5, height: 3.5)
+                    .frame(width: 4.5, height: 4.5)
                 Text(card.online ? tx("online") : tx("last seen recently"))
-                    .font(F(6.4))
+                    .font(F(8.5))
                     .foregroundColor(c.onSurfaceVariant)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+                    .minimumScaleFactor(0.7)
             }
-            .padding(.top, 1)
+            .padding(.top, 3)
+            Text(card.about)
+                .font(F(8.5))
+                .foregroundColor(c.onSurfaceVariant)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .padding(.horizontal, 14)
+                .padding(.top, 6)
+            Spacer(minLength: 0)
             Text(tx("Write a message"))
-                .font(F(6.4, .semibold))
+                .font(F(9, .semibold))
                 .foregroundColor(c.onPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
-                .frame(height: 15)
+                .frame(height: 22)
                 .background(Capsule().fill(c.primary))
-                .padding(.horizontal, 8)
-                .padding(.top, 4)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 12)
         }
-        .padding(.bottom, 8)
-        .frame(width: w)
-        .background(CornerShape(tl: 12, tr: 12, bl: 0, br: 0).fill(c.surfaceHigh))
+        .frame(width: w, height: h * 0.62)
+        .background(CornerShape(tl: w * 0.13, tr: w * 0.13, bl: 0, br: 0).fill(c.surfaceHigh))
     }
+}
+
+/// One ring of the pulse around the icon on the screen: a circle that fades out as it grows, drawn once and then
+/// scaled and faded by the scene.
+struct ShakeGlassRing: View {
+    @Environment(\.m3) var c
+    let size: CGFloat
 
     var body: some View {
-        ZStack {
-            if model.ready {
-                ShakePhoneBody(model: model)
-                    .frame(width: 84, height: 170)
-                    .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
-                    .allowsHitTesting(false)
-            } else {
-                RoundedRectangle(cornerRadius: 21, style: .continuous)
-                    .fill(Color(white: 0.085))
-                    .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).stroke(Color.white.opacity(0.16), lineWidth: 1))
-                    .frame(width: 84, height: 170)
-            }
-            // The bezel and the island stay painted over the model, so the front of the phone is the Трях-Тряха
-            // screen whichever side of the model the light brings forward.
-            ZStack {
-                RoundedRectangle(cornerRadius: 19, style: .continuous).fill(Color.black)
-                layout
-                    .overlay(alignment: .top) {
-                        Capsule().fill(Color.black).frame(width: 19, height: 5.5).padding(.top, 5)
-                    }
-                    .overlay(alignment: .bottom) {
-                        Capsule().fill(c.onSurface.opacity(0.4)).frame(width: 24, height: 2.2).padding(.bottom, 4)
-                    }
-                    .padding(2.2)
-            }
-            .frame(width: 75, height: 159)
-        }
-        .frame(width: 84, height: 170)
-        .shadow(color: Color.black.opacity(0.34), radius: 16, x: 0, y: 10)
-        .rotationEffect(.degrees(angle))
-        .offset(y: dy)
+        Circle()
+            .stroke(c.primary.opacity(0.6), lineWidth: size * 0.035)
+            .frame(width: size, height: size)
     }
 }
 
 /// The iPhone 14 Pro model from the bundle, loaded once on a background queue and turned into a template: upright,
-/// centered on its middle, one unit tall and lit from the front. Every phone of the scene gets its own copy of that
-/// template, and a file that cannot be read leaves `ready` false so the drawn phone is used in its place.
+/// centred on its middle, one unit tall, with the glass facing +Z. The model as it comes has the screen on its −Z
+/// side, so it is turned round here rather than having a screen painted over its back. A file that cannot be read
+/// leaves `ready` false, and the scene draws a plain body of its own in its place.
 final class ShakeModel: ObservableObject {
     static let shared = ShakeModel()
     @Published private(set) var ready = false
     private(set) var template: SCNNode?
-    private(set) var ortho: CGFloat = 0.51
+    /// How wide the body is against its height, and how far in front of its middle the glass sits.
+    private(set) var aspect: Float = 0.489
+    private(set) var front: Float = 0.038
 
     private init() {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -35446,53 +35340,11 @@ final class ShakeModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self = self, let loaded = loaded else { return }
                 self.template = loaded.0
-                self.ortho = loaded.1
+                self.aspect = loaded.1
+                self.front = loaded.2
                 self.ready = true
             }
         }
-    }
-
-    func makeScene() -> SCNScene? {
-        guard let template = template else { return nil }
-        let scene = SCNScene()
-        scene.background.contents = UIColor.clear
-        scene.lightingEnvironment.contents = UIColor(white: 0.72, alpha: 1)
-        scene.lightingEnvironment.intensity = 1.2
-        scene.rootNode.addChildNode(template.clone())
-        let camNode = SCNNode()
-        let cam = SCNCamera()
-        cam.usesOrthographicProjection = true
-        cam.orthographicScale = ortho
-        cam.zNear = 0.01
-        cam.zFar = 20
-        camNode.camera = cam
-        camNode.position = SCNVector3(x: 0, y: 0, z: 4)
-        scene.rootNode.addChildNode(camNode)
-        let key = SCNNode()
-        let kl = SCNLight()
-        kl.type = .directional
-        kl.intensity = 1000
-        kl.color = UIColor.white
-        key.light = kl
-        key.eulerAngles = SCNVector3(x: -0.5, y: 0.55, z: 0)
-        scene.rootNode.addChildNode(key)
-        let fill = SCNNode()
-        let fl = SCNLight()
-        fl.type = .directional
-        fl.intensity = 380
-        fl.color = UIColor(white: 0.85, alpha: 1)
-        fill.light = fl
-        fill.eulerAngles = SCNVector3(x: 0.15, y: -0.9, z: 0)
-        scene.rootNode.addChildNode(fill)
-        let rim = SCNNode()
-        let rl = SCNLight()
-        rl.type = .directional
-        rl.intensity = 520
-        rl.color = UIColor(white: 0.9, alpha: 1)
-        rim.light = rl
-        rim.eulerAngles = SCNVector3(x: 0.4, y: 2.4, z: 0)
-        scene.rootNode.addChildNode(rim)
-        return scene
     }
 
     private static func modelURL() -> URL? {
@@ -35501,47 +35353,77 @@ final class ShakeModel: ObservableObject {
             ?? Bundle.main.url(forResource: "Iphone_14_Pro", withExtension: "usdz", subdirectory: "Resources")
     }
 
-    /// The bounding box of everything under a node, in the local space of that node's parent: every transform of the
-    /// hierarchy is applied by hand, so a model that carries its own pivots and scales is still measured as it comes.
-    private static func bounds(_ root: SCNNode) -> (SIMD3<Float>, SIMD3<Float>)? {
-        var mn = SIMD3<Float>(repeating: Float.greatestFiniteMagnitude)
-        var mx = SIMD3<Float>(repeating: -Float.greatestFiniteMagnitude)
-        var any = false
+    /// Every vertex of the model in the space of the node it hangs from, so a model that carries its own pivots and
+    /// scales is measured as it really is. A geometry whose data is not plain floats falls back to its bounding box.
+    private static func points(_ root: SCNNode) -> [SIMD3<Float>] {
+        var out: [SIMD3<Float>] = []
         func walk(_ node: SCNNode, _ parent: simd_float4x4) {
             let world = parent * node.simdTransform
-            if node.geometry != nil {
-                let (bmin, bmax) = node.boundingBox
-                let corners: [SIMD3<Float>] = [
-                    SIMD3<Float>(bmin.x, bmin.y, bmin.z), SIMD3<Float>(bmax.x, bmin.y, bmin.z),
-                    SIMD3<Float>(bmin.x, bmax.y, bmin.z), SIMD3<Float>(bmax.x, bmax.y, bmin.z),
-                    SIMD3<Float>(bmin.x, bmin.y, bmax.z), SIMD3<Float>(bmax.x, bmin.y, bmax.z),
-                    SIMD3<Float>(bmin.x, bmax.y, bmax.z), SIMD3<Float>(bmax.x, bmax.y, bmax.z)
-                ]
-                for corner in corners {
-                    let v = world * SIMD4<Float>(corner.x, corner.y, corner.z, 1)
-                    let p = SIMD3<Float>(v.x, v.y, v.z)
-                    mn = SIMD3<Float>(Swift.min(mn.x, p.x), Swift.min(mn.y, p.y), Swift.min(mn.z, p.z))
-                    mx = SIMD3<Float>(Swift.max(mx.x, p.x), Swift.max(mx.y, p.y), Swift.max(mx.z, p.z))
-                    any = true
+            if let g = node.geometry {
+                if let src = g.sources(for: .vertex).first, src.componentsPerVector >= 3,
+                   src.bytesPerComponent == 4, src.dataStride >= 12 {
+                    src.data.withUnsafeBytes { raw in
+                        for i in 0..<src.vectorCount {
+                            let b = src.dataOffset + i * src.dataStride
+                            let p = SIMD4<Float>(raw.loadUnaligned(fromByteOffset: b, as: Float.self),
+                                                 raw.loadUnaligned(fromByteOffset: b + 4, as: Float.self),
+                                                 raw.loadUnaligned(fromByteOffset: b + 8, as: Float.self), 1)
+                            let w = world * p
+                            out.append(SIMD3<Float>(w.x, w.y, w.z))
+                        }
+                    }
+                } else {
+                    let (bmin, bmax) = node.boundingBox
+                    for corner in [SIMD3<Float>(bmin.x, bmin.y, bmin.z), SIMD3<Float>(bmax.x, bmin.y, bmin.z),
+                                   SIMD3<Float>(bmin.x, bmax.y, bmin.z), SIMD3<Float>(bmax.x, bmax.y, bmin.z),
+                                   SIMD3<Float>(bmin.x, bmin.y, bmax.z), SIMD3<Float>(bmax.x, bmin.y, bmax.z),
+                                   SIMD3<Float>(bmin.x, bmax.y, bmax.z), SIMD3<Float>(bmax.x, bmax.y, bmax.z)] {
+                        let w = world * SIMD4<Float>(corner.x, corner.y, corner.z, 1)
+                        out.append(SIMD3<Float>(w.x, w.y, w.z))
+                    }
                 }
             }
-            for child in node.childNodes {
-                walk(child, world)
-            }
+            for child in node.childNodes { walk(child, world) }
         }
         walk(root, matrix_identity_float4x4)
-        return any ? (mn, mx) : nil
+        return out
     }
 
-    /// Loads the model, turns its longest side upright and centers it; a phone that is modelled lying on its side is
-    /// stood up the same way as one that is already upright.
-    private static func loadTemplate() -> (SCNNode, CGFloat)? {
+    private static func box(_ pts: [SIMD3<Float>]) -> (SIMD3<Float>, SIMD3<Float>)? {
+        guard !pts.isEmpty else { return nil }
+        var mn = SIMD3<Float>(repeating: .greatestFiniteMagnitude)
+        var mx = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
+        for p in pts {
+            mn = SIMD3<Float>(Swift.min(mn.x, p.x), Swift.min(mn.y, p.y), Swift.min(mn.z, p.z))
+            mx = SIMD3<Float>(Swift.max(mx.x, p.x), Swift.max(mx.y, p.y), Swift.max(mx.z, p.z))
+        }
+        return (mn, mx)
+    }
+
+    /// The width and height of the flat face at one end of the depth axis: the glass is the end whose flat face
+    /// covers the whole body, while the back is broken up by the camera bump.
+    private static func face(_ pts: [SIMD3<Float>], _ z: Float, _ tol: Float) -> (Float, Float) {
+        var x0 = Float.greatestFiniteMagnitude, x1 = -Float.greatestFiniteMagnitude
+        var y0 = Float.greatestFiniteMagnitude, y1 = -Float.greatestFiniteMagnitude
+        for p in pts where abs(p.z - z) <= tol {
+            x0 = Swift.min(x0, p.x); x1 = Swift.max(x1, p.x)
+            y0 = Swift.min(y0, p.y); y1 = Swift.max(y1, p.y)
+        }
+        guard x1 > x0, y1 > y0 else { return (0, 0) }
+        return (x1 - x0, y1 - y0)
+    }
+
+    /// Loads the model, stands its longest side upright, turns its glass to +Z, centres it and scales it to one unit
+    /// of height. It also answers how wide the body is and how far in front of the middle the glass sits, so the
+    /// screen can be laid on it.
+    private static func loadTemplate() -> (SCNNode, Float, Float)? {
         guard let url = modelURL(), let scene = try? SCNScene(url: url, options: nil) else { return nil }
         let sizing = SCNNode()
         sizing.addChildNode(scene.rootNode.clone())
-        guard let (mn, mx) = bounds(sizing) else { return nil }
+        guard let (mn, mx) = box(points(sizing)) else { return nil }
         let size = mx - mn
-        guard size.x > 0 || size.y > 0 || size.z > 0 else { return nil }
+        guard size.x > 0.0001, size.y > 0.0001, size.z > 0.0001 else { return nil }
+
         let holder = SCNNode()
         if size.z >= size.x && size.z >= size.y {
             holder.eulerAngles = SCNVector3(x: -.pi / 2, y: 0, z: 0)
@@ -35549,23 +35431,185 @@ final class ShakeModel: ObservableObject {
             holder.eulerAngles = SCNVector3(x: 0, y: 0, z: .pi / 2)
         }
         holder.addChildNode(sizing)
-        guard let (rmn, rmx) = bounds(holder) else { return nil }
+
+        let spin = SCNNode()
+        spin.addChildNode(holder)
+        // A phone modelled with its width along the depth axis is turned a quarter round to stand face on.
+        if let (bmn, bmx) = box(points(spin)) {
+            let s = bmx - bmn
+            if s.z > s.x * 1.4 { spin.eulerAngles = SCNVector3(x: 0, y: .pi / 2, z: 0) }
+        }
+
+        guard let (rmn, rmx) = box(points(spin)) else { return nil }
         let rsize = rmx - rmn
         guard rsize.y > 0.0001, rsize.x > 0.0001 else { return nil }
-        let center = (rmn + rmx) / 2
-        holder.position = SCNVector3(x: -center.x, y: -center.y, z: -center.z)
-        let k: Float = 1 / rsize.y
+        let all = points(spin)
+        let tol = max(rsize.z * 0.02, 0.0005)
+        let far = face(all, rmx.z, tol)
+        let near = face(all, rmn.z, tol)
+        // The glass is the end whose flat face covers the whole body; the back is broken up by the camera bump. The
+        // model as it comes has the glass on its −Z side, so the phone is turned round to face the camera.
+        let flip = near.0 * near.1 > far.0 * far.1 * 1.15
+        let turned = SCNNode()
+        if flip { turned.eulerAngles = SCNVector3(x: 0, y: .pi, z: 0) }
+        turned.addChildNode(spin)
+
+        guard let (cmn, cmx) = box(points(turned)) else { return nil }
+        let centre = (cmn + cmx) / 2
+        let k: Float = 1 / (cmx.y - cmn.y)
         let scaler = SCNNode()
         scaler.scale = SCNVector3(x: k, y: k, z: k)
-        scaler.addChildNode(holder)
-        return (scaler, 0.51)
+        scaler.position = SCNVector3(x: -centre.x * k, y: -centre.y * k, z: -centre.z * k)
+        scaler.addChildNode(turned)
+        let front = ((cmx.z - cmn.z) / 2) * k
+        return (scaler, (cmx.x - cmn.x) * k, front)
     }
 }
 
-/// The SceneKit view the model is drawn in: clear behind the phone, lit by the lights of its scene, never turning
-/// with a finger, since the welcome scene moves the whole view itself.
-struct ShakePhoneBody: UIViewRepresentable {
-    let model: ShakeModel
+/// One phone standing in the scene: the body from the model (or a plain one when the model cannot be read) and, laid
+/// on its glass, the screen of the app as a texture. The card of the other person rides on its own plane in front of
+/// that screen, the pulse around the icon is two more planes on that spot, and a sheen of light lies over the lot so
+/// the glass reads as glass and not as a printed picture.
+final class ShakeRig {
+    let root = SCNNode()
+    let card: SCNNode
+    let search: SCNNode
+    let glare: SCNNode
+    let rings: [SCNNode] = [SCNNode(), SCNNode()]
+    let shadow = SCNNode()
+    let screen: SCNNode
+    private let cardHeight: CGFloat
+    private let glassHeight: CGFloat
+    private let shadowAt: Float
+
+    init(body: SCNNode, front: Float, aspect: Float, home: UIImage?, searchImage: UIImage?, cardImage: UIImage?,
+         ringImage: UIImage?, glareImage: UIImage?) {
+        let w = CGFloat(aspect)
+        let h: CGFloat = 1
+        let glassW = w * 0.925
+        let glassH = h * 0.955
+        let z = CGFloat(front) + 0.0015
+        shadowAt = Float(-h / 2 - 0.06)
+        glassHeight = glassH
+        root.addChildNode(body)
+
+        func plane(_ width: CGFloat, _ height: CGFloat, _ image: UIImage?, _ writesDepth: Bool, _ order: Int,
+                   _ blend: SCNBlendMode = .alpha) -> SCNNode {
+            let geo = SCNPlane(width: width, height: height)
+            geo.firstMaterial = ShakeRig.material(image, writesDepth, blend)
+            let node = SCNNode(geometry: geo)
+            node.castsShadow = false
+            node.renderingOrder = order
+            return node
+        }
+
+        let glass = plane(glassW, glassH, home, true, 1)
+        glass.position = SCNVector3(x: 0, y: 0, z: Float(z))
+        screen = glass
+        root.addChildNode(glass)
+
+        // The pulse around the icon, laid where the icon is on the screen. Each ring is a node of its own at that
+        // spot, so growing it grows it about the icon rather than about the middle of the phone, and it stops short of
+        // the edges of the glass so no part of it floats off the phone.
+        let ringSide = glassW * 0.44
+        let ringY = Float(glassH / 2 - glassH * 0.3 - glassW * 0.22)
+        for node in rings {
+            let p = plane(ringSide, ringSide, ringImage, false, 2)
+            node.addChildNode(p)
+            node.position = SCNVector3(x: 0, y: ringY, z: Float(z + 0.0003))
+            node.opacity = 0
+            root.addChildNode(node)
+        }
+
+        let searchPlane = plane(glassW, glassH, searchImage, false, 3)
+        searchPlane.position = SCNVector3(x: 0, y: 0, z: Float(z + 0.0005))
+        searchPlane.opacity = 0
+        search = searchPlane
+        root.addChildNode(searchPlane)
+
+        cardHeight = glassH * 0.62
+        let cardPlane = plane(glassW, cardHeight, cardImage, true, 5)
+        cardPlane.position = SCNVector3(x: 0, y: Float(-glassH / 2 + cardHeight / 2), z: Float(z + 0.0007))
+        cardPlane.opacity = 0
+        card = cardPlane
+        root.addChildNode(cardPlane)
+
+        let glarePlane = plane(glassW, glassH, glareImage, false, 6, .add)
+        glarePlane.position = SCNVector3(x: 0, y: 0, z: Float(z + 0.0015))
+        glarePlane.opacity = 0
+        glare = glarePlane
+        root.addChildNode(glarePlane)
+
+        let blob = plane(w * 1.6, w * 0.62, ShakeRig.blob(), false, 0)
+        blob.position = SCNVector3(x: 0, y: 0, z: 0)
+        blob.eulerAngles = SCNVector3(x: Float(-.pi / 2 + 0.42), y: 0, z: 0)
+        shadow.addChildNode(blob)
+        shadow.position = SCNVector3(x: 0, y: shadowAt, z: -0.06)
+        root.addChildNode(shadow)
+    }
+
+    /// The card comes up over the bottom of the screen: `open` runs from 0, where it sits at the very bottom edge and
+    /// is still invisible, to 1, where it stands a little above it. It never goes outside the glass, so nothing of it
+    /// can show below the phone.
+    func setCard(_ open: CGFloat) {
+        let k = max(0, min(1, open))
+        let base = -glassHeight / 2 + cardHeight / 2
+        card.position.y = Float(base + k * glassHeight * 0.06)
+        card.opacity = k < 0.02 ? 0 : min(1, k * 1.4)
+    }
+
+    private static func material(_ image: UIImage?, _ writesDepth: Bool,
+                                 _ blend: SCNBlendMode) -> SCNMaterial {
+        let m = SCNMaterial()
+        m.lightingModel = .constant
+        m.diffuse.contents = image ?? UIColor.clear
+        m.diffuse.mipFilter = .linear
+        m.diffuse.magnificationFilter = .linear
+        m.diffuse.minificationFilter = .linear
+        m.diffuse.wrapS = .clamp
+        m.diffuse.wrapT = .clamp
+        m.isDoubleSided = false
+        m.blendMode = blend
+        m.writesToDepthBuffer = writesDepth
+        m.readsFromDepthBuffer = true
+        m.locksAmbientWithDiffuse = true
+        return m
+    }
+
+    /// The soft shadow under a phone: a blurred ellipse, painted once and reused by both phones.
+    private static func blob() -> UIImage {
+        let size = CGSize(width: 220, height: 74)
+        let f = UIGraphicsImageRendererFormat.default()
+        f.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: f).image { ctx in
+            let g = ctx.cgContext
+            let steps = 14
+            for i in stride(from: steps, through: 1, by: -1) {
+                let k = CGFloat(i) / CGFloat(steps)
+                g.setFillColor(UIColor.black.withAlphaComponent(0.05 * (1 - k) + 0.012).cgColor)
+                let r = CGRect(x: size.width / 2 - size.width / 2 * k, y: size.height / 2 - size.height / 2 * k,
+                               width: size.width * k, height: size.height * k)
+                g.fillEllipse(in: r)
+            }
+        }
+    }
+}
+
+/// The welcome scene in 3D: two iPhones standing in a room, shaken, brought together, and on their screens the card
+/// of the other person. The phones are the model from the bundle, lit by a small studio, and their screens are the
+/// app's own screens as textures, so the scene turns with a sideways drag and the glass catches the light.
+struct ShakeStage3D: UIViewRepresentable {
+    let left: ShakePartner
+    let right: ShakePartner
+    let searching: Bool
+    let from: Date
+    let jolt: Int
+
+    @Environment(\.m3) var c
+
+    func makeCoordinator() -> ShakeStageRenderer {
+        ShakeStageRenderer(theme: c, left: left, right: right, searching: searching, from: from, jolt: jolt)
+    }
 
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView(frame: .zero)
@@ -35576,13 +35620,505 @@ struct ShakePhoneBody: UIViewRepresentable {
         view.allowsCameraControl = false
         view.autoenablesDefaultLighting = false
         view.antialiasingMode = .multisampling4X
-        view.isPlaying = false
-        view.isUserInteractionEnabled = false
-        if let scene = model.makeScene() {
-            view.scene = scene
-        }
+        view.preferredFramesPerSecond = 60
+        view.rendersContinuously = true
+        view.isPlaying = true
+        context.coordinator.attach(view)
         return view
     }
 
-    func updateUIView(_ uiView: SCNView, context: Context) {}
+    func updateUIView(_ view: SCNView, context: Context) {
+        context.coordinator.paint(theme: c, left: left, right: right, searching: searching, from: from, jolt: jolt)
+    }
+
+    static func dismantleUIView(_ view: SCNView, coordinator: ShakeStageRenderer) {
+        coordinator.stop()
+    }
+}
+
+/// Runs the scene: builds the room once, paints the screens for the theme in use, and moves the phones on every
+/// frame of the welcome scene, the search and a real shake. Everything it reads from SwiftUI is copied under a lock,
+/// since the frame it draws on is not the one that wrote it.
+final class ShakeStageRenderer: NSObject, SCNSceneRendererDelegate, UIGestureRecognizerDelegate {
+    private let lock = NSLock()
+    private var theme: M3
+    private var left: ShakePartner
+    private var right: ShakePartner
+    private var searching = false
+    private var from = Date()
+    private var jolt = 0
+
+    private var view: SCNView?
+    private var scene: SCNScene?
+    private var camera: SCNNode?
+    private var world = SCNNode()
+    private var rigs: [ShakeRig] = []
+    private var flash = SCNNode()
+    private var flashLight = SCNNode()
+    private var built = false
+    private var usingModel = false
+    private var images: [String: UIImage] = [:]
+    private var lastTime: TimeInterval = 0
+    private var apart: CGFloat = 1
+    private var open: CGFloat = 0
+    private var searchLevel: CGFloat = 0
+    private var kick: CGFloat = 0
+    private var kickAt: TimeInterval = 0
+    private var lastJolt = 0
+    private var dragYaw: CGFloat = 0
+    private var dragging = false
+    private var dragStart: CGFloat = 0
+    private var watch: AnyCancellable?
+
+    init(theme: M3, left: ShakePartner, right: ShakePartner, searching: Bool, from: Date, jolt: Int) {
+        self.theme = theme
+        self.left = left
+        self.right = right
+        self.searching = searching
+        self.from = from
+        self.jolt = jolt
+        super.init()
+    }
+
+    func attach(_ view: SCNView) {
+        self.view = view
+        let scene = SCNScene()
+        scene.background.contents = UIColor.clear
+        scene.lightingEnvironment.contents = ShakeStageRenderer.studio()
+        scene.lightingEnvironment.intensity = 1.35
+        view.scene = scene
+        self.scene = scene
+        let camNode = SCNNode()
+        let cam = SCNCamera()
+        cam.fieldOfView = 44
+        cam.projectionDirection = .vertical
+        cam.zNear = 0.05
+        cam.zFar = 40
+        cam.wantsHDR = true
+        camNode.camera = cam
+        camNode.position = SCNVector3(x: 0, y: 0.02, z: 3.35)
+        camNode.eulerAngles = SCNVector3(x: -0.03, y: 0, z: 0)
+        scene.rootNode.addChildNode(camNode)
+        camera = camNode
+        scene.rootNode.addChildNode(world)
+
+        let amb = SCNNode()
+        let al = SCNLight()
+        al.type = .ambient
+        al.intensity = 230
+        al.color = UIColor(white: 0.95, alpha: 1)
+        amb.light = al
+        scene.rootNode.addChildNode(amb)
+
+        let key = SCNNode()
+        let kl = SCNLight()
+        kl.type = .directional
+        kl.intensity = 1050
+        kl.color = UIColor(white: 1, alpha: 1)
+        key.light = kl
+        key.eulerAngles = SCNVector3(x: -0.55, y: 0.5, z: 0)
+        scene.rootNode.addChildNode(key)
+
+        let rim = SCNNode()
+        let rl = SCNLight()
+        rl.type = .directional
+        rl.intensity = 760
+        rl.color = UIColor(theme.primary)
+        rim.light = rl
+        rim.eulerAngles = SCNVector3(x: 0.35, y: -2.4, z: 0)
+        scene.rootNode.addChildNode(rim)
+
+        let fl = SCNNode()
+        let fll = SCNLight()
+        fll.type = .omni
+        fll.color = UIColor(theme.primary)
+        fll.intensity = 0
+        fll.attenuationStartDistance = 0.1
+        fll.attenuationEndDistance = 2.2
+        fl.light = fll
+        fl.position = SCNVector3(x: 0, y: 0.02, z: 0.18)
+        flashLight = fl
+        scene.rootNode.addChildNode(fl)
+
+        let glow = SCNPlane(width: 1.1, height: 1.1)
+        let gm = SCNMaterial()
+        gm.lightingModel = .constant
+        gm.diffuse.contents = ShakeStageRenderer.disc(theme)
+        gm.blendMode = .add
+        gm.isDoubleSided = true
+        gm.writesToDepthBuffer = false
+        glow.firstMaterial = gm
+        flash = SCNNode(geometry: glow)
+        flash.constraints = [SCNBillboardConstraint()]
+        flash.position = SCNVector3(x: 0, y: 0.02, z: 0.18)
+        flash.opacity = 0
+        scene.rootNode.addChildNode(flash)
+
+        view.delegate = self
+        view.isPlaying = true
+        build()
+
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
+        pan.delegate = self
+        pan.maximumNumberOfTouches = 1
+        view.addGestureRecognizer(pan)
+
+        // The model is read on a background queue: when it arrives, the phones are built again on it.
+        watch = ShakeModel.shared.$ready.sink { [weak self] ready in
+            guard ready, let self = self, self.built, !self.usingModel else { return }
+            self.build()
+        }
+    }
+
+    func stop() {
+        view?.isPlaying = false
+        view?.delegate = nil
+        view = nil
+        watch?.cancel()
+        watch = nil
+    }
+
+    /// Copies what SwiftUI knows and, when the theme or the people changed, paints the screens again.
+    func paint(theme: M3, left: ShakePartner, right: ShakePartner, searching: Bool, from: Date, jolt: Int) {
+        lock.lock()
+        let samePeople = self.left.name == left.name && self.right.name == right.name
+        let sameTheme = self.theme.hue == theme.hue && self.theme.dark == theme.dark && self.theme.black == theme.black
+        self.theme = theme
+        self.left = left
+        self.right = right
+        self.searching = searching
+        self.from = from
+        self.jolt = jolt
+        lock.unlock()
+        if !samePeople || !sameTheme || images.isEmpty {
+            images = ShakeStageRenderer.paint(theme, left: left, right: right)
+            if built { applyImages() }
+        }
+    }
+
+    // MARK: - Building
+
+    private func build() {
+        let model = ShakeModel.shared
+        usingModel = model.ready && model.template != nil
+        let aspect = usingModel ? model.aspect : 0.489
+        // A drawn body is a slab 0.075 deep, so its glass is 0.0375 in front of its middle.
+        let front = usingModel ? model.front : 0.0375
+        var made: [ShakeRig] = []
+        for _ in 0..<2 {
+            let body: SCNNode
+            if usingModel, let template = model.template {
+                body = template.clone()
+            } else {
+                body = ShakeStageRenderer.drawnBody(aspect: aspect)
+            }
+            let rig = ShakeRig(body: body, front: front, aspect: aspect,
+                               home: images["home"], searchImage: images["search"], cardImage: images["card"],
+                               ringImage: images["ring"], glareImage: images["glare"])
+            made.append(rig)
+        }
+        lock.lock()
+        let old = rigs
+        rigs = made
+        lock.unlock()
+        for rig in made { world.addChildNode(rig.root) }
+        for rig in old { rig.root.removeFromParentNode() }
+        built = true
+        applyImages()
+    }
+
+    /// Gives each phone its own copy of every picture: a material's contents are shared by the clones of a scene, and
+    /// the two phones carry different cards.
+    private func applyImages() {
+        let cards = [left, right]
+        for (i, rig) in rigs.enumerated() {
+            let card = ShakeStageRenderer.paintCard(theme, partner: cards[min(i, cards.count - 1)])
+            rig.screen.geometry?.firstMaterial?.diffuse.contents = images["home"]
+            rig.search.geometry?.firstMaterial?.diffuse.contents = images["search"]
+            rig.card.geometry?.firstMaterial?.diffuse.contents = card
+            rig.glare.geometry?.firstMaterial?.diffuse.contents = images["glare"]
+            for ring in rig.rings {
+                ring.childNodes.first?.geometry?.firstMaterial?.diffuse.contents = images["ring"]
+            }
+        }
+    }
+
+    // MARK: - Frames
+
+    func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+        lock.lock()
+        let searching = self.searching
+        let from = self.from
+        let jolt = self.jolt
+        let drag = dragYaw
+        let dragging = self.dragging
+        lock.unlock()
+
+        let now = Date()
+        let dt = lastTime == 0 ? 1.0 / 60.0 : min(0.1, max(0.001, time - lastTime))
+        lastTime = time
+        let t = now.timeIntervalSince(from)
+        let reduce = Anim.reduce
+        let size = view?.bounds.size ?? .zero
+
+        // What the scene is doing: the welcome round, a search, or a still picture for Reduce Motion.
+        let target: ShakeBeat
+        if searching {
+            target = ShakeBeat(apart: 0.16, wave: CGFloat(sin(t * 13) * 0.16), open: 0, spark: 0,
+                               pulse: (t / 1.8).truncatingRemainder(dividingBy: 1))
+        } else if reduce {
+            target = ShakeBeat(apart: 0.16, wave: 0, open: 1, spark: 0, pulse: 0.55)
+        } else {
+            target = ShakeBeat.welcome(t)
+        }
+        let blend: CGFloat = reduce ? 1 : min(1, dt * 7)
+        apart += (target.apart - apart) * blend
+        open += (target.open - open) * blend
+        searchLevel += ((searching ? 1 : 0) - searchLevel) * min(1, dt * 6)
+
+        if jolt != lastJolt {
+            lastJolt = jolt
+            kickAt = time
+        }
+        if kickAt > 0 {
+            let age = time - kickAt
+            kick = age < 0.9 ? CGFloat(sin(age * 26)) * CGFloat(max(0, 1 - age / 0.9)) * 0.05 : 0
+            if age >= 0.9 { kickAt = 0 }
+        }
+
+        if let cam = camera?.camera, size.height > 1 {
+            // The phones stand one unit tall: the camera backs off just enough that both fit, whether the room is tall
+            // and narrow or wide and short.
+            let ratio = Double(size.width / size.height)
+            let need = max(1.45, 1.34 / max(0.3, ratio))
+            let fov = 2 * atan(need / 2 / 3.35) * 180 / .pi
+            cam.fieldOfView = min(80, max(30, fov))
+        }
+
+        let yaw = drag + (reduce ? 0 : CGFloat(sin(t * 0.55)) * 0.1)
+        world.eulerAngles = SCNVector3(x: 0, y: Float(yaw), z: 0)
+        if !dragging { dragYaw *= max(0, 1 - dt * 3) }
+
+        let half = 0.255 + 0.10 * apart
+        let bob = reduce ? 0 : CGFloat(sin(t * 1.15)) * 0.012
+        lock.lock()
+        let rigs = self.rigs
+        lock.unlock()
+        // Every position here is worked out for this frame: SceneKit's own easing would smooth the scene away from
+        // it, so the changes are made outside any animation.
+        SCNTransaction.begin()
+        SCNTransaction.animationDuration = 0
+        for (i, rig) in rigs.enumerated() {
+            let side: CGFloat = i == 0 ? -1 : 1
+            let wave = target.wave * side
+            rig.root.position = SCNVector3(x: Float(side * half),
+                                           y: Float(bob + wave * 0.03 + (searching ? CGFloat(sin(t * 9 + Double(i))) * 0.006 : 0)),
+                                           z: 0)
+            let inward: CGFloat = 0.06 + 0.15 * (1 - apart)
+            rig.root.eulerAngles = SCNVector3(x: Float(-0.02 - wave * 0.05),
+                                              y: Float(-side * inward),
+                                              z: Float(side * (0.035 + 0.05 * apart) + wave * 0.09 + kick * side))
+            rig.shadow.opacity = CGFloat(0.85 - 0.3 * (1 - apart))
+            rig.setCard(open)
+            rig.search.opacity = searchLevel
+            rig.glare.opacity = CGFloat(0.1 + 0.16 * (1 - apart))
+            for (j, ring) in rig.rings.enumerated() {
+                let p = (target.pulse + Double(j) * 0.5).truncatingRemainder(dividingBy: 1)
+                ring.scale = SCNVector3(x: Float(0.6 + p * 0.8), y: Float(0.6 + p * 0.8), z: 1)
+                ring.opacity = CGFloat((1 - p) * 0.9 * (1 - open) * (1 - searchLevel * 0.75))
+            }
+        }
+
+        flash.opacity = target.spark
+        flash.scale = SCNVector3(x: Float(0.5 + target.spark * 1.4), y: Float(0.5 + target.spark * 1.4), z: 1)
+        flashLight.light?.intensity = CGFloat(target.spark) * 2600
+        SCNTransaction.commit()
+    }
+
+    // MARK: - Turning the scene with a finger
+
+    @objc private func pan(_ g: UIPanGestureRecognizer) {
+        switch g.state {
+        case .began:
+            lock.lock(); dragging = true; dragStart = dragYaw; lock.unlock()
+        case .changed:
+            let dx = g.translation(in: g.view).x
+            lock.lock()
+            dragYaw = max(-0.6, min(0.6, dragStart + dx / 260))
+            lock.unlock()
+        default:
+            lock.lock(); dragging = false; lock.unlock()
+        }
+    }
+
+    /// A sideways drag turns the scene; a drag from the left edge is left to the screen's own back swipe.
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard let pan = g as? UIPanGestureRecognizer, let v = pan.view else { return false }
+        let p = pan.location(in: v)
+        guard p.x > 28 else { return false }
+        let t = pan.translation(in: v)
+        return abs(t.x) > abs(t.y)
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        true
+    }
+
+    // MARK: - Painting
+
+    /// The screens for the theme in use, drawn once and then used as textures.
+    static func paint(_ c: M3, left: ShakePartner, right: ShakePartner) -> [String: UIImage] {
+        let w: CGFloat = 150
+        let h: CGFloat = 325
+        var out: [String: UIImage] = [:]
+        out["home"] = render(ShakeGlassHome(w: w, h: h).environment(\.m3, c), CGSize(width: w, height: h))
+        out["search"] = render(ShakeGlassSearch(w: w, h: h).environment(\.m3, c), CGSize(width: w, height: h))
+        out["card"] = paintCard(c, partner: left)
+        out["ring"] = render(ShakeGlassRing(size: 120).environment(\.m3, c), CGSize(width: 120, height: 120))
+        out["glare"] = glare()
+        return out
+    }
+
+    static func paintCard(_ c: M3, partner: ShakePartner) -> UIImage {
+        let w: CGFloat = 150
+        let h: CGFloat = 325 * 0.62
+        return render(ShakeGlassCard(card: partner, w: w, h: 325).environment(\.m3, c), CGSize(width: w, height: h))
+    }
+
+    private static func render<V: View>(_ v: V, _ size: CGSize) -> UIImage {
+        let r = ImageRenderer(content: v.frame(width: size.width, height: size.height))
+        r.scale = 3
+        r.isOpaque = false
+        guard let image = r.uiImage, image.size.width > 0, image.size.height > 0 else {
+            // A picture that could not be drawn leaves the plane empty rather than black.
+            let f = UIGraphicsImageRendererFormat.default()
+            f.opaque = false
+            return UIGraphicsImageRenderer(size: size, format: f).image { _ in }
+        }
+        return image
+    }
+
+    /// The sheen of the glass: a soft diagonal band of light, added over the screen.
+    private static func glare() -> UIImage {
+        let size = CGSize(width: 150, height: 325)
+        let f = UIGraphicsImageRendererFormat.default()
+        f.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: f).image { ctx in
+            let g = ctx.cgContext
+            let colors = [UIColor.white.withAlphaComponent(0).cgColor,
+                          UIColor.white.withAlphaComponent(0.16).cgColor,
+                          UIColor.white.withAlphaComponent(0).cgColor] as CFArray
+            guard let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors,
+                                        locations: [0, 0.5, 1]) else { return }
+            g.saveGState()
+            g.translateBy(x: size.width * 0.5, y: size.height * 0.5)
+            g.rotate(by: -0.6)
+            g.translateBy(x: -size.width * 0.5, y: -size.height * 0.5)
+            g.drawLinearGradient(grad, start: CGPoint(x: size.width * 0.1, y: 0),
+                                 end: CGPoint(x: size.width * 0.9, y: 0), options: [])
+            g.restoreGState()
+        }
+    }
+
+    /// The light between the phones: a soft disc of the brand colour.
+    private static func disc(_ c: M3) -> UIImage {
+        let size = CGSize(width: 220, height: 220)
+        let f = UIGraphicsImageRendererFormat.default()
+        f.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: f).image { ctx in
+            let g = ctx.cgContext
+            let colors = [UIColor(c.primary).withAlphaComponent(0.95).cgColor,
+                          UIColor(c.primary).withAlphaComponent(0.35).cgColor,
+                          UIColor(c.primary).withAlphaComponent(0).cgColor] as CFArray
+            guard let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors,
+                                        locations: [0, 0.45, 1]) else { return }
+            g.drawRadialGradient(grad, startCenter: CGPoint(x: size.width / 2, y: size.height / 2), startRadius: 0,
+                                 endCenter: CGPoint(x: size.width / 2, y: size.height / 2), endRadius: size.width / 2,
+                                 options: [])
+        }
+    }
+
+    /// The room the phones stand in: a dark studio with two soft boxes, so the metal of the body has something to
+    /// reflect and the glass has an edge.
+    private static func studio() -> UIImage {
+        let size = CGSize(width: 512, height: 256)
+        let f = UIGraphicsImageRendererFormat.default()
+        f.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: f).image { ctx in
+            let g = ctx.cgContext
+            let colors = [UIColor(white: 0.92, alpha: 1).cgColor, UIColor(white: 0.34, alpha: 1).cgColor,
+                          UIColor(white: 0.08, alpha: 1).cgColor] as CFArray
+            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors,
+                                     locations: [0, 0.55, 1]) {
+                g.drawLinearGradient(grad, start: .zero, end: CGPoint(x: 0, y: size.height), options: [])
+            }
+            g.setFillColor(UIColor(white: 1, alpha: 0.85).cgColor)
+            g.fill(CGRect(x: 40, y: 24, width: 150, height: 44))
+            g.fill(CGRect(x: 320, y: 40, width: 120, height: 34))
+        }
+    }
+
+    /// A phone drawn from nothing, for when the model cannot be read: a rounded slab with a dark metal finish.
+    private static func drawnBody(aspect: Float) -> SCNNode {
+        let w = CGFloat(aspect)
+        let path = UIBezierPath(roundedRect: CGRect(x: -w / 2, y: -0.5, width: w, height: 1),
+                                cornerRadius: w * 0.16)
+        path.flatness = 0.0004
+        let shape = SCNShape(path: path, extrusionDepth: 0.075)
+        shape.chamferRadius = 0.006
+        shape.chamferMode = .both
+        let m = SCNMaterial()
+        m.lightingModel = .physicallyBased
+        m.diffuse.contents = UIColor(white: 0.16, alpha: 1)
+        m.metalness.contents = 0.85
+        m.roughness.contents = 0.32
+        shape.materials = [m]
+        let node = SCNNode(geometry: shape)
+        node.position = SCNVector3(x: 0, y: 0, z: -0.075 / 2)
+        return node
+    }
+}
+
+/// One frame of the welcome scene: how far the phones are apart, how hard the hand is shaking them, how far the card
+/// of the other person has come up on their screens, and the flash between the phones as they meet.
+struct ShakeBeat {
+    var apart: CGFloat = 1
+    var wave: CGFloat = 0
+    var open: CGFloat = 0
+    var spark: CGFloat = 0
+    var pulse: Double = 0
+
+    /// One round of the welcome scene, in seconds: the phones rest, rattle, meet with a flash, the card of each other
+    /// slides up on both screens and stays a little, then slides down and the phones part for the next round.
+    static func welcome(_ t: TimeInterval) -> ShakeBeat {
+        let x: Double = max(0, t.truncatingRemainder(dividingBy: 6.4))
+        var b = ShakeBeat()
+        b.pulse = (max(0, t) / 1.8).truncatingRemainder(dividingBy: 1)
+        if x >= 1.15 && x < 2.55 {
+            let k = (x - 1.15) / 1.4
+            b.apart = CGFloat(1 - k * 0.85)
+            b.wave = CGFloat(sin(k * .pi * 6) * (1 - k * 0.25))
+        } else if x >= 2.55 && x < 5.25 {
+            b.apart = 0.15
+        } else if x >= 5.25 && x < 5.95 {
+            let k = (x - 5.25) / 0.7
+            b.apart = CGFloat(0.15 + k * 0.85)
+            b.wave = CGFloat(sin(k * .pi * 2) * (1 - k) * 0.3)
+        } else {
+            b.apart = 1
+        }
+        if x >= 2.5 && x < 2.8 {
+            b.spark = CGFloat(sin((x - 2.5) / 0.3 * .pi))
+        }
+        if x >= 2.72 && x < 3.25 {
+            let k = (x - 2.72) / 0.53
+            b.open = CGFloat(1 - pow(1 - k, 3))
+        } else if x >= 3.25 && x < 4.95 {
+            b.open = 1
+        } else if x >= 4.95 && x < 5.45 {
+            let k = (x - 4.95) / 0.5
+            b.open = CGFloat(max(0, 1 - k * k))
+        }
+        return b
+    }
 }
