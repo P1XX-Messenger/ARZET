@@ -35925,7 +35925,8 @@ final class ShakeStageRenderer: NSObject, SCNSceneRendererDelegate, UIGestureRec
             for (j, ring) in rig.rings.enumerated() {
                 let p = (target.pulse + Double(j) * 0.5).truncatingRemainder(dividingBy: 1)
                 ring.scale = SCNVector3(x: Float(0.6 + p * 0.8), y: Float(0.6 + p * 0.8), z: 1)
-                ring.opacity = CGFloat((1 - p) * 0.9 * (1 - open) * (1 - searchLevel * 0.75))
+                let fade = CGFloat((1 - p) * 0.9) * (1 - open) * (1 - searchLevel * 0.75)
+                ring.opacity = fade
             }
         }
 
