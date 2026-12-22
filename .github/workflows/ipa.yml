@@ -64,20 +64,22 @@ jobs:
           test -d "$APP"
           rm -rf "$RUNNER_TEMP/Payload"
           mkdir -p "$RUNNER_TEMP/Payload"
-          # ditto keeps what a copy of a bundle would lose: the permissions, the symbolic links of its frameworks and the
-          # extended attributes of its files. A zip of a plain copy is the archive an unpacker on a phone refuses.
+          # ditto copies the bundle with its permissions and the symbolic links of its frameworks kept, which a plain
+          # copy would flatten.
           ditto "$APP" "$RUNNER_TEMP/Payload/ARZET.app"
-          cd "$RUNNER_TEMP"
-          rm -f "$GITHUB_WORKSPACE/ARZET-unsigned.ipa" "$GITHUB_WORKSPACE/ARZET-app.zip" "$GITHUB_WORKSPACE/ARZET-ipa.zip"
-          ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/ARZET-unsigned.ipa"
-          # The .ipa is itself a zip of a Payload folder, and the Files app of a phone opens a .zip but not a .ipa: the
-          # same bundle is written again without the wrapping folder, so it can be unpacked and looked at anywhere.
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "$GITHUB_WORKSPACE/ARZET-app.zip"
-          # And the .ipa itself inside a plain .zip, for a phone or an unpacker that refuses a bare .ipa: unzipping it
-          # gives back ARZET-unsigned.ipa, which is what a sideloading tool installs.
           cd "$GITHUB_WORKSPACE"
-          ditto -c -k --sequesterRsrc ARZET-unsigned.ipa ARZET-ipa.zip
-          ls -lh ARZET-unsigned.ipa ARZET-app.zip ARZET-ipa.zip
+          rm -f ARZET-unsigned.ipa ARZET-ipa.zip ARZET-app.zip
+          # The archives themselves are cut by zip (Info-ZIP), not by ditto: a zip of ditto carries the AppleDouble of
+          # every file in a __MACOSX folder, and it is the archive a zip reader on a phone refuses to open. zip writes
+          # the plain archive every reader opens: -r takes the tree, -y keeps a symbolic link a link rather than what
+          # it points at, and -X leaves the uid and the timestamps of the runner out, which say nothing to an unpacker.
+          (cd "$RUNNER_TEMP" && zip -qryX "$GITHUB_WORKSPACE/ARZET-unsigned.ipa" Payload)
+          # The .ipa is itself a zip of a Payload folder, and the Files app of a phone opens a .zip but not a .ipa: the
+          # same .ipa is written again inside a plain .zip, so it can be unpacked and the file installed by a tool.
+          zip -qjX "$GITHUB_WORKSPACE/ARZET-ipa.zip" "$GITHUB_WORKSPACE/ARZET-unsigned.ipa"
+          # And the .app bundle itself, without the Payload folder, for a phone whose unpacker refuses a .ipa.
+          (cd "$RUNNER_TEMP/ARZET.xcarchive/Products/Applications" && zip -qryX "$GITHUB_WORKSPACE/ARZET-app.zip" ARZET.app)
+          ls -lh ARZET-unsigned.ipa ARZET-ipa.zip ARZET-app.zip
 
       # An archive a phone refuses is usually one that was cut short or made of a copy rather than of a bundle: both are
       # tested, and their checksums are written into the summary of the run, so a file that was downloaded can be compared
@@ -89,6 +91,9 @@ jobs:
           unzip -t ARZET-app.zip | tail -3
           unzip -t ARZET-ipa.zip | tail -3
           unzip -l ARZET-ipa.zip
+          # The count and the size of what is inside each of them, to see at a glance that the whole bundle went in.
+          unzip -l ARZET-unsigned.ipa | tail -2
+          unzip -l ARZET-app.zip | tail -2
           file ARZET-unsigned.ipa ARZET-app.zip ARZET-ipa.zip
           shasum -a 256 ARZET-unsigned.ipa ARZET-app.zip ARZET-ipa.zip | tee -a "$GITHUB_STEP_SUMMARY"
 
