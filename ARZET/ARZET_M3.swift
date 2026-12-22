@@ -967,6 +967,32 @@ enum Tr {
         "Remove duress PIN": "Удалить ложный PIN",
         "Anti-Spy": "Защита от подглядывания",
         "Blur chats when the phone is tilted sideways": "Размывать переписку при наклоне телефона вбок",
+        "Quick settings": "Быстрые настройки",
+        "Categories": "Категории",
+        "Accent": "Акцент",
+        "Show when you are online": "Показывать, когда вы в сети",
+        "Playlists": "Плейлисты",
+        "Vibe settings": "Настройки вайба",
+        "Picking songs": "Подбираю песни",
+        "The wave is yours": "Волна — ваша",
+        "The wave is waiting": "Волна ждёт",
+        "What plays": "Что играет",
+        "Mood": "Настроение",
+        "Loading": "Загрузка",
+        "Favourites": "Избранное",
+        "Recently sent": "Недавние",
+        "My stickers": "Мои стикеры",
+        "Add to favourites": "В избранное",
+        "Remove from favourites": "Убрать из избранного",
+        "Remove pack": "Удалить набор",
+        "Sticker pack": "Набор стикеров",
+        "Find a sticker pack": "Найти набор стикеров",
+        "Find a GIF": "Найти GIF",
+        "Add a GIF from a file or from a video": "Добавьте GIF из файла или из видео",
+        "React": "Реакция",
+        "Ready to play": "Готово к воспроизведению",
+        "Add songs": "Добавить песни",
+        "Empty": "Пусто",
         "Storage and statistics": "Хранилище и статистика",
         "Used": "Занято",
         "Clear cache": "Очистить кэш",
@@ -1573,9 +1599,115 @@ enum Tr {
         "Nearby now": "Рядом сейчас"
     ]
 
+    /// Strings of the conversation systems: who is in a chat, how a song travels into one, how an invitation arrives
+    /// and what a badge is asked for. Kept apart from the tables above, and merged with them, so a repeated key can
+    /// never become a duplicate of a literal.
+    static let ruSystems: [String: String] = [
+        "Add members": "Добавить участников",
+        "Everyone is already here": "Все уже здесь",
+        "Member added": "Участник добавлен",
+        "Members added": "Участники добавлены",
+        "Search people": "Поиск людей",
+        "Or type a name or @username": "Или введите имя или @имя",
+        "No members yet": "Пока никого не выбрали",
+        "1 member": "1 участник",
+        "Open chat": "Открыть чат",
+        "New private chat": "Новый личный чат",
+        "Write": "Написать",
+        "Search or write @username": "Поиск или @имя",
+        "Write to": "Написать",
+        "Send to chat": "Отправить в чат",
+        "Song sent": "Песня отправлена",
+        "This song is not in the library": "Этой песни нет в библиотеке",
+        "You joined": "Вы вступили в",
+        "Joined by invite link": "Вступил(а) по пригласительной ссылке",
+        "You joined by invite link": "Вы вступили по пригласительной ссылке",
+        "This QR code is not an ARZET link": "Этот QR-код не является ссылкой ARZET",
+        "Requirements": "Требования",
+        "A name and a photo or a monogram": "Название и фото или монограмма",
+        "A description of what it is": "Описание того, что это",
+        "A public username": "Публичное имя пользователя",
+        "A link that proves the identity": "Ссылка, подтверждающая личность",
+        "No username": "Без имени пользователя",
+        "Review": "Проверка",
+        "In progress": "Идёт",
+        "Approved": "Одобрено",
+        "Waiting for the decision": "Ожидается решение",
+        "Withdraw request": "Отозвать заявку",
+        "Request withdrawn": "Заявка отозвана",
+        "Invite link": "Пригласительная ссылка",
+        "Waiting for approval": "Ждёт подтверждения",
+        "Waiting for an admin to approve": "Ждём подтверждения администратора",
+        "Asked to join by invite link": "Попросил(а) вступить по пригласительной ссылке",
+        "Member approved": "Участник подтверждён",
+        "Approve": "Подтвердить",
+        "Decline": "Отклонить"
+    ]
+
+    /// Strings of the moderation of a group: the limits it sets, the words it stops, what a warning turns into and the
+    /// cleanup it offers. Merged with the tables above like the others, so a repeated key is never a duplicate.
+    static let ruModeration: [String: String] = [
+        "Hide and warn": "Скрыть и предупредить",
+        "This word is not allowed": "Это слово запрещено",
+        "Links are not allowed here": "Здесь нельзя отправлять ссылки",
+        "Please do not write in capitals": "Пожалуйста, не пишите заглавными буквами",
+        "Too many messages at once": "Слишком много сообщений подряд",
+        "New members cannot send this yet": "Новые участники пока не могут отправлять это",
+        "Only moderators can write": "Писать могут только модераторы",
+        "The group is read by everyone and written by the team": "Группу читают все, пишут модераторы",
+        "Links are not allowed": "Запретить ссылки",
+        "An address in a message of a member is stopped": "Сообщение со ссылкой от участника не публикуется",
+        "No shouting": "Без капса",
+        "A message written in capitals is stopped": "Сообщение заглавными буквами не публикуется",
+        "Flood": "Флуд",
+        "How many messages a member may send in half a minute. The next ones wait.": "Сколько сообщений участник может отправить за полминуты. Следующие подождут.",
+        "New members": "Новые участники",
+        "The first hours of a member: media and addresses are held back until they are over.": "Первые часы участника: медиа и ссылки не проходят, пока они не закончатся.",
+        "Word filter": "Фильтр слов",
+        "A message with one of these words is dealt with before the members read it. Words are compared without the case and inside longer words too.": "Сообщение с одним из этих слов не доходит до участников. Слова сравниваются без учёта регистра и внутри других слов.",
+        "A word, or several separated by commas": "Слово или несколько через запятую",
+        "The list is empty": "Список пуст",
+        "What happens to such a message": "Что делать с таким сообщением",
+        "Warnings": "Предупреждения",
+        "A warning is counted for the author of a stopped message. As many warnings as the chat allows and the author is silenced for a while.": "Автор остановленного сообщения получает предупреждение. Сколько их допускает чат — столько и до запрета писать.",
+        "Warnings before a mute": "Предупреждений до запрета",
+        "Length of the mute": "Длительность запрета",
+        "Cleanup": "Чистка",
+        "Removes what is chosen in one move, with the same dissolve a single message has. What the role of this account may not delete stays.": "Удаляет выбранное разом, с тем же растворением, что и одно сообщение. То, что роль этого аккаунта удалять не может, остаётся.",
+        "Everything I can delete": "Всё, что можно удалить",
+        "My messages": "Мои сообщения",
+        "Everything": "Всё",
+        "The messages are deleted from this chat for good.": "Сообщения удаляются из этого чата навсегда.",
+        "No moderators yet": "Модераторов пока нет",
+        "Appoint a moderator": "Назначить модератора",
+        "Moderation and rules": "Модерация и правила",
+        "Moderators, limits, words and cleanup": "Модераторы, ограничения, слова и чистка",
+        "Reports and the queue": "Жалобы и очередь",
+        "The whole log": "Весь журнал",
+        "Members can only read now": "Участники теперь только читают",
+        "Members can write again": "Участники снова могут писать",
+        "Word added": "Слово добавлено",
+        "Words added": "Слова добавлены",
+        "These words are already in the list": "Эти слова уже в списке",
+        "Warning": "Предупреждение",
+        "Muted for the warnings": "Запрет писать за предупреждения",
+        "Mute for a day": "Запретить писать на сутки",
+        "Mute for an hour": "Запретить писать на час",
+        "Mute forever": "Запретить писать навсегда",
+        "Warn": "Предупредить",
+        "Nothing to delete": "Нечего удалять",
+        "This member is not in the chat": "Этого участника нет в чате",
+        "Restrictions": "Ограничения",
+        "Deleted": "Удалено",
+        "h": "ч",
+        "days": "дн."
+    ]
+
     static let ru: [String: String] = ruBase
         .merging(ruMore, uniquingKeysWith: { a, _ in a })
         .merging(ruMusic, uniquingKeysWith: { a, _ in a })
+        .merging(ruSystems, uniquingKeysWith: { a, _ in a })
+        .merging(ruModeration, uniquingKeysWith: { a, _ in a })
 
     static let en: [String: String] = Dictionary(ru.map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
 }
@@ -2185,6 +2317,11 @@ struct Msg: Identifiable, Codable {
     var onceDone: Bool? = nil
     var cmp: Bool? = nil
     var sysNote: String? = nil
+    /// A song sent from the library of the app: the bubble draws it as a card, and a tap plays it again.
+    var music: MusicShare? = nil
+    /// How many times a post of a channel was read: counted when the post is shown, so the number under it grows the
+    /// way it does on a channel, rather than being a figure the app made up for the look of it.
+    var views: Int? = nil
     var shown: String { seed ? tx(text) : text }
     var whoShown: String { seed ? tx(who) : who }
     var timeShown: String { seed ? tx(time) : time }
@@ -2192,6 +2329,7 @@ struct Msg: Identifiable, Codable {
     var preview: String {
         if let sn = sysNote { return sn }
         if let k = contact { return tx("Contact card") + ": " + k.name }
+        if let s = music { return tx("Music") + ": " + s.title }
         if once == true { return onceDone == true ? tx("Opened") : tx("One-time media") }
         if cmp == true { return tx("Before and after") }
         if voice != nil { return tx("Voice message") }
@@ -2257,6 +2395,9 @@ struct Chat: Identifiable, Codable {
     var protected: Bool? = nil
     /// What the administrators of the chat changed lately: who did it, when and what.
     var adminLog: [AdminAct]? = nil
+    /// How the group is kept in order: the words and addresses it stops, what it does with them, what the members may
+    /// do and how a warning turns into a mute. Nil on a chat that never had them touched, which is the same as none.
+    var mod: ModRules? = nil
     var title: String { seed ? tx(name) : name }
     var aboutShown: String { seed ? tx(about) : about }
 }
@@ -2303,7 +2444,7 @@ struct AvatarCfg: Codable {
     }
 }
 
-enum Dest { case chat(UUID), info(UUID), note(UUID), avatar, player, eq, myProfile, publicProfile, music, qr, scan, search, wallpaper(UUID?), gifLibrary, security, folders, archive, comments(UUID, UUID), sessions, blocked, privacy, deleteAccount, members(UUID), invites(UUID), rights(UUID), modQueue(UUID), myReports, stickerShop, verify(UUID?), terms, templates, chatSound(UUID), rulesEdit(UUID), bubbleStyle, navSettings, settingsCat(Int), saved, myFrames, findMusic, artist(String), vibe, shake, channelSettings(UUID), memberRights(UUID, String), adminLog(UUID) }
+enum Dest { case chat(UUID), info(UUID), note(UUID), avatar, player, eq, myProfile, publicProfile, music, qr, scan, search, wallpaper(UUID?), gifLibrary, security, folders, archive, comments(UUID, UUID), sessions, blocked, privacy, deleteAccount, members(UUID), invites(UUID), rights(UUID), modQueue(UUID), myReports, stickerShop, verify(UUID?), terms, templates, chatSound(UUID), rulesEdit(UUID), bubbleStyle, navSettings, settingsCat(Int), saved, myFrames, findMusic, artist(String), vibe, shake, channelSettings(UUID), memberRights(UUID, String), adminLog(UUID), moderation(UUID) }
 
 struct Route: Identifiable {
     let id = UUID()
@@ -3400,6 +3541,8 @@ final class AppState: ObservableObject {
     @Published var joinText = ""
     @Published var trBusy: Set<UUID> = []
     var lastSend: [String: Date] = [:]
+    /// When each message this account sent into a chat left: the flood limit of a group counts them over half a minute.
+    var floodLog: [String: [Date]] = [:]
     @Published var catalogBusy = false
     @Published var catalogError: String? = nil
     @Published var packBusy: Set<String> = []
@@ -3490,6 +3633,13 @@ final class AppState: ObservableObject {
     @Published var viewer: ViewerState? = nil
     @Published var vidShape: Int = store.integer(forKey: "vidshape") { didSet { store.set(vidShape, forKey: "vidshape") } }
     @Published var customStickers: [String] = store.stringArray(forKey: "cstickers") ?? [] { didSet { store.set(customStickers, forKey: "cstickers") } }
+    /// The favourites of the sticker and GIF picker, and what was sent lately: two short lists of `StickTag` strings,
+    /// so a drawn sticker, a cut-out one and a GIF share one row without three of them being kept apart.
+    @Published var stickerFav: [String] = store.stringArray(forKey: "stickfav") ?? [] { didSet { store.set(stickerFav, forKey: "stickfav") } }
+    @Published var stickerRecent: [String] = store.stringArray(forKey: "stickrecent") ?? [] { didSet { store.set(stickerRecent, forKey: "stickrecent") } }
+    /// The posts of channels whose view was counted in this launch, so a post that comes back into sight is not counted
+    /// twice while the app is open.
+    var countedViews: Set<UUID> = []
     @Published var openSwipe: UUID? = nil
     @Published var trueBlack: Bool = store.bool(forKey: "trueblack") { didSet { store.set(trueBlack, forKey: "trueblack") } }
     @Published var wallShader: Int = store.integer(forKey: "wallshader") { didSet { store.set(wallShader, forKey: "wallshader") } }
@@ -3985,16 +4135,6 @@ final class AppState: ObservableObject {
         }
     }
 
-    func create(_ n: String, _ k: Kind) {
-        let handle = "@" + n.lowercased().filter { $0.isLetter || $0.isNumber }
-        let ch = Chat(name: n, kind: k, hue: Double.random(in: 0..<360), about: k == .direct ? "" : tx("Created by you"), handle: handle, members: k == .direct ? 2 : 1, owner: k != .direct)
-        withAnimation(Anim.sheet) {
-            chats.insert(ch, at: 0)
-            newSheet = false
-        }
-        showChat(ch.id)
-    }
-
     func newNote() {
         let d = Date().formatted(.dateTime.month(.abbreviated).day().locale(Locale(identifier: Tr.lang.rawValue)))
         let n = Note(title: "", body: "", tone: Int.random(in: 0..<3), date: d)
@@ -4069,6 +4209,40 @@ final class AppState: ObservableObject {
             if chats[i].slowSeconds > 0 { lastSend[chats[i].key] = Date() }
         }
         var m = base
+        if m.mine, chats[i].kind != .direct, chats[i].myRole < .moderator {
+            let rules = chats[i].modNow
+            let verdict = ModFilter.check(m, chats[i], rules, flood: floodCount(chats[i].key))
+            if verdict != .ok {
+                dropMedia(base)
+                switch verdict {
+                case .word(let w):
+                    let action = rules.action
+                    if action == 1 {
+                        toast(tx("This word is not allowed") + ": " + w)
+                        return
+                    }
+                    // The message is kept and shown as stopped, so the chat says what happened rather than going
+                    // quiet; a warning is counted for its author when the chat asks for one. What it carried is let go
+                    // with the words, since nothing of it may be read.
+                    m.hidden = true
+                    m.atts = []
+                    m.voice = nil
+                    m.gif = nil
+                    m.sticker = nil
+                    m.stickerFile = nil
+                    m.music = nil
+                    if action == 2 { autoWarn(id, reason: tx("This word is not allowed") + ": " + w) }
+                    toast(tx("This word is not allowed") + ": " + w)
+                default:
+                    toast(verdict.title)
+                    return
+                }
+            }
+            var log = floodLog[chats[i].key] ?? []
+            log.append(Date())
+            if log.count > 40 { log = Array(log.suffix(40)) }
+            floodLog[chats[i].key] = log
+        }
         if chats[i].kind == .channel, chats[i].myMember?.perms?.anonymous == true { m.anon = true }
         m.expires = expiry(chats[i].key)
         withAnimation(Anim.pop) { chats[i].msgs.append(m) }
@@ -5099,7 +5273,6 @@ struct AuthView: View {
 struct NavBar: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
-    @Namespace var ns
     var unread: Int { st.activeChats.filter { !$0.muted }.reduce(0) { $0 + $1.unread } }
     /// The tab the pill marks: a tab that is no longer in the bar follows the first one rather than leaving no tab selected.
     var current: Int { st.tabOrder.contains(st.tab) ? st.tab : (st.tabOrder.first ?? 0) }
@@ -5112,54 +5285,45 @@ struct NavBar: View {
             .padding(.horizontal, 5)
             .frame(minWidth: 17, minHeight: 17)
             .background(Capsule().fill(c.error))
-            .offset(x: 10, y: -7)
             .transition(Trans.pop(0.4))
     }
 
-    /// A tab of the dock: the active one is a wide pill with its icon and, when there is room and the bar is not
-    /// compact, its name; the others are large icons alone, so the dock has a clear centre and a comfortable
-    /// target for every tab.
-    @ViewBuilder func item(_ t: Int, _ compact: Bool, _ labeled: Bool, _ h: CGFloat) -> some View {
+    /// A tab of the bar: the icon inside the pill that marks the tab on screen, and the name of the tab under it. A
+    /// bar of five is as comfortable as a bar of three: every tab takes the same share of the width, so nothing
+    /// drifts to one side and no tab is ever out of reach of the thumb.
+    @ViewBuilder func item(_ t: Int, _ compact: Bool) -> some View {
         let on = t == current
         let title: String = tx(TabMeta.title(t))
-        let pillW: CGFloat? = labeled ? nil : 46
-        let pillH: CGFloat = labeled ? h : 46
-        let minW: CGFloat? = (labeled || on) ? nil : 40
-        let wide: Bool = on && labeled
+        let ink: Color = on ? c.onSecondaryContainer : c.onSurfaceVariant
         Button {
             st.selectTab(t)
         } label: {
-            HStack(spacing: 6) {
-                IconView(ic: TabMeta.icon(t), size: on && !labeled ? 24 : 22,
-                         color: on ? (labeled ? c.onSecondaryContainer : c.onPrimaryContainer) : c.onSurfaceVariant,
-                         w: on ? (labeled ? 2.2 : 2.4) : 2)
-                    .overlay(alignment: .topTrailing) {
-                        if t == 0 && unread > 0 { badge(unread) }
-                    }
-                if wide {
-                    Text(title)
-                        .font(F(13, .semibold))
-                        .foregroundColor(c.onSecondaryContainer)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .transition(.opacity)
-                }
-            }
-            .padding(.horizontal, wide ? 12 : 0)
-            .frame(height: h)
-            .frame(maxWidth: wide ? nil : .infinity)
-            .frame(minWidth: minW)
-            .background {
-                if on {
+            VStack(spacing: compact ? 0 : 3) {
+                ZStack {
                     Capsule(style: .continuous)
-                        .fill(labeled ? c.secondaryContainer : c.primaryContainer)
-                        .frame(width: pillW, height: pillH)
-                        .matchedGeometryEffect(id: "pill", in: ns)
+                        .fill(on ? c.secondaryContainer : Color.clear)
+                        .frame(width: compact ? 46 : 54, height: compact ? 32 : 30)
+                    IconView(ic: TabMeta.icon(t), size: on ? 21 : 20, color: ink, w: on ? 2.3 : 1.9)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if t == 0 && unread > 0 { badge(unread).offset(x: 2, y: -6) }
+                }
+                if !compact {
+                    Text(title)
+                        .font(F(11, on ? .semibold : .medium))
+                        .foregroundColor(on ? c.onSurface : c.onSurfaceVariant)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, 2)
                 }
             }
-            .contentShape(Capsule())
+            .padding(.top, compact ? 3 : 6)
+            .padding(.bottom, compact ? 1 : 2)
+            .frame(maxWidth: .infinity)
+            .frame(height: compact ? 42 : 54)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(Press(scale: 0.93, feel: false))
+        .buttonStyle(Press(scale: 0.94, feel: false))
         .accessibilityLabel(Text(title))
         .accessibilityValue(t == 0 && unread > 0 ? Text("\(unread)") : Text(""))
         .accessibilityAddTraits(on ? AccessibilityTraits.isSelected : AccessibilityTraits())
@@ -5167,31 +5331,22 @@ struct NavBar: View {
 
     var body: some View {
         let compact: Bool = st.tabCompact
-        let h: CGFloat = compact ? 50 : 54
-        let vpad: CGFloat = compact ? 5 : 7
-        let rad: CGFloat = compact ? 32 : 34
-        GeometryReader { g in
-            // The name in the pill is dropped when the dock is too narrow for it (a five-tab bar in a Split View
-            // column): the pill then keeps its shape around the icon and every tab keeps its full target.
-            let n: CGFloat = CGFloat(max(st.tabOrder.count, 1))
-            let labeled: Bool = !compact && g.size.width >= 136 + max(n - 1, 0) * 44
-            HStack(spacing: 4) {
-                ForEach(st.tabOrder, id: \.self) { t in
-                    item(t, compact, labeled, h)
-                }
+        HStack(spacing: 0) {
+            ForEach(st.tabOrder, id: \.self) { t in
+                item(t, compact)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, vpad)
-            .background(
-                RoundedRectangle(cornerRadius: rad, style: .continuous)
-                    .fill(c.surfaceHigh)
-                    .overlay(RoundedRectangle(cornerRadius: rad, style: .continuous).stroke(c.outlineVariant.opacity(c.dark ? 0.5 : 0.45), lineWidth: 1))
-            )
-            .shadow(color: Color.black.opacity(c.dark ? 0.55 : 0.16), radius: 22, x: 0, y: 8)
         }
-        .frame(height: h + vpad * 2)
-        .padding(.horizontal, compact ? 34 : 14)
-        .padding(.bottom, Sp.s)
+        .padding(.horizontal, 4)
+        .frame(maxWidth: .infinity)
+        .background(
+            c.surfaceHigh
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(c.outlineVariant.opacity(c.dark ? 0.5 : 0.45))
+                        .frame(height: 0.6)
+                }
+                .ignoresSafeArea(edges: .bottom)
+        )
         .animation(Anim.expressive, value: st.tab)
         .animation(Anim.expressive, value: compact)
         .animation(Anim.expressive, value: st.tabOrder)
@@ -5722,6 +5877,9 @@ enum Notif {
 enum Rich {
     static let pat = try? NSRegularExpression(pattern: "(?<![\\p{L}\\p{N}_])[@#][\\p{L}\\p{N}_]{2,}")
     static let spoilPat = try? NSRegularExpression(pattern: "\\|\\|(.+?)\\|\\|")
+    /// An address in the words of a message: an address of the web, or one of the app's own. The last character
+    /// is never a stop of a sentence or a bracket, so a link at the end of a line is the link and not the punctuation.
+    static let urlPat = try? NSRegularExpression(pattern: "(?i)\\b(?:https?://|arzet://|p1xx://)[^\\s<>\"']*[^\\s<>\"'.,;:!?)\\]}]")
 
     static func make(_ s: String, mention: Color, tag: Color, code: Color, query: String, mark: Color, spoil: Color? = nil, size: CGFloat = 16) -> AttributedString {
         let opt = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
@@ -5749,6 +5907,19 @@ enum Rich {
                 let rg = span(r)
                 let isTag = plain[r].hasPrefix("#")
                 a[rg].foregroundColor = isTag ? tag : mention
+            }
+        }
+
+        // An address is handed to the text as a link, so a tap on it opens it: the app's own addresses keep the
+        // colour of a mention, an address of the web is picked out the same way.
+        if let ure = urlPat {
+            let ns = NSRange(plain.startIndex..., in: plain)
+            for m in ure.matches(in: plain, range: ns) {
+                guard let r = Range(m.range, in: plain), let u = URL(string: String(plain[r])) else { continue }
+                let rg = span(r)
+                a[rg].foregroundColor = mention
+                a[rg].underlineStyle = .single
+                a[rg].link = u
             }
         }
 
@@ -6770,7 +6941,7 @@ struct MsgBody: View {
     var cap: CGFloat = 520
     @State var revealed = false
 
-    var plain: Bool { m.voice == nil && m.gif == nil && m.poll == nil && m.atts.isEmpty && m.loc == nil && m.contact == nil && m.frame == nil && (m.tr ?? "").isEmpty }
+    var plain: Bool { m.voice == nil && m.gif == nil && m.poll == nil && m.atts.isEmpty && m.loc == nil && m.contact == nil && m.frame == nil && m.music == nil && (m.tr ?? "").isEmpty }
     var hidden: Bool { m.spoiler == true && !revealed }
     var partial: Bool { m.spoiler != true && !revealed && m.shown.contains("||") }
 
@@ -6786,6 +6957,7 @@ struct MsgBody: View {
             if let p = m.poll { PollCard(m: m, p: p, fg: fg, act: act) }
             if let l = m.loc { LocationCard(m: m, g: l, fg: fg) }
             if let k = m.contact { ContactCardView(card: k, fg: fg, sub: sub) }
+            if let s = m.music { MusicCardView(s: s, fg: fg, sub: sub, mine: m.mine) }
             if let fr = m.frame { frameRow(fr) }
             textRow
         }
@@ -6930,8 +7102,16 @@ struct MsgBody: View {
         Text(Rich.make(s, mention: c.primary, tag: c.label(c.hue + 60), code: c.surfaceHighest, query: hl, mark: cur ? c.primary.opacity(0.4) : c.tertiaryContainer, spoil: partial ? fg.opacity(0.3) : nil, size: st.textSize))
             .font(F(st.textSize))
             .foregroundColor(fg)
+            .tint(c.primary)
             .fixedSize(horizontal: false, vertical: true)
-            .onTapGesture { if partial { withAnimation(Anim.soft) { revealed = true } } }
+            // An address in a message is the app's own to open: an invite, a profile or a theme is shown inside the
+            // app, and anything else goes to the browser.
+            .environment(\.openURL, OpenURLAction { u in
+                st.openLink(u.absoluteString) ? .handled : .systemAction
+            })
+            .simultaneousGesture(TapGesture().onEnded {
+                if partial { withAnimation(Anim.soft) { revealed = true } }
+            }, including: partial ? GestureMask.all : GestureMask.none)
     }
 
     var rich: some View { richText(m.shown) }
@@ -7091,28 +7271,13 @@ struct PostCard: View {
     var box: FrameBox? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Avatar(name: ch.title, hue: ch.hue, kind: .channel, size: 32)
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text(ch.title).font(F(14, .semibold)).foregroundColor(c.onSurface)
-                        if ch.isVerified { VerifiedBadge(size: 14) }
-                    }
-                    if let a = author {
-                        Text(a).font(F(12)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
-                    }
-                }
-                Spacer()
-                if m.edited { Text(tx("edited")).font(F(12)).foregroundColor(c.onSurfaceVariant) }
-                Text(m.timeShown).font(F(12)).foregroundColor(c.onSurfaceVariant)
-            }
+            top
             MsgBody(m: m, fg: c.onSurface, sub: c.onSurfaceVariant, hl: hl, cur: cur, act: act, footer: false, cap: CGFloat.infinity)
-            HStack(spacing: 6) {
-                IconView(ic: .eye, size: 16, color: c.onSurfaceVariant)
-                Text(kf(1200 + (m.text.count * 173) % 9000)).font(F(12, .medium)).foregroundColor(c.onSurfaceVariant)
-            }
-            if ch.commentsEnabled { commentsRow }
+            // The reactions sit under the words rather than beside them: a post is read top to bottom, and what the
+            // readers said of it belongs at the foot of it, with the numbers of the post.
             if ch.reactionsEnabled && !m.reacts.isEmpty { ReactRow(m: m, act: act) }
+            if ch.commentsEnabled { commentsRow }
+            foot
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -7120,6 +7285,84 @@ struct PostCard: View {
         .modifier(ProbeMod(box: box))
         .modifier(dustFX)
         .padding(.vertical, 4)
+        // A post is counted when it comes into sight, once per launch, which is what the number under it stands for.
+        // Deferred by a runloop: the count belongs to the chat and not to the frame that is being laid out.
+        .onAppear {
+            guard !m.mine, !m.isHidden else { return }
+            let cid = ch.id
+            let mid = m.id
+            DispatchQueue.main.async { st.countView(cid, mid) }
+        }
+    }
+
+    /// The head of a post: the channel, its badge, whoever signed the post, and when it was published. A pinned post
+    /// says so before its time, since a pin is what the channel is opened on.
+    var top: some View {
+        HStack(spacing: 10) {
+            Avatar(name: ch.title, hue: ch.hue, kind: .channel, size: 34)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(ch.title).font(F(14, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                    if ch.isVerified { VerifiedBadge(size: 14) }
+                }
+                HStack(spacing: 4) {
+                    if ch.pins.contains(m.id) {
+                        IconView(ic: .pin, size: 10, color: c.primary, w: 2.4)
+                        Text(tx("Pinned")).font(F(11, .medium)).foregroundColor(c.primary)
+                    } else if let a = author {
+                        Text(a).font(F(12)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            if m.edited { Text(tx("edited")).font(F(11)).foregroundColor(c.onSurfaceVariant) }
+            Text(m.timeShown).font(F(12)).foregroundColor(c.onSurfaceVariant)
+        }
+    }
+
+    var views: Int { m.views ?? st.seedViews(m) }
+
+    /// The foot of a post: what was read, and the two buttons a reader of a channel reaches for — a reaction of their
+    /// own and the share of the post into another chat.
+    var foot: some View {
+        HStack(spacing: Sp.m) {
+            HStack(spacing: 5) {
+                IconView(ic: .eye, size: 15, color: c.onSurfaceVariant, w: 2)
+                Text(kf(views)).font(F(12, .medium)).monospacedDigit().foregroundColor(c.onSurfaceVariant)
+            }
+            if ch.commentsEnabled, let n = m.comments?.count, n > 0 {
+                HStack(spacing: 5) {
+                    IconView(ic: .comment, size: 15, color: c.onSurfaceVariant, w: 2)
+                    Text(kf(n)).font(F(12, .medium)).monospacedDigit().foregroundColor(c.onSurfaceVariant)
+                }
+            }
+            Spacer(minLength: Sp.s)
+            if ch.reactionsEnabled {
+                // A reaction is picked from the row of faces the menu of a message opens with, so the button of a post
+                // opens that menu rather than guessing which face was meant.
+                Button {
+                    Haptic.light()
+                    act.menu(m.id, .zero)
+                } label: {
+                    IconView(ic: .like, size: 16, color: m.myReact == nil ? c.onSurfaceVariant : c.primary, w: 2)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().fill(m.myReact == nil ? c.surfaceHighest : c.primaryContainer))
+                }
+                .buttonStyle(Press(feel: false))
+                .accessibilityLabel(Text(tx("React")))
+            }
+            Button {
+                Haptic.select()
+                act.menu(m.id, .zero)
+            } label: {
+                IconView(ic: .share, size: 16, color: c.onSurfaceVariant, w: 2)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(c.surfaceHighest))
+            }
+            .buttonStyle(Press(feel: false))
+            .accessibilityLabel(Text(tx("Share")))
+        }
+        .padding(.top, 2)
     }
 
     var dustFX: DustFX {
@@ -7268,7 +7511,7 @@ struct MsgRow: View {
     }
 }
 
-enum MsgOp { case reply, frameReply, copy, forward, translate, edit, delete, pin, report, hide, ban, select, save, unsave, remind, saveRound }
+enum MsgOp { case reply, frameReply, copy, forward, translate, edit, delete, pin, report, hide, ban, select, save, unsave, remind, saveRound, warn, muteDay }
 
 struct MsgMenu: View {
     @Environment(\.m3) var c
@@ -7324,6 +7567,10 @@ struct MsgMenu: View {
         if canEdit { add(.edit, tx("Edit"), nil, .edit) }
         if !m.mine { add(.info, tx("Report"), nil, .report) }
         if ch.can(.moderate) { add(.eyeOff, m.isHidden ? tx("Show to everyone") : tx("Hide from members"), nil, .hide) }
+        if canModerate && ch.kind != .direct {
+            add(.info, tx("Warn"), nil, .warn)
+            add(.bellOff, tx("Mute for a day"), nil, .muteDay)
+        }
         if canModerate && ch.kind != .direct { add(.close, tx("Ban author"), c.error, .ban) }
         if m.mine || ch.can(.delete) { add(.trash, tx("Delete"), c.error, .delete) }
         return r
@@ -8765,12 +9012,27 @@ struct ChatView: View {
     func restrictedBar(_ ch: Chat) -> some View {
         HStack(spacing: 12) {
             IconView(ic: .lock, size: 22, color: c.onSurfaceVariant)
-            Text((ch.myMember?.muted ?? false) ? tx("You were muted by an admin") : tx("Only staff can write in this group")).font(F(14, .medium)).foregroundColor(c.onSurfaceVariant)
+            Text(muteLine(ch)).font(F(14, .medium)).foregroundColor(c.onSurfaceVariant)
             Spacer()
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         .background(c.surfaceLow.ignoresSafeArea(edges: .bottom))
+    }
+
+    /// Why the field is not there: a mute that ends by itself says how long it has left, a mute without an end says so,
+    /// a join that the team has not confirmed yet says what it waits for, and a group that is written by the team only
+    /// says that.
+    func muteLine(_ ch: Chat) -> String {
+        if let m = ch.myMember, m.mutedNow {
+            if m.muteLeftHours > 0 {
+                return tx("You were muted by an admin") + " · \(m.muteLeftHours) \(tx("h"))"
+            }
+            return tx("You were muted by an admin")
+        }
+        if ch.myMember?.pending == true { return tx("Waiting for an admin to approve") }
+        if ch.isReadOnly { return tx("Only moderators can write") }
+        return tx("Only staff can write in this group")
     }
 
     @ViewBuilder func banner(_ ch: Chat) -> some View {
@@ -9306,6 +9568,10 @@ struct ChatView: View {
             st.beginReport(ReportTarget.message(ch, m))
         case .hide:
             st.hideMsg(ch.id, m.id, !m.isHidden)
+        case .warn:
+            st.warnUser(ch.id, m.authorKey)
+        case .muteDay:
+            st.muteFor(ch.id, m.authorKey, hours: 24)
         case .ban:
             st.banUser(ch.id, id: m.authorKey, name: m.who, hue: m.whoHue)
         }
@@ -10258,6 +10524,7 @@ struct ProfileView: View {
                 infoRow(.check, tx("Verification"), ch.isVerified ? tx("Verified") : (st.verify[ch.key]?.status == "pending" ? tx("Request is under review") : tx("Not verified"))) { st.push(.verify(ch.id)) }
             }
             if ch.can(.moderate) {
+                infoRow(.shield, tx("Moderation and rules"), tx("Moderators, limits, words and cleanup")) { st.push(.moderation(ch.id)) }
                 infoRow(.info, tx("Moderation"), open == 0 ? tx("No reports to review") : tx("Open reports") + ": \(open)") { st.push(.modQueue(ch.id)) }
             }
         }
@@ -10270,7 +10537,14 @@ struct ProfileView: View {
         ch.handle.hasPrefix("@") ? String(ch.handle.dropFirst()) : ch.handle
     }
 
-    func linkFor(_ ch: Chat) -> String { QR.link(handleName(ch)) }
+    /// The address a chat is shared by. A group or a channel is joined, not followed, so its own link is the one of an
+    /// invite that is still open; a person is found by the username of the profile.
+    func linkFor(_ ch: Chat) -> String {
+        if ch.kind != .direct, let inv = (ch.invites ?? []).first(where: { $0.active }) {
+            return st.inviteLink(ch, inv)
+        }
+        return QR.link(handleName(ch))
+    }
 
     func hero(_ ch: Chat) -> some View {
         let k: Blob = Blob(rawValue: (Int(ch.hue) / 10) % 5) ?? .cookie12
@@ -10339,7 +10613,7 @@ struct ProfileView: View {
                 .padding(8)
                 .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(QRArt.paper))
             VStack(alignment: .leading, spacing: 8) {
-                Text(tx("Public profile")).font(F(12, .semibold)).foregroundColor(c.primary)
+                Text(ch.kind == .direct ? tx("Public profile") : tx("Invite link")).font(F(12, .semibold)).foregroundColor(c.primary)
                 Text(link).font(F(14, .medium)).foregroundColor(c.onSurface).lineLimit(2)
                 HStack(spacing: 8) {
                     smallBtn(.copy, tx("Copy link")) {
@@ -10654,12 +10928,15 @@ extension AppState {
     }
 }
 
+/// The notes of the account: the ones that were pinned first and as a row of their own, then the rest in two columns of
+/// paper — each note in the colour it was given, with what it holds shown rather than described.
 struct NotesView: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
     @State var q = ""
     @State var tag: String? = nil
     @State var onlyLists = false
+    @State var seeking = false
 
     func matches(_ n: Note) -> Bool {
         if onlyLists && n.items.isEmpty { return false }
@@ -10675,44 +10952,34 @@ struct NotesView: View {
     var pinned: [Note] { list.filter { $0.pinned } }
     var others: [Note] { list.filter { !$0.pinned } }
 
-    var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            ScrollView {
-                VStack(spacing: 16) {
-                    Text(tx("Notes")).screenTitle().foregroundColor(c.onSurface).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Sp.xs).padding(.top, Sp.l)
-                    SearchBar(text: $q, hint: tx("Search notes"))
-                    filters
-                    if list.isEmpty { Text(tx("No notes")).font(F(15)).foregroundColor(c.onSurfaceVariant).padding(.top, 40) }
-                    if !pinned.isEmpty {
-                        label(tx("Pinned"))
-                        grid(pinned)
-                    }
-                    if !pinned.isEmpty && !others.isEmpty { label(tx("Others")) }
-                    if !others.isEmpty { grid(others) }
+    var header: some View {
+        HStack(spacing: Sp.s) {
+            Text(tx("Notes")).screenTitle().foregroundColor(c.onSurface)
+            Text("\(st.notes.count)")
+                .font(F(13, .semibold))
+                .monospacedDigit()
+                .foregroundColor(c.onPrimaryContainer)
+                .padding(.horizontal, 8)
+                .frame(height: 24)
+                .background(Capsule().fill(c.primaryContainer))
+            Spacer(minLength: Sp.s)
+            IconBtn(ic: .search) {
+                withAnimation(Anim.soft) {
+                    seeking.toggle()
+                    if !seeking { q = "" }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 170)
-                .animation(Anim.soft, value: list.map { $0.id })
             }
-            Button { st.newNote() } label: {
-                HStack(spacing: 12) {
-                    IconView(ic: .plus, size: 24, color: c.onPrimaryContainer)
-                    Text(tx("New note")).font(F(16, .semibold)).foregroundColor(c.onPrimaryContainer)
-                }
-                .padding(.horizontal, 20)
-                .frame(height: 60)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.primaryContainer))
-                .shadow(color: Color.black.opacity(0.2), radius: 10, x: 0, y: 4)
-            }
-            .buttonStyle(Press())
-            .padding(.trailing, 20)
-            .padding(.bottom, 104)
+            IconBtn(ic: .plus, bg: c.primary, fg: c.onPrimary) { st.newNote() }
+                .accessibilityLabel(Text(tx("New note")))
         }
+        .padding(.horizontal, Sp.l)
+        .padding(.top, Sp.s)
+        .padding(.bottom, Sp.s)
     }
 
-    @ViewBuilder var filters: some View {
+    var filters: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: Sp.s) {
                 Chip(title: tx("All"), on: tag == nil && !onlyLists) {
                     tag = nil
                     onlyLists = false
@@ -10724,106 +10991,232 @@ struct NotesView: View {
                     }
                 }
             }
+            .padding(.horizontal, Sp.l)
         }
     }
 
-    @ViewBuilder func label(_ t: String) -> some View {
-        Text(t).font(F(14, .semibold)).foregroundColor(c.primary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8)
-    }
-
-    @ViewBuilder func grid(_ items: [Note]) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            col(items, 0)
-            col(items, 1)
+    func label(_ t: String, _ n: Int) -> some View {
+        HStack(spacing: Sp.s) {
+            Text(tx(t)).font(F(13, .semibold)).foregroundColor(c.primary)
+            Text("\(n)").font(F(12, .medium)).foregroundColor(c.onSurfaceVariant).monospacedDigit()
+            Spacer()
         }
+        .padding(.horizontal, Sp.xl)
     }
 
-    @ViewBuilder func col(_ items: [Note], _ p: Int) -> some View {
-        VStack(spacing: 12) {
-            ForEach(Array(items.enumerated()).filter { $0.offset % 2 == p }, id: \.element.id) { item in
-                card(item.element)
-            }
-        }.frame(maxWidth: .infinity, alignment: .top)
-    }
-
-    @ViewBuilder func checks(_ n: Note, _ bg: Color, _ fg: Color) -> some View {
+    /// The ticks of a note as one line: how much of the list is done, and what is left of it.
+    func ticks(_ n: Note, _ fg: Color) -> some View {
         let done = n.items.filter { $0.done }.count
-        VStack(alignment: .leading, spacing: 6) {
-            ForEach(n.items.prefix(4)) { it in
-                HStack(spacing: 8) {
-                    CheckBox(on: it.done, color: fg, tick: bg, size: 18)
-                        .onTapGesture { st.toggleItem(n.id, it.id) }
-                    Text(it.text).font(F(14)).strikethrough(it.done).opacity(it.done ? 0.5 : 0.9).lineLimit(1)
-                    Spacer(minLength: 0)
+        let f: CGFloat = n.items.isEmpty ? 0 : CGFloat(done) / CGFloat(n.items.count)
+        return VStack(alignment: .leading, spacing: 5) {
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(fg.opacity(0.18))
+                    Capsule().fill(fg).frame(width: max(4, g.size.width * f))
                 }
             }
-            HStack(spacing: 6) {
-                Text("\(done)/\(n.items.count)").font(F(12, .semibold))
-                if n.items.count > 4 { Text("+\(n.items.count - 4)").font(F(12)).opacity(0.7) }
-            }
-            .opacity(0.8)
+            .frame(height: 4)
+            .animation(Anim.soft, value: f)
+            Text("\(done)/\(n.items.count)")
+                .font(F(11.5, .semibold))
+                .monospacedDigit()
+                .opacity(0.8)
         }
     }
 
-    @ViewBuilder func tagRow(_ n: Note, _ fg: Color) -> some View {
-        HStack(spacing: 6) {
-            ForEach(n.tags.prefix(3), id: \.self) { t in
+    func tagLine(_ n: Note, _ fg: Color) -> some View {
+        HStack(spacing: 5) {
+            ForEach(n.tags.prefix(2), id: \.self) { t in
                 Text("#" + t)
-                    .font(F(11, .semibold))
+                    .font(F(10.5, .semibold))
                     .lineLimit(1)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 7)
+                    .frame(height: 20)
                     .background(Capsule().fill(fg.opacity(0.14)))
             }
-            if n.tags.count > 3 { Text("+\(n.tags.count - 3)").font(F(11)).opacity(0.7) }
+            if n.tags.count > 2 {
+                Text("+\(n.tags.count - 2)").font(F(10.5)).opacity(0.7)
+            }
             Spacer(minLength: 0)
         }
     }
 
-    @ViewBuilder func card(_ n: Note) -> some View {
-        let (bg, fg) = c.note(n.tone)
-        VStack(alignment: .leading, spacing: 8) {
-            if !n.locked, let im = n.images.first {
-                Image(uiImage: im)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(height: 120)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(alignment: .bottomLeading) {
-                        if n.images.count > 1 {
-                            HStack(spacing: 4) {
-                                IconView(ic: .photo, size: 14, color: Color.white)
-                                Text("\(n.images.count)").font(F(12, .semibold)).foregroundColor(Color.white)
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Capsule().fill(Color.black.opacity(0.5)))
-                            .padding(8)
+    @ViewBuilder func photo(_ n: Note) -> some View {
+        if let im = n.images.first {
+            Image(uiImage: im)
+                .resizable()
+                .scaledToFill()
+                .frame(height: 110)
+                .frame(maxWidth: .infinity)
+                .clipped()
+                .overlay(alignment: .bottomLeading) {
+                    if n.images.count > 1 {
+                        HStack(spacing: 4) {
+                            IconView(ic: .photo, size: 12, color: Color.white)
+                            Text("\(n.images.count)").font(F(11, .semibold)).foregroundColor(Color.white)
                         }
+                        .padding(.horizontal, 7)
+                        .frame(height: 22)
+                        .background(Capsule().fill(Color.black.opacity(0.45)))
+                        .padding(8)
                     }
+                }
+        }
+    }
+
+    /// One note on its paper. The head of it is its name, the body of it what the note holds, and its foot the tags and
+    /// the day it was written — the same three parts on every card, so a glance down the grid reads as one column of text.
+    func card(_ n: Note) -> some View {
+        let (bg, fg) = c.note(n.tone)
+        return VStack(alignment: .leading, spacing: 0) {
+            if !n.locked { photo(n) }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top, spacing: 4) {
+                    Text(n.title.isEmpty ? tx("Untitled") : n.title)
+                        .font(F(16, .semibold))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if n.locked {
+                        IconView(ic: .lock, size: 13, color: fg, w: 2.2)
+                    } else if n.pinned {
+                        IconView(ic: .pin, size: 13, color: fg, w: 2.2)
+                    }
+                }
+                if n.locked {
+                    Text(tx("Locked note")).font(F(13)).opacity(0.7)
+                } else {
+                    if !n.items.isEmpty { ticks(n, fg) }
+                    if !n.body.isEmpty {
+                        Text(n.body).font(F(13)).lineLimit(5).opacity(0.85).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if !n.tags.isEmpty { tagLine(n, fg) }
+                }
+                HStack(spacing: 4) {
+                    Text(n.date).font(F(11, .medium)).opacity(0.55)
+                    Spacer(minLength: 0)
+                }
             }
-            HStack(alignment: .top, spacing: 6) {
-                if !n.title.isEmpty { Text(n.title).font(F(18, .semibold)) }
-                Spacer(minLength: 0)
-                if n.locked { IconView(ic: .lock, size: 16, color: fg) }
-                if n.pinned { IconView(ic: .pin, size: 16, color: fg) }
-            }
-            if n.locked {
-                Text(tx("Locked note")).font(F(14)).opacity(0.7)
-            } else {
-                if !n.items.isEmpty { checks(n, bg, fg) }
-                if !n.body.isEmpty { Text(n.body).font(F(14)).lineLimit(8).opacity(0.85) }
-                if !n.tags.isEmpty { tagRow(n, fg) }
-            }
-            Text(n.date).font(F(12, .medium)).opacity(0.6)
+            .padding(Sp.m)
         }
         .foregroundColor(fg)
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(bg))
-        .transition(.scale(scale: 0.9).combined(with: .opacity))
+        .background(RoundedRectangle(cornerRadius: Rad.l, style: .continuous).fill(bg))
+        .clipShape(RoundedRectangle(cornerRadius: Rad.l, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: Rad.l, style: .continuous))
+        .transition(.scale(scale: 0.94).combined(with: .opacity))
         .onTapGesture { st.push(.note(n.id)) }
         .onLongPressGesture { st.togglePinNote(n.id) }
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// A note that was pinned, small enough to be read at a glance: its name, a line of what is inside, and the ticks.
+    func pinCard(_ n: Note) -> some View {
+        let (bg, fg) = c.note(n.tone)
+        let preview: String = n.locked ? tx("Locked note") : (!n.body.isEmpty ? n.body : (n.items.first?.text ?? ""))
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                IconView(ic: n.locked ? .lock : .pin, size: 12, color: fg, w: 2.2)
+                Spacer(minLength: 0)
+            }
+            Text(n.title.isEmpty ? tx("Untitled") : n.title)
+                .font(F(15, .semibold))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(preview).font(F(12)).opacity(0.75).lineLimit(2)
+            Spacer(minLength: 0)
+            if !n.items.isEmpty {
+                Text("\(n.items.filter { $0.done }.count)/\(n.items.count)")
+                    .font(F(11, .semibold))
+                    .monospacedDigit()
+                    .opacity(0.7)
+            }
+        }
+        .foregroundColor(fg)
+        .padding(Sp.m)
+        .frame(width: 156, height: 132, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: Rad.l, style: .continuous).fill(bg))
+        .contentShape(RoundedRectangle(cornerRadius: Rad.l, style: .continuous))
+        .onTapGesture { st.push(.note(n.id)) }
+        .onLongPressGesture { st.togglePinNote(n.id) }
+        .accessibilityAddTraits(.isButton)
+    }
+
+    func grid(_ items: [Note]) -> some View {
+        HStack(alignment: .top, spacing: Sp.m) {
+            col(items, 0)
+            col(items, 1)
+        }
+        .padding(.horizontal, Sp.l)
+    }
+
+    func col(_ items: [Note], _ p: Int) -> some View {
+        VStack(spacing: Sp.m) {
+            ForEach(Array(items.enumerated()).filter { $0.offset % 2 == p }, id: \.element.id) { item in
+                card(item.element)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+    }
+
+    var empty: some View {
+        VStack(spacing: Sp.s) {
+            IconView(ic: .notes, size: 28, color: c.onSurfaceVariant, w: 2)
+                .frame(width: 64, height: 64)
+                .background(Circle().fill(c.surfaceHigh))
+            Text(st.notes.isEmpty ? tx("No notes") : tx("Nothing found"))
+                .font(F(17, .semibold))
+                .foregroundColor(c.onSurface)
+            Text(st.notes.isEmpty
+                 ? vl("Заметки, чек-листы и фото остаются на устройстве", "Notes, checklists and photos stay on the device")
+                 : tx("Try another word"))
+                .font(F(13))
+                .foregroundColor(c.onSurfaceVariant)
+                .multilineTextAlignment(.center)
+            M3Button(title: tx("New note"), icon: .plus, style: .tonal) { st.newNote() }
+                .padding(.top, Sp.xs)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, Sp.xxl)
+        .padding(.vertical, Sp.xxl)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if seeking {
+                SearchBar(text: $q, hint: tx("Search notes"))
+                    .padding(.horizontal, Sp.l)
+                    .padding(.bottom, Sp.s)
+                    .transition(Trans.dropTop)
+            }
+            ScrollView {
+                VStack(spacing: Sp.l) {
+                    filters
+                    if list.isEmpty {
+                        empty
+                    } else {
+                        if !pinned.isEmpty {
+                            label("Pinned", pinned.count)
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(alignment: .top, spacing: Sp.m) {
+                                    ForEach(pinned) { n in pinCard(n) }
+                                }
+                                .padding(.horizontal, Sp.l)
+                            }
+                        }
+                        if !others.isEmpty {
+                            if !pinned.isEmpty { label("Others", others.count) }
+                            grid(others)
+                        }
+                    }
+                }
+                .padding(.top, Sp.s)
+                .padding(.bottom, 170)
+                .animation(Anim.soft, value: list.map { $0.id })
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
     }
 }
 
@@ -11408,28 +11801,150 @@ struct SettingsCatView: View {
 struct NewChat: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
-    @State var kind = 1
+    @State var kind = 0
     @State var name = ""
+    @State var q = ""
+    @State var picked: Set<String> = []
     var kinds: [Kind] { [.direct, .group, .channel] }
-    func createNow() {
-        let n = name.trimmingCharacters(in: .whitespaces)
-        guard !n.isEmpty else { return }
-        st.create(n, kinds[kind])
+
+    var people: [Member] {
+        let all = st.directory
+        let t = q.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return all }
+        return all.filter { $0.name.localizedCaseInsensitiveContains(t) }
     }
-    var body: some View {
-        VStack(spacing: 0) {
-            Spacer()
-            VStack(spacing: 16) {
-                Capsule().fill(c.outline).frame(width: 32, height: 4).padding(.top, 10)
-                Text(tx("New conversation")).font(F(22)).foregroundColor(c.onSurface).frame(maxWidth: .infinity, alignment: .leading)
-                Seg(items: [tx("Direct"), tx("Group"), tx("Channel")], sel: $kind)
-                M3Field(label: [tx("Contact name"), tx("Group name"), tx("Channel name")][kind], text: $name, icon: [Ic.person, Ic.group, Ic.channel][kind])
-                M3Button(title: tx("Create"), icon: .plus, full: true) { createNow() }
+
+    /// The handle typed into the field, without the @: a private chat is started with it when nobody of that name is known.
+    var typed: String {
+        q.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "@", with: "")
+            .lowercased()
+    }
+
+    var chosen: [Member] {
+        st.directory.filter { picked.contains($0.id) }
+    }
+
+    func close() { withAnimation(Anim.sheet) { st.newSheet = false } }
+
+    func createNow() {
+        if kind == 0 {
+            guard !typed.isEmpty else { return }
+            _ = st.startDirect(typed)
+        } else {
+            let n = name.trimmingCharacters(in: .whitespaces)
+            guard !n.isEmpty else { return }
+            _ = st.createGroup(n, kind: kinds[kind], members: chosen)
+        }
+    }
+
+    @ViewBuilder func check(_ on: Bool) -> some View {
+        ZStack {
+            Circle().fill(on ? c.primary : Color.clear).frame(width: 24, height: 24)
+            Circle().stroke(on ? Color.clear : c.outline, lineWidth: 2).frame(width: 24, height: 24)
+            if on { IconView(ic: .check, size: 15, color: c.onPrimary, w: 3) }
+        }
+    }
+
+    @ViewBuilder func person(_ m: Member) -> some View {
+        HStack(spacing: 12) {
+            Avatar(name: m.name, hue: m.hue, size: 40)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(tx(m.name)).font(F(16)).foregroundColor(c.onSurface).lineLimit(1)
+                Text(st.directChat(with: m) == nil ? tx("Direct") : tx("Open chat"))
+                    .font(F(12)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
             }
-            .onSubmit { createNow() }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
-            .background(CornerShape(tl: 28, tr: 28, bl: 0, br: 0).fill(c.surfaceLow).ignoresSafeArea(edges: .bottom))
+            Spacer(minLength: 6)
+            if kind == 0 {
+                IconView(ic: .chat, size: 18, color: c.primary)
+            } else {
+                check(picked.contains(m.id))
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 56)
+        .contentShape(Rectangle())
+    }
+
+    /// The people the app already knows: a tap starts the chat with one of them, or picks them for a new group.
+    @ViewBuilder var list: some View {
+        if kind == 0, !typed.isEmpty {
+            Button {
+                Haptic.select()
+                _ = st.startDirect(typed)
+            } label: {
+                HStack(spacing: 12) {
+                    IconView(ic: .at, size: 20, color: c.onPrimary)
+                        .frame(width: 40, height: 40)
+                        .background(BlobShape(kind: .cookie6).fill(c.primary))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(tx("Write to") + " @" + typed).font(F(16, .medium)).foregroundColor(c.onSurface).lineLimit(1)
+                        Text(tx("New private chat")).font(F(12)).foregroundColor(c.onSurfaceVariant)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 56)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(Press())
+        }
+        ForEach(people) { m in
+            Button {
+                Haptic.select()
+                if kind == 0 {
+                    _ = st.startDirect(m.name, hue: m.hue)
+                } else if picked.contains(m.id) {
+                    picked.remove(m.id)
+                } else {
+                    picked.insert(m.id)
+                }
+            } label: {
+                person(m)
+            }
+            .buttonStyle(Press(feel: false))
+        }
+        if people.isEmpty && (kind != 0 || typed.isEmpty) {
+            NoteText(text: tx("Nothing found"))
+        }
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                VStack(spacing: 12) {
+                    Capsule().fill(c.outline).frame(width: 32, height: 4).padding(.top, 10)
+                    HStack(spacing: 4) {
+                        Text(tx("New conversation")).font(F(22, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                        Spacer(minLength: 4)
+                        IconBtn(ic: .close) { close() }
+                    }
+                    Seg(items: [tx("Direct"), tx("Group"), tx("Channel")], sel: $kind)
+                    if kind == 0 {
+                        SearchBar(text: $q, hint: tx("Search or write @username"))
+                    } else {
+                        M3Field(label: [tx("Group name"), tx("Channel name")][kind - 1], text: $name, icon: [Ic.group, Ic.channel][kind - 1])
+                    }
+                    ScrollView(.vertical, showsIndicators: false) {
+                        LazyVStack(spacing: 0) { list }
+                            .padding(.vertical, 2)
+                    }
+                    .frame(height: min(320, max(g.size.height * 0.34, 160)))
+                    if kind != 0 {
+                        HStack(spacing: 6) {
+                            Text(picked.isEmpty ? tx("No members yet") : memberCountText(chosen.count))
+                                .font(F(13)).foregroundColor(c.onSurfaceVariant)
+                            Spacer()
+                        }
+                        M3Button(title: tx("Create"), icon: .plus, full: true, enabled: !name.trimmingCharacters(in: .whitespaces).isEmpty) { createNow() }
+                    }
+                }
+                .onSubmit { createNow() }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 20)
+                .background(CornerShape(tl: 28, tr: 28, bl: 0, br: 0).fill(c.surfaceLow).ignoresSafeArea(edges: .bottom))
+            }
         }
     }
 }
@@ -12073,6 +12588,7 @@ struct RouteView: View {
         case .channelSettings(let cid): ChannelSettingsView(cid: cid)
         case .memberRights(let cid, let uid): AdminRightsView(cid: cid, uid: uid)
         case .adminLog(let cid): AdminLogView(cid: cid)
+        case .moderation(let cid): GroupModerationView(cid: cid)
         }
     }
 }
@@ -12744,6 +13260,13 @@ struct RootView: View {
             CrashMark.set(st.authed ? "root.authed" : "root.auth")
             st.touchSession()
             if st.recovered { st.recovered = false }
+            // An address that opened the app before it was up is opened now, once there is a screen for it to land on.
+            if let u = PendingLink.shared.take() { _ = st.openLink(u) }
+        }
+        .onReceive(PendingLink.shared.$url) { u in
+            guard let s = u, st.authed, !st.safeLaunch else { return }
+            PendingLink.shared.url = nil
+            _ = st.openLink(s)
         }
         .sheet(isPresented: Binding(get: { st.recoveredPhase != nil && !st.safeLaunch }, set: { if !$0 { st.recoveredPhase = nil } })) {
             ConfirmSheet(
@@ -14338,6 +14861,7 @@ enum MusicSheet: Identifiable {
     case listMenu(UUID)
     case rename(UUID)
     case lyrics(UUID)
+    case send(UUID)
     var id: String {
         switch self {
         case .track(let u): return "t" + u.uuidString
@@ -14346,10 +14870,13 @@ enum MusicSheet: Identifiable {
         case .listMenu(let u): return "m" + u.uuidString
         case .rename(let u): return "r" + u.uuidString
         case .lyrics(let u): return "l" + u.uuidString
+        case .send(let u): return "s" + u.uuidString
         }
     }
 }
 
+/// The library of the app: what is playing at its head, the playlists as a row of covers under it, and the songs
+/// themselves as one list — numbered, so the order on the screen is the order of the queue.
 struct MusicScreen: View {
     @EnvironmentObject var st: AppState
     @ObservedObject var pl = Player.shared
@@ -14359,15 +14886,15 @@ struct MusicScreen: View {
     @State var picking = false
     @State var name = ""
     @State var pending: UUID? = nil
+    @State var q = ""
+    @State var seeking = false
+    @AppStorage("music.sort") var sort = 0
     var tab = false
 
     var list: Playlist? { st.playlists.first { $0.id == sel } }
     var shown: [Track] { st.tracksIn(list?.id) }
 
     func close() { withAnimation(Anim.sheet) { sheet = nil } }
-
-    @State var q = ""
-    @AppStorage("music.sort") var sort = 0
 
     var sorted: [Track] {
         switch sort {
@@ -14383,80 +14910,251 @@ struct MusicScreen: View {
         return sorted.filter { $0.title.localizedCaseInsensitiveContains(k) || $0.artist.localizedCaseInsensitiveContains(k) }
     }
 
+    /// The song of the head: what is playing, or what was playing last, or the first of the library.
+    var hero: Track? {
+        if let id = pl.current ?? pl.last, let t = st.playable.first(where: { $0.id == id }) { return t }
+        return shown.first ?? st.tracks.first
+    }
+
+    var sortTitle: String {
+        [vl("Сначала новые", "Newest"), vl("По названию", "By title"), vl("По артисту", "By artist")][sort % 3]
+    }
+
     var header: some View {
-        HStack(spacing: 4) {
-            if !tab { IconBtn(ic: .back) { st.pop() } } else { Color.clear.frame(width: 12, height: 44) }
-            Text(tx("Music")).font(F(24, .semibold)).foregroundColor(c.onSurface)
-            Spacer()
+        HStack(spacing: Sp.s) {
+            if !tab { IconBtn(ic: .back) { st.pop() } }
+            Text(tx("Music")).screenTitle().foregroundColor(c.onSurface)
+            Spacer(minLength: Sp.s)
+            IconBtn(ic: .search) {
+                withAnimation(Anim.soft) {
+                    seeking.toggle()
+                    if !seeking { q = "" }
+                }
+            }
             IconBtn(ic: .down) { st.push(.findMusic) }
-            IconBtn(ic: .plus, bg: c.primaryContainer, fg: c.onPrimaryContainer) { picking = true }
+            IconBtn(ic: .plus, bg: c.primaryContainer, fg: c.onPrimaryContainer) {
+                name = ""
+                pending = nil
+                picking = true
+            }
+            .accessibilityLabel(Text(tx("Add songs")))
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 8)
+        .padding(.leading, tab ? Sp.l : 8)
+        .padding(.trailing, 8)
+        .padding(.top, Sp.s)
+        .padding(.bottom, Sp.s)
+    }
+
+    /// The song at the head of the page: the cover, where it is in the song, and the one button that matters. A tap
+    /// anywhere but that button opens the player itself.
+    @ViewBuilder func heroCard(_ t: Track) -> some View {
+        let on = pl.current == t.id
+        let p: Double = on ? min(max(pl.progress, 0), 1) : 0
+        HStack(spacing: Sp.l) {
+            TrackCover(t: t, size: 84)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(on && pl.playing ? tx("Now playing") : tx("Ready to play"))
+                    .font(F(11, .semibold))
+                    .tracking(1)
+                    .foregroundColor(c.primary)
+                    .lineLimit(1)
+                Text(t.title).font(F(19, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                Text(t.artist.isEmpty ? tx("Unknown artist") : t.artist).font(F(13)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(c.primary.opacity(0.18))
+                        Capsule().fill(c.primary).frame(width: max(0, g.size.width * CGFloat(p)))
+                    }
+                }
+                .frame(height: 4)
+                .padding(.top, 2)
+                HStack(spacing: 4) {
+                    Text(clock(p * t.duration)).tabular()
+                    Spacer(minLength: 0)
+                    Text(clock(t.duration)).tabular()
+                }
+                .foregroundColor(c.onSurfaceVariant)
+            }
+            Button {
+                Haptic.tap()
+                if on {
+                    pl.toggle(t)
+                } else {
+                    Player.shared.setContext(sorted.map { $0.id })
+                    Player.shared.start(t)
+                }
+            } label: {
+                PlayPauseIcon(playing: on && pl.playing, size: 24, color: c.onPrimary)
+                    .frame(width: 54, height: 54)
+                    .background(Circle().fill(c.primary))
+            }
+            .buttonStyle(Press())
+            .accessibilityLabel(on && pl.playing ? tx("Pause") : tx("Play"))
+        }
+        .padding(Sp.l)
+        .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
+        .contentShape(Rectangle())
+        .onTapGesture { st.push(.player) }
+    }
+
+    @ViewBuilder var head: some View {
+        if let t = hero {
+            heroCard(t)
+        } else {
+            VStack(spacing: Sp.s) {
+                IconView(ic: .music, size: 30, color: c.onSurfaceVariant, w: 2)
+                    .frame(width: 64, height: 64)
+                    .background(Circle().fill(c.surfaceHigh))
+                Text(tx("No songs yet")).font(F(17, .semibold)).foregroundColor(c.onSurface)
+                Text(vl("Добавьте песни из файлов — они останутся на устройстве",
+                        "Add songs from your files — they stay on the device"))
+                    .font(F(13))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Sp.xl)
+            .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
+        }
     }
 
     func quick(_ ic: Ic, _ title: String, _ main: Bool, _ a: @escaping () -> Void) -> some View {
         Button(action: a) {
-            HStack(spacing: 8) {
+            HStack(spacing: Sp.s) {
                 IconView(ic: ic, size: 20, color: main ? c.onPrimary : c.onSurface, w: 2.2)
                 Text(title).font(F(15, .semibold)).foregroundColor(main ? c.onPrimary : c.onSurface).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 52)
-            .background(Capsule().fill(main ? c.primary : c.surfaceHigh))
+            .frame(height: 50)
+            .background(RoundedRectangle(cornerRadius: 25, style: .continuous).fill(main ? c.primary : c.surfaceHigh))
+            .contentShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
         }
         .buttonStyle(Press(scale: 0.96))
     }
 
-    var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Chip(title: tx("All songs"), on: list == nil) { sel = nil }
-                ForEach(st.playlists) { p in
-                    Chip(title: p.name, on: sel == p.id) { sel = p.id }
+    /// A playlist as a cover of its own: the gradient of its tone, the name under it and, when it is the one open,
+    /// the ring that says so. The first tile is the whole library.
+    func tile(_ id: UUID?, _ title: String, _ sub: String) -> some View {
+        let on: Bool = sel == id
+        // Every playlist has a tone of its own, taken from the name, so two lists of the same name are still apart.
+        let hue: Double = id == nil ? 0 : Double(abs(title.hashValue) % 360)
+        return Button {
+            Haptic.select()
+            withAnimation(Anim.soft) { sel = id }
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(LinearGradient(colors: [c.mono(hue), c.mono(hue + 60)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    IconView(ic: id == nil ? .music : .playlist, size: 28, color: c.onMono(hue), w: 2.1)
                 }
-                Chip(title: "+ " + tx("Playlist"), on: false) {
-                    name = ""
-                    pending = nil
-                    sheet = .newList
-                }
+                .frame(width: 124, height: 124)
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(c.onSurface, lineWidth: on ? 2 : 0))
+                Text(title).font(F(14, .semibold)).foregroundColor(on ? c.primary : c.onSurface).lineLimit(1)
+                Text(sub).font(F(11.5)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
             }
-            .padding(.horizontal, 16)
+            .frame(width: 124, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Press(feel: false))
+        .accessibilityLabel(Text(title))
+    }
+
+    var playlists: some View {
+        VStack(alignment: .leading, spacing: Sp.s) {
+            Text(tx("Playlists")).font(F(13, .semibold)).foregroundColor(c.primary).padding(.horizontal, Sp.xl)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: Sp.m) {
+                    tile(nil, tx("All songs"), songsText(st.tracks.count))
+                    ForEach(st.playlists) { p in
+                        tile(p.id, p.name, songsText(st.tracksIn(p.id).count))
+                    }
+                    newTile
+                }
+                .padding(.horizontal, Sp.l)
+                .padding(.vertical, 2)
+            }
         }
     }
 
-    var info: some View {
-        HStack(spacing: 4) {
-            Text(songsText(found.count)).font(F(13)).foregroundColor(c.onSurfaceVariant)
-            Spacer()
+    var newTile: some View {
+        Button {
+            Haptic.select()
+            name = ""
+            pending = nil
+            sheet = .newList
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceHigh)
+                    IconView(ic: .plus, size: 28, color: c.primary, w: 2.2)
+                }
+                .frame(width: 124, height: 124)
+                Text(tx("New playlist")).font(F(14, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                Text(tx("Empty")).font(F(11.5)).foregroundColor(c.onSurfaceVariant)
+            }
+            .frame(width: 124, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Press(feel: false))
+        .accessibilityLabel(Text(tx("New playlist")))
+    }
+
+    /// The line over the songs: how many of them are here, in what order they are, and the menu of the playlist.
+    var listBar: some View {
+        HStack(spacing: Sp.s) {
+            Text(songsText(found.count)).font(F(13, .semibold)).foregroundColor(c.onSurfaceVariant)
+            Spacer(minLength: Sp.s)
             Button {
+                Haptic.select()
                 withAnimation(Anim.soft) { sort = (sort + 1) % 3 }
             } label: {
-                Text([vl("Сначала новые", "Newest"), vl("По названию", "By title"), vl("По артисту", "By artist")][sort % 3])
-                    .font(F(13, .semibold)).foregroundColor(c.primary)
-                    .frame(height: 36)
+                HStack(spacing: 6) {
+                    IconView(ic: [Ic.down, .text, .person][sort % 3], size: 14, color: c.primary, w: 2.2)
+                    Text(sortTitle).font(F(13, .medium)).foregroundColor(c.primary).lineLimit(1)
+                }
+                .padding(.horizontal, Sp.m)
+                .frame(height: 34)
+                .background(Capsule().fill(c.primaryContainer.opacity(0.5)))
+                .contentShape(Capsule())
             }
-            .buttonStyle(Press())
+            .buttonStyle(Press(feel: false))
             if let l = list {
                 IconBtn(ic: .more, solid: true) { sheet = .listMenu(l.id) }
             }
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 16)
+        .padding(.leading, Sp.xl)
+        .padding(.trailing, Sp.l)
     }
 
-    func row(_ t: Track) -> some View {
+    /// One song. The number in front is the place of the song in the queue; the row that is playing shows the bars of
+    /// its sound instead of the number and replaces the length on the right.
+    func row(_ t: Track, _ i: Int) -> some View {
         let on = pl.current == t.id
-        return HStack(spacing: 4) {
-            HStack(spacing: 12) {
-                TrackCover(t: t, size: 46)
+        return HStack(spacing: 0) {
+            HStack(spacing: Sp.m) {
+                ZStack {
+                    if on {
+                        IconView(ic: pl.playing ? .pause : .play, size: 14, color: c.primary, solid: true)
+                    } else {
+                        Text("\(i + 1)").font(F(13, .medium)).monospacedDigit().foregroundColor(c.onSurfaceVariant.opacity(0.8))
+                    }
+                }
+                .frame(width: 20)
+                TrackCover(t: t, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(t.title).font(F(15, .semibold)).foregroundColor(on ? c.primary : c.onSurface).lineLimit(1)
-                    Text((t.artist.isEmpty ? tx("Unknown artist") : t.artist) + " · " + clock(t.duration))
-                        .font(F(12.5)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                    Text(t.artist.isEmpty ? tx("Unknown artist") : t.artist)
+                        .font(F(12.5))
+                        .foregroundColor(c.onSurfaceVariant)
+                        .lineLimit(1)
                 }
-                Spacer(minLength: 4)
-                if on { IconView(ic: pl.playing ? .pause : .play, size: 16, color: c.primary, solid: true) }
+                Spacer(minLength: Sp.s)
+                if on {
+                    EqBars(color: c.primary)
+                } else {
+                    Text(clock(t.duration)).tabular().foregroundColor(c.onSurfaceVariant)
+                }
             }
             .contentShape(Rectangle())
             .onTapGesture {
@@ -14475,38 +15173,92 @@ struct MusicScreen: View {
             }
             IconBtn(ic: .more, solid: true) { sheet = .track(t.id) }
         }
-        .padding(.leading, 10)
+        .padding(.leading, Sp.l)
+        .padding(.trailing, 6)
         .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(on ? c.primaryContainer.opacity(0.35) : Color.clear))
-        .padding(.horizontal, 8)
+        .background(on ? c.primaryContainer.opacity(0.4) : Color.clear)
+    }
+
+    var songs: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(found.enumerated()), id: \.element.id) { i, t in
+                if i > 0 {
+                    Rectangle()
+                        .fill(c.outlineVariant.opacity(0.4))
+                        .frame(height: 1)
+                        .padding(.leading, 76)
+                }
+                row(t, i)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .clipShape(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
+    }
+
+    var empty: some View {
+        VStack(spacing: Sp.s) {
+            IconView(ic: .search, size: 26, color: c.onSurfaceVariant, w: 2)
+                .frame(width: 60, height: 60)
+                .background(Circle().fill(c.surfaceHigh))
+            Text(!q.isEmpty ? tx("Nothing found") : (list == nil ? tx("No songs yet") : tx("This playlist is empty")))
+                .font(F(16, .semibold))
+                .foregroundColor(c.onSurface)
+            if !q.isEmpty {
+                M3Button(title: vl("Искать в интернете", "Search online"), icon: .search, style: .tonal) { st.push(.findMusic) }
+            } else {
+                Text(vl("Добавьте песни из файлов", "Add songs from your files"))
+                    .font(F(13))
+                    .foregroundColor(c.onSurfaceVariant)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Sp.xl)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            SearchBar(text: $q, hint: vl("Найти в моей музыке", "Search my music"))
-                .padding(.horizontal, 16)
-            ScrollView {
-                LazyVStack(spacing: 2) {
-                    HStack(spacing: 10) {
-                        quick(.wave, tx("My vibe"), true) { Vibe.shared.start(st) }
-                        quick(.shuffle, tx("Shuffle"), false) { st.playAll(in: list?.id, shuffle: true) }
+            if seeking {
+                HStack(spacing: Sp.s) {
+                    SearchBar(text: $q, hint: vl("Найти в моей музыке", "Search my music"))
+                    Button {
+                        withAnimation(Anim.soft) { seeking = false; q = "" }
+                    } label: {
+                        Text(tx("Cancel")).font(F(14, .semibold)).foregroundColor(c.primary)
+                            .padding(.horizontal, Sp.s)
+                            .frame(height: 40)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    chips
-                    info
-                    ForEach(found) { t in row(t) }
-                    if found.isEmpty {
-                        Text(!q.isEmpty ? tx("Nothing found") : (list == nil ? tx("No songs yet") : tx("This playlist is empty")))
-                            .font(F(14)).foregroundColor(c.onSurfaceVariant).padding(.top, 30)
-                        if !q.isEmpty {
-                            M3Button(title: vl("Искать в интернете", "Search online"), icon: .search, style: .tonal) { st.push(.findMusic) }
-                                .padding(.top, 8)
+                    .buttonStyle(Press(feel: false))
+                }
+                .padding(.horizontal, Sp.l)
+                .padding(.bottom, Sp.s)
+                .transition(Trans.dropTop)
+            }
+            ScrollView {
+                VStack(spacing: Sp.l) {
+                    if st.tracks.isEmpty {
+                        empty
+                    } else {
+                        head
+                            .padding(.horizontal, Sp.l)
+                        HStack(spacing: Sp.m) {
+                            quick(.wave, tx("My vibe"), true) { Vibe.shared.start(st) }
+                            quick(.shuffle, tx("Shuffle"), false) { st.playAll(in: list?.id, shuffle: true) }
+                        }
+                        .padding(.horizontal, Sp.l)
+                        if seeking && !q.isEmpty {
+                            listBar
+                            if found.isEmpty { empty } else { songs }
+                        } else {
+                            playlists
+                            listBar
+                            if found.isEmpty { empty } else { songs }
                         }
                     }
                 }
-                .padding(.bottom, 20)
+                .padding(.top, Sp.s)
+                .padding(.bottom, Sp.l)
                 .animation(Anim.soft, value: found.map { $0.id })
             }
             .scrollDismissesKeyboard(.interactively)
@@ -14590,6 +15342,9 @@ struct MusicScreen: View {
                             pending = t.id
                             withAnimation(Anim.sheet) { sheet = .addTo(t.id) }
                         }
+                        mRow(.send, tx("Send to chat")) {
+                            withAnimation(Anim.sheet) { sheet = .send(t.id) }
+                        }
                         if let l = list {
                             mRow(.close, tx("Remove from this playlist")) {
                                 st.toggleInPlaylist(l.id, t.id)
@@ -14606,6 +15361,13 @@ struct MusicScreen: View {
         case .lyrics(let id):
             if let t = st.playable.first(where: { $0.id == id }) {
                 TrackLyricsLookup(q: LyricQuery(title: t.title, artist: t.artist), close: { close() })
+            }
+        case .send(let id):
+            if let t = st.playable.first(where: { $0.id == id }) {
+                ChatPickerSheet(title: tx("Send to chat"), onPick: { cid in
+                    close()
+                    st.sendMusic(t, to: cid)
+                })
             }
         case .addTo(let id):
             SheetFrame(tx("Add to playlist")) {
@@ -15006,6 +15768,75 @@ extension AppState {
         withAnimation(Anim.soft) { gifs.insert(n, at: 0) }
         if let g = group { gifOf[n] = g.uuidString }
     }
+
+    /// Whether a GIF, a custom sticker or one of the drawn ones is kept in the favourites of the picker.
+    func isFav(_ tag: String) -> Bool { stickerFav.contains(tag) }
+
+    /// Keeps something in the picker's favourites, or lets it go. The list is short and ordered by use, so what is
+    /// reached for every day stays within the first few squares.
+    func toggleFav(_ tag: String) {
+        if let i = stickerFav.firstIndex(of: tag) { stickerFav.remove(at: i) } else { stickerFav.insert(tag, at: 0) }
+    }
+
+    /// Remembers that something was sent, so the picker can offer it again without a search. One entry per thing: a
+    /// sticker sent for the tenth time moves to the front rather than filling the row with itself.
+    func noteStick(_ tag: String) {
+        var list: [String] = stickerRecent.filter { $0 != tag }
+        list.insert(tag, at: 0)
+        stickerRecent = Array(list.prefix(24))
+    }
+
+    /// Everything the picker offers in its favourites and recent rows, newest first and without the ones that were
+    /// deleted since: a GIF removed from the library takes its square out of both rows with it.
+    func sticky(_ tags: [String]) -> [String] {
+        tags.filter { tag in
+            switch StickTag.kind(tag) {
+            case "i": return StickTag.index(tag).map { $0 >= 0 && $0 < Stickers.all.count } ?? false
+            case "s": return customStickers.contains(StickTag.value(tag))
+            case "g": return gifs.contains(StickTag.value(tag))
+            default: return false
+            }
+        }
+    }
+
+    /// The post of a channel was read: the number under it grows once per launch, so opening a channel twice does not
+    /// count the same read twice while a post that is new to this launch is counted the moment it is seen.
+    func countView(_ cid: UUID, _ mid: UUID) {
+        guard !countedViews.contains(mid) else { return }
+        countedViews.insert(mid)
+        guard let i = idx(cid), let k = chats[i].msgs.firstIndex(where: { $0.id == mid }) else { return }
+        chats[i].msgs[k].views = (chats[i].msgs[k].views ?? seedViews(chats[i].msgs[k])) + 1
+    }
+
+    /// The number a post starts from: a channel published by hand still reads as one that was read, and the figure does
+    /// not move with the text, so a post keeps the count it had rather than gaining a new one as it is edited. The
+    /// number is taken from the name of the post by a hash of the app's own, because `hashValue` is a different number
+    /// in every launch and a post would then start from a new count each time the app is opened.
+    func seedViews(_ m: Msg) -> Int {
+        var h: UInt32 = 2166136261
+        for b in m.id.uuidString.utf8 { h = (h ^ UInt32(b)) &* 16777619 }
+        return 120 + Int(h % 997) * 3
+    }
+}
+
+/// A sticker or a GIF as the picker and the favourites keep it: one string that says which of the three kinds it is and
+/// which one of them, so a row of favourites can hold a drawn sticker, a cut-out one and a GIF side by side.
+enum StickTag {
+    static func builtin(_ i: Int) -> String { "i:\(i)" }
+    static func custom(_ f: String) -> String { "s:" + f }
+    static func gif(_ f: String) -> String { "g:" + f }
+
+    static func kind(_ t: String) -> String {
+        guard let i = t.firstIndex(of: ":") else { return "" }
+        return String(t[t.startIndex..<i])
+    }
+
+    static func value(_ t: String) -> String {
+        guard let i = t.firstIndex(of: ":") else { return "" }
+        return String(t[t.index(after: i)...])
+    }
+
+    static func index(_ t: String) -> Int? { Int(value(t)) }
 }
 
 enum GifMaker {
@@ -15754,38 +16585,17 @@ extension AppState {
         toast(chats[i].pins.contains(mid) ? "Message pinned" : "Message unpinned")
     }
 
+    /// Everything a code of the app can carry: a theme, an invitation to a chat or a profile. It is the one way in for
+    /// a scanned code, a pasted link and an address the system handed to the app.
     @discardableResult
     func handleScan(_ code: String) -> Bool {
-        if let pack = ThemePack.parse(code) {
-            if themeOffer == nil { withAnimation(Anim.sheet) { themeOffer = pack } }
-            return true
-        }
-        let trimmed = code.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let path = Brand.strip(trimmed), path.lowercased().hasPrefix("join/") {
-            let jc = String(path.dropFirst(5))
-            popNow()
-            DispatchQueue.main.async { self.joinByCode(jc) }
-            return true
-        }
-        guard let u = QR.parse(code) else {
-            toast("This QR code is not an ARZET profile")
+        guard LinkParser.route(code) != nil else {
+            toast("This QR code is not an ARZET link")
             return false
         }
-        if u == username.lowercased() {
-            toast("This is your own profile")
-            return true
-        }
-        popNow()
-        if let ch = shownChats.first(where: { $0.handle.lowercased() == "@" + u }) {
-            DispatchQueue.main.async { self.openInfo(ch.id) }
-            return true
-        }
-        var hue = 0
-        for sc in u.unicodeScalars { hue = (hue &* 31 &+ Int(sc.value)) % 360 }
-        let ch = Chat(name: u, kind: .direct, hue: Double(hue), about: "", handle: "@" + u, members: 2)
-        withAnimation(Anim.soft) { chats.insert(ch, at: 0) }
-        toast("Profile found")
-        DispatchQueue.main.async { self.openInfo(ch.id) }
+        // The scanner is put down first, so what the code opens lands on the screen under it rather than on top of it.
+        if let top = path.last, case .scan = top.dest { popNow() }
+        DispatchQueue.main.async { _ = self.openLink(code) }
         return true
     }
 }
@@ -15800,6 +16610,7 @@ struct StickerPanel: View {
     @State var making = false
     @State var addMenu = false
     @State var videoOn = false
+    @State var q = ""
     let onSticker: (Int) -> Void
     let onGif: (String) -> Void
     let onCustom: (String) -> Void
@@ -15910,7 +16721,7 @@ struct StickerPanel: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             HStack(spacing: 10) {
                 Seg(items: [tx("Stickers"), "GIF"], sel: Binding<Int>(get: { tab }, set: { v in
                     tab = v
@@ -15921,50 +16732,108 @@ struct StickerPanel: View {
             .padding(.horizontal, 16)
             .padding(.top, 8)
             .animation(Anim.soft, value: tab)
+            // One field for both sides of the picker: a pack by its name, a GIF by the name of its group. What is typed
+            // narrows the squares rather than opening another screen.
+            HStack(spacing: Sp.s) {
+                IconView(ic: .search, size: 16, color: c.onSurfaceVariant, w: 2)
+                TextField("", text: $q, prompt: Text(tab == 0 ? tx("Find a sticker pack") : tx("Find a GIF")).foregroundColor(c.onSurfaceVariant))
+                    .font(F(14))
+                    .foregroundColor(c.onSurface)
+                    .tint(c.primary)
+                    .autocorrectionDisabled()
+                if !q.isEmpty {
+                    IconView(ic: .close, size: 14, color: c.onSurfaceVariant, w: 2.4)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                        .onTapGesture { q = "" }
+                }
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
+            .frame(height: 38)
+            .background(Capsule().fill(c.surfaceHigh))
+            .padding(.horizontal, 16)
             if tab == 0 { stickers } else { gifs }
         }
-        .frame(height: 300)
+        .frame(height: 320)
         .frame(maxWidth: .infinity)
         .background(c.surfaceLow.ignoresSafeArea(edges: .bottom))
         .overlay { addPopup }
+        .onChange(of: tab) { _ in q = "" }
+    }
+
+    /// The packs whose name holds what was typed; the drawn stickers of the app have no pack and are always shown.
+    var foundPacks: [RemotePack] {
+        let k = q.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !k.isEmpty else { return st.packs }
+        return st.packs.filter { $0.title.lowercased().contains(k) }
+    }
+
+    var foundCustom: [String] {
+        let k = q.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !k.isEmpty else { return st.customStickers }
+        // A sticker has no name of its own, so it answers to the names of the packs it came from.
+        let packs = st.packs.filter { $0.title.lowercased().contains(k) }.flatMap { $0.stickers.compactMap { $0.file } }
+        return st.customStickers.filter { packs.contains($0) }
     }
 
     var stickers: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: Sp.m) {
+                if q.isEmpty && !st.sticky(st.stickerFav).isEmpty {
+                    strip(tx("Favourites"), st.sticky(st.stickerFav))
+                }
+                if q.isEmpty && !st.sticky(st.stickerRecent).isEmpty {
+                    strip(tx("Recently sent"), st.sticky(st.stickerRecent))
+                }
+                if q.isEmpty {
+                    Text(tx("My stickers")).font(F(13, .semibold)).foregroundColor(c.primary)
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 78, maximum: 96), spacing: 8)], alignment: .leading, spacing: 8) {
-                    addCell
-                        .contentShape(Rectangle())
-                        .onTapGesture { makeSticker() }
-                    ForEach(st.customStickers, id: \.self) { f in
-                        CustomSticker(file: f, size: 78)
+                    if q.isEmpty {
+                        addCell
                             .contentShape(Rectangle())
-                            .onTapGesture { onCustom(f) }
-                            .onLongPressGesture {
-                                Haptic.light()
-                                st.menu(tx("Sticker"), [
-                                    M3MenuItem(title: tx("Delete"), icon: .trash, destructive: true) { st.removeCustomSticker(f) }
-                                ])
+                            .onTapGesture { makeSticker() }
+                    }
+                    ForEach(foundCustom, id: \.self) { f in
+                        let tag = StickTag.custom(f)
+                        square(tag, 78)
+                            .onTapGesture { pick(tag) }
+                            .onLongPressGesture { hold(tag) }
+                    }
+                }
+                ForEach(foundPacks) { p in
+                    HStack(spacing: Sp.s) {
+                        Text(p.title).font(F(13, .semibold)).foregroundColor(c.primary).lineLimit(1)
+                        if let a = p.author, !a.isEmpty {
+                            Text(a).font(F(11)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        IconView(ic: .close, size: 13, color: c.onSurfaceVariant, w: 2.2)
+                            .frame(width: 26, height: 26)
+                            .contentShape(Rectangle())
+                            .onTapGesture { st.menu(tx("Sticker pack"), [
+                                M3MenuItem(title: tx("Remove pack"), icon: .trash, destructive: true) { st.removePack(p.id) }
+                            ]) }
+                    }
+                    .padding(.top, 4)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 78, maximum: 96), spacing: 8)], alignment: .leading, spacing: 8) {
+                        ForEach(p.stickers) { s in
+                            if let f = s.file {
+                                let tag = StickTag.custom(f)
+                                square(tag, 78)
+                                    .onTapGesture { pick(tag) }
+                                    .onLongPressGesture { hold(tag) }
                             }
+                        }
                     }
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
                     ForEach(0..<Stickers.all.count, id: \.self) { i in
-                        StickerView(i: i, size: 78)
-                            .contentShape(Rectangle())
-                            .onTapGesture { onSticker(i) }
-                    }
-                }
-                ForEach(st.packs) { p in
-                    Text(p.title).font(F(13, .semibold)).foregroundColor(c.primary).padding(.top, 6)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 78, maximum: 96), spacing: 8)], alignment: .leading, spacing: 8) {
-                        ForEach(p.stickers) { s in
-                            if let f = s.file {
-                                CustomSticker(file: f, size: 78)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { onCustom(f) }
-                            }
-                        }
+                        let tag = StickTag.builtin(i)
+                        square(tag, 78)
+                            .onTapGesture { pick(tag) }
+                            .onLongPressGesture { hold(tag) }
                     }
                 }
                 HStack(spacing: 6) {
@@ -15978,6 +16847,48 @@ struct StickerPanel: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
+        }
+    }
+
+    var gifs: some View {
+        let k = q.trimmingCharacters(in: .whitespaces).lowercased()
+        let list: [String] = k.isEmpty
+            ? st.gifs(in: grp)
+            : st.gifs.filter { f in (st.groupOf(f)?.name.lowercased().contains(k) ?? false) }
+        return ScrollView {
+            VStack(spacing: Sp.m) {
+                if q.isEmpty {
+                    if !st.sticky(st.stickerFav.filter { StickTag.kind($0) == "g" }).isEmpty {
+                        strip(tx("Favourites"), st.sticky(st.stickerFav.filter { StickTag.kind($0) == "g" }))
+                    }
+                    if !st.sticky(st.stickerRecent.filter { StickTag.kind($0) == "g" }).isEmpty {
+                        strip(tx("Recently sent"), st.sticky(st.stickerRecent.filter { StickTag.kind($0) == "g" }))
+                    }
+                    groupChips
+                }
+                if list.isEmpty {
+                    VStack(spacing: 6) {
+                        Text(k.isEmpty ? tx("No GIFs yet") : tx("Nothing found"))
+                            .font(F(14, .semibold))
+                            .foregroundColor(c.onSurface)
+                        Text(tx("Add a GIF from a file or from a video"))
+                            .font(F(12))
+                            .foregroundColor(c.onSurfaceVariant)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 18)
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 150), spacing: 6)], spacing: 6) {
+                    ForEach(list, id: \.self) { f in
+                        let tag = StickTag.gif(f)
+                        square(tag, 110)
+                            .onTapGesture { pick(tag) }
+                            .onLongPressGesture { hold(tag) }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 16)
+            }
         }
     }
 
@@ -16001,34 +16912,82 @@ struct StickerPanel: View {
         }
     }
 
-    var gifs: some View {
-        let list = st.gifs(in: grp)
-        return ScrollView {
-            VStack(spacing: 10) {
-                groupChips
-                if list.isEmpty {
-                    Text(tx("No GIFs yet")).font(F(14)).foregroundColor(c.onSurfaceVariant).padding(.top, 16)
+    /// One square of the picker: whichever of the three kinds the tag names, drawn the same size, with the star that
+    /// says whether it is kept. A long press opens what can be done with it where it is.
+    @ViewBuilder func square(_ tag: String, _ size: CGFloat) -> some View {
+        ZStack(alignment: .topTrailing) {
+            switch StickTag.kind(tag) {
+            case "i":
+                if let i = StickTag.index(tag), i >= 0, i < Stickers.all.count {
+                    StickerView(i: i, size: size)
+                } else {
+                    Color.clear
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100, maximum: 150), spacing: 6)], spacing: 6) {
-                    ForEach(list, id: \.self) { f in
-                        GifCell(file: f)
-                            .contentShape(Rectangle())
-                            .onTapGesture { onGif(f) }
-                            .onLongPressGesture {
-                                Haptic.light()
-                                var items: [M3MenuItem] = st.gifGroups.map { g in
-                                    M3MenuItem(title: tx("Move to") + " " + g.name, icon: .folder) { st.moveGifs([f], to: g.id) }
-                                }
-                                if st.groupOf(f) != nil {
-                                    items.append(M3MenuItem(title: tx("No group"), icon: .close) { st.moveGifs([f], to: nil) })
-                                }
-                                items.append(M3MenuItem(title: tx("Delete"), icon: .trash, destructive: true) { st.removeGif(f) })
-                                st.menu(nil, items)
-                            }
+            case "s":
+                CustomSticker(file: StickTag.value(tag), size: size)
+            default:
+                GifCell(file: StickTag.value(tag))
+            }
+            if st.isFav(tag) {
+                IconView(ic: .like, size: 11, color: c.onPrimary, solid: true)
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(c.primary))
+                    .padding(3)
+            }
+        }
+        .frame(width: size, height: size)
+        .contentShape(Rectangle())
+    }
+
+    /// Sends what was tapped, and remembers it: the row of what was sent lately is what the picker is opened for most
+    /// days, and it is built from exactly this.
+    func pick(_ tag: String) {
+        Haptic.tap()
+        st.noteStick(tag)
+        switch StickTag.kind(tag) {
+        case "i":
+            if let i = StickTag.index(tag) { onSticker(i) }
+        case "s":
+            onCustom(StickTag.value(tag))
+        default:
+            onGif(StickTag.value(tag))
+        }
+    }
+
+    /// The menu of a square: keep it in the favourites, send it, and for a GIF of the library what a library offers —
+    /// the group it belongs to and the bin. A drawn sticker has nothing to delete, since it is part of the app.
+    func hold(_ tag: String) {
+        Haptic.light()
+        var items: [M3MenuItem] = []
+        items.append(M3MenuItem(title: st.isFav(tag) ? tx("Remove from favourites") : tx("Add to favourites"), icon: .like) {
+            st.toggleFav(tag)
+        })
+        if StickTag.kind(tag) == "g" {
+            let f = StickTag.value(tag)
+            for g in st.gifGroups {
+                items.append(M3MenuItem(title: tx("Move to") + " " + g.name, icon: .folder) { st.moveGifs([f], to: g.id) })
+            }
+            if st.groupOf(f) != nil {
+                items.append(M3MenuItem(title: tx("No group"), icon: .close) { st.moveGifs([f], to: nil) })
+            }
+            items.append(M3MenuItem(title: tx("Delete"), icon: .trash, destructive: true) { st.removeGif(f) })
+        } else if StickTag.kind(tag) == "s" {
+            items.append(M3MenuItem(title: tx("Delete"), icon: .trash, destructive: true) { st.removeCustomSticker(StickTag.value(tag)) })
+        }
+        st.menu(tx("Sticker"), items)
+    }
+
+    func strip(_ title: String, _ tags: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(F(13, .semibold)).foregroundColor(c.primary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(tags, id: \.self) { tag in
+                        square(tag, 62)
+                            .onTapGesture { pick(tag) }
+                            .onLongPressGesture { hold(tag) }
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 16)
             }
         }
     }
@@ -19748,6 +20707,14 @@ struct Member: Identifiable, Codable {
     var joined: Date = Date()
     /// The rights of one administrator beyond what their role gives; nil follows the level of the role.
     var perms: AdminPerms? = nil
+    /// Somebody who came in by an invite link that asks the administrators to confirm every new member: they are in
+    /// the list of the chat, read it, and can do nothing else until one of the team lets them in.
+    var pending: Bool = false
+    /// Warnings this member collected for the messages the chat stopped. Reaching the limit of the chat silences them
+    /// for a time.
+    var warns: Int = 0
+    /// A mute that ends by itself, beside the quiet of a warning that turned into one.
+    var mutedUntil: Date? = nil
 }
 
 /// The rights of one administrator of a channel or a group, one by one: a role gives a level, and this list says what
@@ -19873,19 +20840,23 @@ extension Chat {
 
     func can(_ a: Act) -> Bool {
         if kind == .direct { return a == .write || a == .media || a == .pin }
+        // A member whose join was not confirmed by the team yet reads the chat and does nothing in it.
+        if myMember?.pending == true { return false }
         let r = rightsNow
         let me = myRole
-        let muted = myMember?.muted ?? false
+        let muted = myMember?.mutedNow ?? false
+        // A group kept for reading: the members read, the team writes. Nothing else of the chat is taken from them.
+        let readOnly = (a == .write || a == .media) && (mod ?? ModRules()).readOnly && me < .moderator
         // The owner of a chat may do everything in it. Anyone below, with rights of their own, is answered by their own
         // list first: a right it sets decides for them even when the level of their role would say otherwise.
         if me == .owner { return true }
         if me >= .moderator, let own = myMember?.perms?.value(for: a) {
-            if a == .write || a == .media { return !muted && own }
+            if a == .write || a == .media { return !muted && !readOnly && own }
             return own
         }
         switch a {
-        case .write: return !muted && me >= r.write
-        case .media: return !muted && me >= r.write && me >= r.media
+        case .write: return !muted && !readOnly && me >= r.write
+        case .media: return !muted && !readOnly && me >= r.write && me >= r.media
         case .pin: return me >= r.pin
         case .delete: return me >= r.delete
         case .kick: return me >= r.kick
@@ -20042,6 +21013,12 @@ struct VerifyReq: Codable {
     var date: Date
     var note: String
     var link: String
+    /// What is being verified: an account, a group or a channel. Kept beside the request so the form of a second
+    /// request opens the way the first one was sent.
+    var category: String? = nil
+    var reviewed: Date? = nil
+    /// What the review said when the request was turned down.
+    var reason: String? = nil
 }
 
 struct RemoteSticker: Identifiable, Codable {
@@ -20111,7 +21088,7 @@ extension AppState {
         let ok = AppState.people.filter { (p: (String, Double)) -> Bool in
             let id = "user:" + p.0.lowercased()
             if isBlocked(id) || ch.isBanned(id) { return false }
-            if let r = ch.roster { return r.contains { $0.id == id && !$0.muted } }
+            if let r = ch.roster { return r.contains { $0.id == id && !$0.muted && !$0.pending } }
             return true
         }
         return ok.randomElement()
@@ -20246,16 +21223,6 @@ extension AppState {
         guard let i = idx(cid), chats[i].can(.info) else { toast("Not allowed"); return }
         withAnimation(Anim.soft) { f(&chats[i]) }
         logAct(cid, (on ? tx("Enabled") : tx("Disabled")) + ": " + title)
-    }
-
-    func setMuted(_ cid: UUID, _ uid: String, _ on: Bool) {
-        guard let i = idx(cid) else { return }
-        materialize(i)
-        guard let k = chats[i].roster?.firstIndex(where: { $0.id == uid }), let t = chats[i].roster?[k] else { return }
-        guard chats[i].canRemove(t) else { toast("Not allowed"); return }
-        withAnimation(Anim.soft) { chats[i].roster?[k].muted = on }
-        logAct(cid, (on ? tx("Member muted") : tx("Member unmuted")) + ": " + memberName(t))
-        toast(on ? "Member muted" : "Member unmuted")
     }
 
     func removeMember(_ cid: UUID, _ uid: String) {
@@ -20435,11 +21402,18 @@ extension AppState {
         withAnimation(Anim.soft) { chats[i].invites = (chats[i].invites ?? []).filter { $0.id != id } }
     }
 
+    /// Joins a chat by the code of one of its invite links. A link that belongs to this device's own chat opens that
+    /// chat and, when the account is not a member of it yet, adds it as one. A link that carries the name of its chat
+    /// and is not known here becomes that chat with this account as its first member: an invitation is enough to
+    /// arrive with, without a server in between.
     @discardableResult
-    func joinByCode(_ code: String) -> Bool {
-        for ch in chats {
-            guard let inv = ch.invites?.first(where: { $0.code == code }) else { continue }
-            if !inv.active {
+    func joinByCode(_ raw: String, name newName: String? = nil, hue: Double? = nil, kind: Kind = .group) -> Bool {
+        let code = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !code.isEmpty else { return false }
+        if let i = chats.firstIndex(where: { ($0.invites ?? []).contains { $0.code == code } }),
+           let k = chats[i].invites?.firstIndex(where: { $0.code == code }) {
+            let ch = chats[i]
+            guard ch.invites?[k].active == true else {
                 toast("This invite link has expired or was revoked")
                 return true
             }
@@ -20451,19 +21425,55 @@ extension AppState {
                 withAnimation(Anim.sheet) { rulesOffer = RulesOffer(chatID: ch.id, preview: false) }
                 return true
             }
-            toast("You are already a member of this chat")
-            open(ch.id)
+            let member = (chats[i].roster ?? AppState.buildRoster(chats[i])).contains { $0.id == Identity.id }
+            if !member {
+                materialize(i)
+                // A link whose chat confirms every new member lets them in with the reading of the chat and nothing
+                // else, until somebody of the team approves them.
+                let ask = chats[i].invites?[k].approve == true
+                withAnimation(Anim.soft) {
+                    chats[i].roster?.append(Member(id: Identity.id, name: "", hue: 0, role: .member, joined: Date(), pending: ask))
+                    chats[i].invites?[k].used += 1
+                    chats[i].members = max(chats[i].members, chats[i].roster?.count ?? 0)
+                }
+                logAct(ch.id, ask ? tx("Asked to join by invite link") : tx("Joined by invite link"))
+                toast(ask ? tx("Waiting for an admin to approve") : tx("You joined") + " " + ch.title)
+            }
+            DispatchQueue.main.async { self.open(ch.id) }
             return true
         }
-        toast("Invite link is invalid or expired")
+        guard let n = newName?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty else {
+            toast("Invite link is invalid or expired")
+            return true
+        }
+        let h = Double(Int.random(in: 0..<360))
+        var ch = Chat(name: n, kind: kind, hue: hue ?? h, about: "", handle: "", members: 1, owner: false)
+        ch.roster = [Member(id: Identity.id, name: "", hue: 0, role: .member, joined: Date())]
+        ch.rights = Rights.standard(kind)
+        ch.invites = [Invite(code: code)]
+        ch.msgs = [Msg(text: tx("You joined by invite link"), mine: false, who: n, whoHue: ch.hue, time: stamp(),
+                       seed: true, sysNote: tx("You joined by invite link"))]
+        withAnimation(Anim.soft) { chats.insert(ch, at: 0) }
+        logAct(ch.id, tx("Joined by invite link"))
+        toast(tx("You joined") + " " + n)
+        DispatchQueue.main.async { self.open(ch.id) }
         return true
     }
 
     // MARK: verification
 
-    func requestVerify(_ key: String, note: String, link: String) {
-        verify[key] = VerifyReq(status: "pending", date: Date(), note: note, link: link)
+    func requestVerify(_ key: String, note: String, link: String, category: String = "account") {
+        verify[key] = VerifyReq(status: "pending", date: Date(), note: note, link: link,
+                                category: category, reviewed: nil, reason: nil)
         toast("Verification request sent")
+    }
+
+    /// Takes a request back while it is still under review: the badge of the subject stays as it was, and a new
+    /// request may be sent with the form of the screen.
+    func withdrawVerify(_ key: String) {
+        guard verify[key]?.status == "pending" else { return }
+        withAnimation(Anim.soft) { verify[key] = nil }
+        toast("Request withdrawn")
     }
 
     // MARK: sessions
@@ -21257,6 +22267,7 @@ struct MembersView: View {
     @State var sel: Member? = nil
     @State var actions = false
     @State var adding = false
+    @State var addingMembers = false
     @State var confirmOwner: Member? = nil
 
     var body: some View {
@@ -21278,7 +22289,11 @@ struct MembersView: View {
             if me { OwnAvatar(size: 40) } else { Avatar(name: st.memberName(m), hue: m.hue, size: 40) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(st.memberName(m)).font(F(16)).foregroundColor(c.onSurface).lineLimit(1)
-                if m.muted { Text(tx("Muted")).font(F(12)).foregroundColor(c.error) }
+                if m.pending { Text(tx("Waiting for approval")).font(F(12)).foregroundColor(c.primary) }
+                else if m.mutedNow {
+                    Text(m.muteLeftHours > 0 ? tx("Muted") + " · \(m.muteLeftHours) \(tx("h"))" : tx("Muted")).font(F(12)).foregroundColor(c.error)
+                }
+                else if m.warns > 0 { Text(tx("Warnings") + ": \(m.warns)").font(F(12)).foregroundColor(c.error) }
                 else if m.perms != nil { Text(tx("Own rights")).font(F(12)).foregroundColor(c.onSurfaceVariant) }
             }
             Spacer()
@@ -21319,6 +22334,10 @@ struct MembersView: View {
                 M3Button(title: tx("Add administrator"), icon: .plus, style: .tonal, full: true) { adding = true }
                     .padding(.horizontal, 20)
             }
+            if ch.kind == .group && ch.can(.invite) {
+                M3Button(title: tx("Add members"), icon: .person, style: .tonal, full: true) { addingMembers = true }
+                    .padding(.horizontal, 20)
+            }
             if ch.can(.invite) {
                 Panel(tx("Access")) {
                     LinkRow(icon: .link, title: tx("Invite links"), sub: "\((ch.invites ?? []).filter { $0.active }.count)") { st.push(.invites(ch.id)) }
@@ -21328,6 +22347,11 @@ struct MembersView: View {
                 Panel(tx("Permissions")) {
                     LinkRow(icon: .shield, title: ch.kind == .channel ? tx("Channel permissions") : tx("Group permissions"), sub: tx("Who can write, pin and remove members")) { st.push(.rights(ch.id)) }
                     LinkRow(icon: .info, title: tx("Action log"), sub: "\((ch.adminLog ?? []).count)") { st.push(.adminLog(ch.id)) }
+                }
+            }
+            if ch.can(.moderate) {
+                Panel(tx("Moderation")) {
+                    LinkRow(icon: .shield, title: tx("Moderation and rules"), sub: tx("Moderators, limits, words and cleanup")) { st.push(.moderation(ch.id)) }
                 }
             }
             if (ch.bans ?? []).isEmpty == false {
@@ -21368,6 +22392,16 @@ struct MembersView: View {
                             _ = m
                         }
                     } else {
+                        if m.pending && ch.can(.moderate) {
+                            M3Button(title: tx("Approve"), icon: .check, style: .tonal, full: true) {
+                                st.approveMember(ch.id, m.id)
+                                actions = false
+                            }
+                            M3Button(title: tx("Decline"), style: .danger, full: true) {
+                                st.removeMember(ch.id, m.id)
+                                actions = false
+                            }
+                        }
                         ForEach(assignable(ch, m).filter { _ in ch.canChange(m) }, id: \.rawValue) { r in
                             M3Button(title: tx("Set role") + ": " + r.title, style: .tonal, full: true) {
                                 st.setRole(ch.id, m.id, r)
@@ -21381,9 +22415,30 @@ struct MembersView: View {
                             }
                         }
                         if ch.canRemove(m) {
-                            M3Button(title: m.muted ? tx("Unmute") : tx("Mute"), style: .tonal, full: true) {
-                                st.setMuted(ch.id, m.id, !m.muted)
-                                actions = false
+                            if m.mutedNow {
+                                M3Button(title: tx("Unmute"), icon: .bell, style: .tonal, full: true) {
+                                    st.unmuteMember(ch.id, m.id)
+                                    actions = false
+                                }
+                            } else {
+                                M3Button(title: tx("Mute for a day"), icon: .bellOff, style: .tonal, full: true) {
+                                    st.muteFor(ch.id, m.id, hours: 24)
+                                    actions = false
+                                }
+                                M3Button(title: tx("Mute for an hour"), style: .tonal, full: true) {
+                                    st.muteFor(ch.id, m.id, hours: 1)
+                                    actions = false
+                                }
+                                M3Button(title: tx("Mute forever"), style: .tonal, full: true) {
+                                    st.muteFor(ch.id, m.id, hours: 0)
+                                    actions = false
+                                }
+                            }
+                            if ch.can(.moderate) && m.id != Identity.id {
+                                M3Button(title: tx("Warn") + (m.warns > 0 ? " (\(m.warns))" : ""), icon: .info, style: .tonal, full: true) {
+                                    st.warnUser(ch.id, m.id)
+                                    actions = false
+                                }
                             }
                             M3Button(title: tx("Remove from chat"), style: .danger, full: true) {
                                 st.removeMember(ch.id, m.id)
@@ -21416,6 +22471,11 @@ struct MembersView: View {
         }
         .sheet(isPresented: $adding) {
             AddAdminSheet(cid: cid)
+                .environmentObject(st)
+                .environment(\.m3, c)
+        }
+        .sheet(isPresented: $addingMembers) {
+            AddMembersSheet(cid: cid)
                 .environmentObject(st)
                 .environment(\.m3, c)
         }
@@ -21894,10 +22954,10 @@ struct InvitesView: View {
         return parts.joined(separator: "  ·  ")
     }
 
-    func row(_ inv: Invite) -> some View {
+    func row(_ ch: Chat, _ inv: Invite) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(inv.link).font(F(14, .medium)).foregroundColor(inv.active ? c.onSurface : c.onSurfaceVariant).lineLimit(1).truncationMode(.middle)
+                Text(st.inviteLink(ch, inv)).font(F(14, .medium)).foregroundColor(inv.active ? c.onSurface : c.onSurfaceVariant).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
                 Text(status(inv)).font(F(12, .semibold)).foregroundColor(inv.active ? c.primary : c.error)
             }
@@ -21905,11 +22965,11 @@ struct InvitesView: View {
             HStack(spacing: 8) {
                 if inv.active {
                     MiniAction(title: tx("Copy")) {
-                        Clipboard.copy(inv.link)
+                        Clipboard.copy(st.inviteLink(ch, inv))
                         st.toast("Copied")
                     }
                     MiniAction(title: tx("Share")) {
-                        shareText = inv.link
+                        shareText = st.inviteLink(ch, inv)
                         sharing = true
                     }
                     MiniAction(title: tx("Revoke"), danger: true) { st.revokeInvite(cid, inv.id) }
@@ -21944,13 +23004,14 @@ struct InvitesView: View {
             }
             if let f = first {
                 HStack(spacing: 16) {
-                    QRCode(text: f.link)
+                    QRCode(text: st.inviteLink(ch, f))
                         .frame(width: 92, height: 92)
                         .padding(8)
                         .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(QRArt.paper))
                     VStack(alignment: .leading, spacing: 4) {
                         Text(tx("Scan to join")).font(F(12, .semibold)).foregroundColor(c.primary)
                         Text(ch.title).font(F(16, .semibold)).foregroundColor(c.onSurface).lineLimit(2)
+                        Text(st.inviteLink(ch, f)).font(F(11)).foregroundColor(c.onSurfaceVariant).lineLimit(1).truncationMode(.middle)
                     }
                     Spacer(minLength: 0)
                 }
@@ -21960,7 +23021,7 @@ struct InvitesView: View {
             }
             Panel(tx("Links")) {
                 if list.isEmpty { NoteText(text: tx("No invite links yet")) }
-                ForEach(list) { inv in row(inv) }
+                ForEach(list) { inv in row(ch, inv) }
             }
         }
         .sheet(isPresented: $sharing) { ShareM3Sheet(items: [shareText]) }
@@ -22030,6 +23091,8 @@ struct ModQueueView: View {
         let open = st.openReports(ch)
         let done = Array(st.reports.filter { $0.chatKey == ch.key && $0.status != "queued" }.prefix(10))
         return ArzetPage(tx("Moderation")) {
+            M3Button(title: tx("Moderation and rules"), icon: .shield, style: .tonal, full: true) { st.push(.moderation(ch.id)) }
+                .padding(.horizontal, 20)
             Panel(tx("Open reports") + "  \(open.count)") {
                 if open.isEmpty { NoteText(text: tx("No reports to review")) }
                 ForEach(open) { r in card(ch, r) }
@@ -22053,12 +23116,16 @@ struct ModQueueView: View {
 
 // MARK: verification
 
+/// The badge of an account, a group or a channel: what is asked for it, what the review says about it and how far a
+/// request has come. Everything the screen shows about the subject comes from the chat it belongs to or, with no chat
+/// given, from the account of this device.
 struct VerifyView: View {
     let cid: UUID?
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
     @State var note = ""
     @State var link = ""
+    @State var cat = 0
 
     var chat: Chat? {
         guard let id = cid else { return nil }
@@ -22069,6 +23136,18 @@ struct VerifyView: View {
     var req: VerifyReq? { st.verify[key] }
     var subject: String { chat?.title ?? (st.name.isEmpty ? tx("Your account") : st.name) }
 
+    /// The categories of a badge: an account, a group, a channel. A chat of the app is verified as what it is; the
+    /// account of the device picks one, since it is the only one that has more than one meaning.
+    var cats: [String] { chat == nil ? [tx("Account"), tx("Group"), tx("Channel")] : (chat?.kind == .channel ? [tx("Channel")] : [tx("Group")]) }
+
+    var catKey: String {
+        if chat != nil { return chat?.kind == .channel ? "channel" : "group" }
+        return ["account", "group", "channel"][min(max(cat, 0), 2)]
+    }
+
+    var handle: String { chat.map { $0.handle } ?? (st.username.isEmpty ? "" : "@" + st.username) }
+    var about: String { chat?.aboutShown ?? st.about }
+
     var statusText: String {
         if verified { return tx("Verified") }
         switch req?.status ?? "" {
@@ -22078,18 +23157,71 @@ struct VerifyView: View {
         }
     }
 
+    /// What a request is judged by, worked out from the subject itself rather than typed in by hand.
+    var checks: [(String, Bool)] {
+        [
+            (tx("A name and a photo or a monogram"), !subject.trimmingCharacters(in: .whitespaces).isEmpty),
+            (tx("A description of what it is"), !about.trimmingCharacters(in: .whitespaces).isEmpty),
+            (handle.isEmpty ? (tx("A public username"), false) : (tx("A public username"), true)),
+            (tx("A link that proves the identity"), !link.trimmingCharacters(in: .whitespaces).isEmpty)
+        ]
+    }
+
+    func checkRow(_ t: String, _ on: Bool) -> some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle().fill(on ? c.primary.opacity(0.14) : c.error.opacity(0.12)).frame(width: 26, height: 26)
+                IconView(ic: on ? .check : .close, size: 15, color: on ? c.primary : c.error, w: 2.6)
+            }
+            Text(t).font(F(15)).foregroundColor(c.onSurface).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 7)
+    }
+
+    func when(_ d: Date) -> String { d.formatted(date: .abbreviated, time: .shortened) }
+
+    @ViewBuilder func timeline(_ r: VerifyReq) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            step(tx("Sent"), when(r.date), true)
+            step(tx("Review"), r.status == "pending" ? tx("In progress") : when(r.reviewed ?? r.date), r.status != "pending")
+            step(r.status == "rejected" ? tx("Request was declined") : tx("Verified"), r.status == "approved" ? tx("Approved") : (r.status == "rejected" ? (r.reason ?? tx("Request was declined")) : tx("Waiting for the decision")), r.status == "approved")
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+    }
+
+    func step(_ t: String, _ s: String, _ on: Bool) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Circle().fill(on ? c.primary : c.outline).frame(width: 10, height: 10).padding(.top, 5)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(t).font(F(15, .medium)).foregroundColor(c.onSurface)
+                Text(s).font(F(13)).foregroundColor(c.onSurfaceVariant).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
     var body: some View {
         ArzetPage(tx("Verification")) {
             Panel(subject) {
                 HStack(spacing: 14) {
-                    if verified { VerifiedBadge(size: 28) } else { IconView(ic: .shield, size: 24, color: c.onSurfaceVariant) }
-                    Text(statusText).font(F(16, .medium)).foregroundColor(c.onSurface)
-                    Spacer()
+                    if verified { VerifiedBadge(size: 30) } else { IconView(ic: .shield, size: 26, color: c.onSurfaceVariant) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(statusText).font(F(16, .medium)).foregroundColor(c.onSurface)
+                        Text(handle.isEmpty ? tx("No username") : handle).font(F(13)).foregroundColor(c.onSurfaceVariant)
+                    }
+                    Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 14)
+                if let r = req, !verified { timeline(r) }
             }
             if !verified && req?.status != "pending" {
+                Panel(tx("Requirements")) {
+                    ForEach(Array(checks.enumerated()), id: \.offset) { _, k in checkRow(k.0, k.1) }
+                }
                 Panel(tx("Request a badge")) {
                     Text(tx("A verified badge shows that an account, group or channel is official. Requests are reviewed by the ARZET team."))
                         .font(F(14))
@@ -22098,19 +23230,35 @@ struct VerifyView: View {
                         .padding(.vertical, 12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     VStack(spacing: 12) {
+                        if cats.count > 1 {
+                            Seg(items: cats, sel: $cat)
+                        }
                         M3Field(label: tx("Why should it be verified?"), text: $note, icon: .info)
                         M3Field(label: tx("Link to an official source"), text: $link, icon: .link, raw: true)
                         M3Button(title: tx("Send request"), icon: .check, full: true, enabled: note.trimmingCharacters(in: .whitespacesAndNewlines).count >= 10) {
-                            st.requestVerify(key, note: note.trimmingCharacters(in: .whitespacesAndNewlines), link: link.trimmingCharacters(in: .whitespacesAndNewlines))
+                            st.requestVerify(key, note: note.trimmingCharacters(in: .whitespacesAndNewlines),
+                                             link: link.trimmingCharacters(in: .whitespacesAndNewlines), category: catKey)
                         }
                     }
                     .padding(.horizontal, 20)
                     .padding(.bottom, 16)
                 }
             }
-            if let r = req, !verified {
-                NoteText(text: tx("Sent") + " " + r.date.formatted(date: .abbreviated, time: .shortened))
+            if let r = req, !verified, r.status == "pending" {
+                M3Button(title: tx("Withdraw request"), icon: .close, style: .outlined, full: true) {
+                    st.withdrawVerify(key)
+                }
+                .padding(.horizontal, 20)
             }
+        }
+        .onAppear {
+            if let r = req, let k = r.category, let ix = ["account", "group", "channel"].firstIndex(of: k) {
+                cat = ix
+            } else if chat?.kind == .channel {
+                cat = 2
+            }
+            note = req?.note ?? ""
+            link = req?.link ?? ""
         }
     }
 }
@@ -25643,14 +26791,6 @@ struct SettingsCat: Identifiable {
     let keys: String
 }
 
-/// A heading of the settings page and the categories under it, so the hub reads as a few clear groups rather than
-/// as one long set of equal tiles.
-struct SettingsGroup: Identifiable {
-    let id: Int
-    let title: String
-    let cats: [Int]
-}
-
 /// The head every profile in the app opens with: the banner across the whole width, the face hanging over its foot,
 /// and the name, the handle and the words of the account beside the face. Settings, the profile of the account and the
 /// page of a person or a chat all use it, so a profile looks the same wherever it is opened from.
@@ -25734,6 +26874,9 @@ struct ProfileHead<Face: View>: View {
     }
 }
 
+/// The top of the settings page: who you are, the two things you most often come here for (the profile as others see
+/// it, and your code), and the song the account carries. Everything else about the account lives one tap further in,
+/// in the account category, so the head stays a head and not a second page of controls.
 struct SettingsProfileCard: View {
     @EnvironmentObject var st: AppState
     @ObservedObject var pl = Player.shared
@@ -25753,23 +26896,56 @@ struct SettingsProfileCard: View {
         st.username.isEmpty ? st.email : "@" + st.username
     }
 
-    var pill: some View {
+    /// A way out of the head: an icon on a spot of the tone of the card, the words, and nothing else to read.
+    func action(_ ic: Ic, _ title: String, _ run: @escaping () -> Void) -> some View {
+        Button {
+            Haptic.select()
+            run()
+        } label: {
+            HStack(spacing: Sp.s) {
+                IconView(ic: ic, size: 18, color: c.onSecondaryContainer, w: 2.1)
+                Text(title)
+                    .font(F(14, .medium))
+                    .foregroundColor(c.onSecondaryContainer)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, Sp.m)
+            .frame(height: 40)
+            .frame(maxWidth: .infinity)
+            .background(Capsule().fill(c.secondaryContainer))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(Press(feel: false))
+        .accessibilityLabel(Text(title))
+    }
+
+    var actions: some View {
+        HStack(spacing: Sp.s) {
+            action(.eye, tx("Public profile")) { st.push(.publicProfile) }
+            action(.qr, tx("My QR code")) { st.push(.qr) }
+        }
+        .padding(.horizontal, Sp.l)
+    }
+
+    /// The song of the profile: the cover is the face of the row, the title the name of it, and the button plays it
+    /// here rather than opening the player — the rest of the row opens the music page.
+    var song: some View {
         HStack(spacing: Sp.m) {
             ZStack {
                 if let t = track {
-                    TrackCover(t: t, size: 44)
+                    TrackCover(t: t, size: 46)
                 } else {
-                    RoundedRectangle(cornerRadius: Rad.s, style: .continuous).fill(c.primaryContainer).frame(width: 44, height: 44)
+                    RoundedRectangle(cornerRadius: Rad.s, style: .continuous).fill(c.primaryContainer).frame(width: 46, height: 46)
                     IconView(ic: .music, size: 20, color: c.onPrimaryContainer, w: 2.2)
                 }
             }
-            .frame(width: 44, height: 44)
+            .frame(width: 46, height: 46)
             VStack(alignment: .leading, spacing: 2) {
                 Text(trackTitle).font(F(15, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
                 Text(st.tracks.isEmpty ? tx("Tap to add songs") : tx("Playlist in profile")).font(F(13)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
             }
             Spacer(minLength: Sp.s)
-            // The song of the profile plays from here: the card of a public profile is where a visitor starts it.
             if let t = track {
                 Button {
                     Haptic.tap()
@@ -25785,18 +26961,19 @@ struct SettingsProfileCard: View {
                 IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant.opacity(0.7))
             }
         }
-        .padding(.leading, Sp.m)
-        .padding(.trailing, Sp.l)
-        .padding(.vertical, Sp.s)
-        .background(RoundedRectangle(cornerRadius: Rad.l, style: .continuous).fill(c.secondaryContainer.opacity(0.5)))
+        .padding(.leading, Sp.s)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: Rad.l, style: .continuous).fill(c.surfaceLow))
         .contentShape(Rectangle())
         .onTapGesture { st.push(.music) }
+        .padding(.horizontal, Sp.l)
     }
 
     var body: some View {
         // The head of every profile in the app: the banner is the whole width of the screen, the face hangs over its
         // foot and the name, the handle and the words sit beside it — the same head as on the profile page itself.
-        VStack(spacing: 0) {
+        VStack(spacing: Sp.m) {
             ProfileHead(image: st.banner, video: st.bannerVideo, hue: st.hue,
                         blob: Blob(rawValue: st.avatar.shape) ?? .cookie12,
                         name: st.name.isEmpty ? tx("Your name") : st.name,
@@ -25807,11 +26984,10 @@ struct SettingsProfileCard: View {
                         onFaceTap: { st.push(.myProfile) }) {
                 OwnAvatar(size: 92, live: true)
             }
-            pill
-                .padding(.horizontal, Sp.l)
-                .padding(.top, 18)
-                .padding(.bottom, Sp.m)
+            actions
+            song
         }
+        .padding(.bottom, Sp.xs)
     }
 }
 
@@ -26000,12 +27176,6 @@ struct SettingsView: View {
         SettingsCat(id: 7, title: "Account and rules", sub: "Profile, backup and sign out", ic: .person, hue: 250, keys: "account email profile verification rules sign out delete backup reserve аккаунт почта профиль подтверждение правила выйти удалить резервная копия")
     ]
 
-    static let groups: [SettingsGroup] = [
-        SettingsGroup(id: 0, title: "Personalization", cats: [0, 2, 3]),
-        SettingsGroup(id: 1, title: "Communication and privacy", cats: [1, 4]),
-        SettingsGroup(id: 2, title: "Data and account", cats: [5, 6, 7])
-    ]
-
     var msgCount: Int { st.chats.reduce(0) { $0 + $1.msgs.count } }
     var query: String { q.trimmingCharacters(in: .whitespacesAndNewlines) }
     var searching: Bool { !query.isEmpty }
@@ -26018,95 +27188,254 @@ struct SettingsView: View {
         }
     }
 
-    func toggleTheme() {
-        Haptic.select()
-        withAnimation(Anim.theme) { st.mode = c.dark ? 1 : 2 }
-    }
-
-    func round<Content: View>(_ label: String, _ a: @escaping () -> Void, @ViewBuilder _ content: () -> Content) -> some View {
-        Button(action: a) {
-            content()
-                .frame(width: 44, height: 44)
-                .background(Circle().fill(c.secondaryContainer))
-        }
-        .buttonStyle(Press())
-        .accessibilityLabel(Text(tx(label)))
-    }
-
     var header: some View {
-        HStack(spacing: Sp.s) {
-            Text(tx("Settings")).screenTitle().foregroundColor(c.onSurface)
-            Spacer()
-            round("Theme", { toggleTheme() }) { ThemeGlyph(dark: c.dark, color: c.onSecondaryContainer, size: 22) }
-            // The profile as a visitor sees it, still one tap away now that the banner is only a banner.
-            round("Public profile", { st.push(.publicProfile) }) { IconView(ic: .eye, size: 22, color: c.onSecondaryContainer) }
-            round("My QR code", { st.push(.qr) }) { IconView(ic: .qr, size: 22, color: c.onSecondaryContainer) }
-        }
-        .padding(.horizontal, Sp.xl)
-        .padding(.top, Sp.l)
+        Text(tx("Settings"))
+            .screenTitle()
+            .foregroundColor(c.onSurface)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Sp.xl)
+            .padding(.top, Sp.l)
     }
 
-    /// One category as a full row: an icon on a spot of its own colour, the name, a short line on what is inside,
-    /// and a chevron. The whole row is the target, and the name never breaks inside a word.
-    @ViewBuilder func row(_ k: SettingsCat) -> some View {
-        Button {
+    /// A block of the page: a small heading in the primary colour over one card, the same shape for every block, so the
+    /// page reads as a short stack of ideas instead of a pile of controls.
+    @ViewBuilder func block<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Sp.s) {
+            Text(tx(title))
+                .font(F(13, .semibold))
+                .foregroundColor(c.primary)
+                .padding(.horizontal, Sp.xl)
+            VStack(spacing: 0) { content() }
+                .frame(maxWidth: .infinity)
+                .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
+        }
+        .padding(.horizontal, Sp.l)
+    }
+
+    func rule(_ lead: CGFloat) -> some View {
+        Rectangle()
+            .fill(c.outlineVariant.opacity(0.5))
+            .frame(height: 1)
+            .padding(.leading, lead)
+    }
+
+    /// The theme of the app, set where it is looked for: the mode as three words, and the seed colour as the row of
+    /// dots it is picked from everywhere else in the app. Both take effect at once — the page repaints under the finger.
+    var appearance: some View {
+        block("Appearance") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    // The mode the app is in right now, drawn as the moon or the sun of it.
+                    ThemeGlyph(dark: c.dark, color: c.onSurfaceVariant, size: 16)
+                    Text(tx("Theme mode")).font(F(13, .medium)).foregroundColor(c.onSurfaceVariant)
+                }
+                Seg(items: [tx("System"), tx("Light"), tx("Dark")], sel: Binding(get: { st.mode }, set: { v in
+                    withAnimation(Anim.theme) { st.mode = v }
+                }))
+            }
+            .padding(.horizontal, Sp.l)
+            .padding(.vertical, Sp.m)
+            rule(Sp.l)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tx("Accent")).font(F(13, .medium)).foregroundColor(c.onSurfaceVariant)
+                HStack(spacing: 0) {
+                    ForEach(AppState.seeds.indices, id: \.self) { i in seedDot(i) }
+                }
+            }
+            .padding(.horizontal, Sp.l)
+            .padding(.vertical, Sp.m)
+        }
+    }
+
+    func seedDot(_ i: Int) -> some View {
+        let on = st.seedIx == i
+        return Button {
             Haptic.select()
-            st.push(.settingsCat(k.id))
+            withAnimation(Anim.theme) { st.seedIx = i }
         } label: {
-            HStack(spacing: 14) {
-                IconView(ic: k.ic, size: 20, color: c.onTint(k.hue), w: 2)
-                    .frame(width: 42, height: 42)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(c.tint(k.hue)))
+            Circle()
+                .fill(tone(AppState.seeds[i], 0.15, 55))
+                .frame(width: 32, height: 32)
+                .overlay(IconView(ic: .check, size: 16, color: Color.white, w: 3).opacity(on ? 1 : 0))
+                .overlay(Circle().stroke(c.onSurface, lineWidth: on ? 1.5 : 0).padding(-4))
+                .padding(4)
+                .frame(maxWidth: .infinity)
+                .contentShape(Circle())
+        }
+        .buttonStyle(Press(feel: false))
+        .accessibilityLabel(Text(tx("Accent") + " \(i + 1)"))
+    }
+
+    /// The handful of switches that are turned on and off far more often than anything else in the app, so they stay
+    /// on the first page rather than behind a category.
+    var quick: some View {
+        block("Quick settings") {
+            switchRow(.shield, "Anti-Spy", "Blur chats when the phone is tilted sideways", 200, $st.antiSpy, last: false)
+            switchRow(.check2, "Read receipts", "Show when messages are read", 255, $st.receipts, last: false)
+            switchRow(.eye, "Online status", "Show when you are online", 160, $st.onlineStatus, last: true)
+        }
+    }
+
+    /// One switch as a row. The row is the target and the switch is drawn, not tapped: a tap on the pill lands on the
+    /// row, so it can never count twice and leave a switch where it started.
+    func switchRow(_ ic: Ic, _ title: String, _ sub: String, _ hue: Double, _ on: Binding<Bool>, last: Bool) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: Sp.m) {
+                IconView(ic: ic, size: 20, color: c.onTint(hue), w: 2)
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(c.tint(hue)))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(tx(k.title))
-                        .font(F(16, .medium))
-                        .foregroundColor(c.onSurface)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Text(tx(k.sub))
-                        .font(F(13))
+                    Text(tx(title)).font(F(15, .medium)).foregroundColor(c.onSurface).lineLimit(1)
+                    Text(tx(sub))
+                        .font(F(12))
                         .foregroundColor(c.onSurfaceVariant)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: Sp.s)
+                M3Switch(on: on).allowsHitTesting(false)
+            }
+            .padding(.horizontal, Sp.l)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                Haptic.select()
+                withAnimation(Anim.micro) { on.wrappedValue.toggle() }
+            }
+            if !last { rule(66) }
+        }
+    }
+
+    var columns: [GridItem] {
+        [GridItem(.flexible(), spacing: Sp.m), GridItem(.flexible(), spacing: Sp.m)]
+    }
+
+    /// A category as a tile of the mosaic: its icon on a spot of its own colour, its name and one line on what is
+    /// inside. Two of them fit a row at the width of a phone, so the whole list is seen at once instead of scrolled.
+    func tile(_ k: SettingsCat) -> some View {
+        Button {
+            Haptic.select()
+            st.push(.settingsCat(k.id))
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                IconView(ic: k.ic, size: 20, color: c.onTint(k.hue), w: 2)
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(c.tint(k.hue)))
+                    .padding(.bottom, 6)
+                Text(tx(k.title))
+                    .font(F(15, .semibold))
+                    .foregroundColor(c.onSurface)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(tx(k.sub))
+                    .font(F(12))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+            .padding(Sp.m)
+            .frame(maxWidth: .infinity, minHeight: 148, alignment: .topLeading)
+            .background(RoundedRectangle(cornerRadius: Rad.l, style: .continuous).fill(c.surfaceLow))
+            .contentShape(RoundedRectangle(cornerRadius: Rad.l, style: .continuous))
+        }
+        .buttonStyle(Press(feel: false))
+        .accessibilityLabel(Text(tx(k.title)))
+    }
+
+    var categories: some View {
+        VStack(alignment: .leading, spacing: Sp.s) {
+            Text(tx("Categories"))
+                .font(F(13, .semibold))
+                .foregroundColor(c.primary)
+                .padding(.horizontal, Sp.xl)
+            LazyVGrid(columns: columns, spacing: Sp.m) {
+                ForEach(SettingsView.cats) { k in tile(k) }
+            }
+        }
+        .padding(.horizontal, Sp.l)
+    }
+
+    var storageSub: String {
+        let n: Int = st.chats.count
+        let m: Int = msgCount
+        let size: String = disk > 0 ? fileSize(disk) : "—"
+        if Tr.lang == .ru {
+            return "\(n) " + plural(n, "чат", "чата", "чатов") + " · " + "\(m) " + plural(m, "сообщение", "сообщения", "сообщений") + " · " + size
+        }
+        return "\(n) chats · \(m) messages · " + size
+    }
+
+    var storage: some View {
+        Button {
+            Haptic.select()
+            st.push(.settingsCat(5))
+        } label: {
+            HStack(spacing: Sp.m) {
+                IconView(ic: .poll, size: 20, color: c.onTint(15), w: 2)
+                    .frame(width: 40, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(c.tint(15)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tx("Storage and statistics")).font(F(15, .medium)).foregroundColor(c.onSurface)
+                    Text(storageSub)
+                        .font(F(12))
+                        .foregroundColor(c.onSurfaceVariant)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                }
+                Spacer(minLength: Sp.s)
                 IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant.opacity(0.65))
             }
             .padding(.horizontal, Sp.l)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 10)
+            .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Press(feel: false))
+        .padding(.horizontal, Sp.l)
+    }
+
+    /// A category found by the search: the same tile of the mosaic, folded into a row, so a short result stays a list.
+    func resultRow(_ k: SettingsCat) -> some View {
+        Button {
+            Haptic.select()
+            st.push(.settingsCat(k.id))
+        } label: {
+            HStack(spacing: Sp.m) {
+                IconView(ic: k.ic, size: 18, color: c.onTint(k.hue), w: 2)
+                    .frame(width: 36, height: 36)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(c.tint(k.hue)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tx(k.title)).font(F(15, .medium)).foregroundColor(c.onSurface).lineLimit(1)
+                    Text(tx(k.sub)).font(F(12)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                }
+                Spacer(minLength: Sp.s)
+                IconView(ic: .chevron, size: 18, color: c.onSurfaceVariant.opacity(0.65))
+            }
+            .padding(.horizontal, Sp.l)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(Press(feel: false))
     }
 
-    @ViewBuilder func list(_ items: [SettingsCat]) -> some View {
-        VStack(spacing: 0) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { i, k in
-                if i > 0 {
-                    Rectangle()
-                        .fill(c.outlineVariant.opacity(0.45))
-                        .frame(height: 1)
-                        .padding(.leading, 72)
+    var found: some View {
+        VStack(alignment: .leading, spacing: Sp.s) {
+            Text(tx("Found") + ": \(hits.count)")
+                .font(F(13, .semibold))
+                .foregroundColor(c.primary)
+                .padding(.horizontal, Sp.xl)
+            VStack(spacing: 0) {
+                ForEach(Array(results.enumerated()), id: \.element.id) { i, k in
+                    if i > 0 { rule(60) }
+                    resultRow(k)
                 }
-                row(k)
             }
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
         }
-        .background(RoundedRectangle(cornerRadius: Rad.l, style: .continuous).fill(c.surfaceLow))
-    }
-
-    @ViewBuilder func section(_ g: SettingsGroup) -> some View {
-        let items: [SettingsCat] = g.cats.compactMap { id in SettingsView.cats.first { $0.id == id } }
-        if !items.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(tx(g.title))
-                    .font(F(13, .semibold))
-                    .foregroundColor(c.onSurfaceVariant)
-                    .padding(.horizontal, Sp.l)
-                list(items)
-            }
-            .padding(.horizontal, Sp.l)
-        }
+        .padding(.horizontal, Sp.l)
     }
 
     var hits: [Int] {
@@ -26147,27 +27476,18 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: Sp.l) {
                 header
                 SettingsProfileCard()
-                SearchBar(text: $q, hint: hint).padding(.horizontal, 16)
+                SearchBar(text: $q, hint: hint)
+                    .padding(.horizontal, Sp.l)
                 if searching {
-                    if hits.isEmpty {
-                        empty
-                    } else {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(tx("Found") + ": \(hits.count)")
-                                .font(F(13, .semibold))
-                                .foregroundColor(c.onSurfaceVariant)
-                                .padding(.horizontal, Sp.l)
-                            list(results)
-                        }
-                        .padding(.horizontal, Sp.l)
-                    }
+                    if hits.isEmpty { empty } else { found }
                 } else {
-                    ForEach(SettingsView.groups) { g in
-                        section(g)
-                    }
+                    appearance
+                    quick
+                    categories
+                    storage
                 }
             }
             .padding(.bottom, 150)
@@ -29901,8 +31221,15 @@ struct ARZETApp: App {
             ContentView()
                 // The buttons of the island open the app with an address of its own: the speed of a voice message, the
                 // next one of the conversation, the one before it, and the one that stops it. A Live Activity cannot call
-                // into the app, so its buttons are links and the work happens here.
-                .onOpenURL { IslandLink.handle($0) }
+                // into the app, so its buttons are links and the work happens here. Any other address is an invitation,
+                // a profile or a theme, and is kept until the app is up to open it.
+                .onOpenURL { url in
+                    if url.host == "voice" {
+                        IslandLink.handle(url)
+                    } else {
+                        PendingLink.shared.url = url.absoluteString
+                    }
+                }
         }
     }
 }
@@ -33770,7 +35097,13 @@ final class Vibe: ObservableObject {
         Player.shared.pause()
         job = Task { @MainActor in
             for _ in 0..<5 {
-                if songs.isEmpty { await fill(st) }
+                if songs.isEmpty {
+                    // The first song of a wave that has nothing picked is a single search rather than the whole taste of
+                    // the listener: the player opens on a song in about a second, and the rest of the wave is gathered
+                    // behind it while that one plays.
+                    await seed(st)
+                    if songs.isEmpty { await fill(st) }
+                }
                 if Task.isCancelled { return }
                 guard let h = take() else { break }
                 if await load(h, st) { return }
@@ -33779,6 +35112,41 @@ final class Vibe: ObservableObject {
             loading = false
             why = why ?? vl("Не удалось скачать песню, попробуй ещё раз", "Could not load a song, try again")
         }
+    }
+
+    /// One quick search for the song that starts the wave, with the same taste and mood as the rest of it. Only what the
+    /// service answers first is kept: this is the first song, not the wave, and the wave is filled by `fill` afterwards.
+    @MainActor
+    private func seed(_ st: AppState) async {
+        guard songs.isEmpty else { return }
+        let en = cfg[1] == 2
+        let mood = (en ? ["", " chill", " upbeat", " sad"] : ["", " спокойные", " энергичные", " грустные"])[cfg[2]]
+        let lang = cfg[1] == 1 ? " на русском" : ""
+        let query: String
+        if cfg[0] == 0 {
+            // The singer the listener is most fond of, with the mood and the language of the wave around the name.
+            let names = wave(st)
+            query = (names.first ?? "music") + mood + lang
+        } else if cfg[0] == 1 {
+            query = (en ? "new indie" : "инди новинки") + mood + lang
+        } else {
+            query = (en ? "top hits" : "популярные песни") + mood + lang
+        }
+        let found = await MusicSearch.search(query).0
+        guard !found.isEmpty else { return }
+        let offArtists = Set(disliked.compactMap { k in
+            k.split(separator: "·").last.map { Vibe.artistKey(String($0)) }
+        })
+        var ids: Set<String> = []
+        let pool = found.filter {
+            !disliked.contains(Vibe.key($0)) && !offArtists.contains(Vibe.artistKey($0.artist))
+                && track($0, st) == nil && ids.insert($0.id).inserted
+        }
+        guard !pool.isEmpty else { return }
+        // A song already in the cache starts at once, so it is taken before the fresh ones.
+        let ready = pool.first { MusicStream.cached($0.id) != nil }
+        let out = ([ready] + pool.filter { $0.id != ready?.id }).compactMap { $0 }
+        songs = Array(out.prefix(6))
     }
 
     @MainActor
@@ -33796,6 +35164,20 @@ final class Vibe: ObservableObject {
         }
     }
 
+    /// Back to the song before this one: the wave keeps what it played, so the back arrow of the player is a song the
+    /// listener already heard rather than a new draw. The history is kept newest first, which is why the one behind the
+    /// current song is not the first of it.
+    @MainActor
+    func previous(_ st: AppState) {
+        let cur = now?.id
+        guard let h = history.first(where: { $0.id != cur }) else { return }
+        var rest = history.filter { $0.id != h.id }
+        if let cur, let t = history.first(where: { $0.id == cur }) { rest.insert(t, at: 0) }
+        history = rest
+        Haptic.select()
+        play(h, st)
+    }
+
     /// The song is fetched into the cache only: it reaches the library when it is liked.
     @MainActor
     private func load(_ h: MusicHit, _ st: AppState) async -> Bool {
@@ -33806,17 +35188,23 @@ final class Vibe: ObservableObject {
         if let own = track(h, st) {
             t = own
         } else {
+            // "Fast loading" (the default) starts the song from a stream the moment one address answers, and the file
+            // comes in behind the player; "Best quality" waits for the whole file, so the song plays from the file
+            // itself and the first second is not a stream that may be cut. Both end in the same cache — a song is
+            // fetched once either way.
+            let fast = cfg.count > 3 ? cfg[3] == 1 : true
+            let meter: (Double) -> Void = { p in
+                Task { @MainActor in
+                    if Vibe.shared.now?.id == h.id { Vibe.shared.part = max(Vibe.shared.part, p) }
+                }
+            }
             var streaming = false
-            if MusicStream.cached(h.id) == nil, let link = await MusicSearch.streamLink(h.id) {
+            if fast, MusicStream.cached(h.id) == nil, let link = await MusicSearch.streamLink(h.id) {
                 MusicStream.remote[h.id] = (link: link.0, headers: link.1)
                 streaming = true
             }
             if !streaming {
-                let got = await MusicSearch.audioFile(h.id) { p in
-                    Task { @MainActor in
-                        if Vibe.shared.now?.id == h.id { Vibe.shared.part = max(Vibe.shared.part, p) }
-                    }
-                }
+                let got = await MusicSearch.audioFile(h.id, meter)
                 guard let file = got.0 else { return false }
                 await Audio.settle(file)
             }
@@ -33847,8 +35235,14 @@ final class Vibe: ObservableObject {
             }
         }
         history = Array(([h] + history.filter { $0.id != h.id }).prefix(20))
-        await fill(st)
-        prefetch()
+        // The song plays now, so the rest of the wave is picked behind the player rather than in front of it: the
+        // sequence that opened it is free at once, and the next arrow finds its songs already there. The one song after
+        // this one starts coming in at the same time, so the next arrow has nothing to wait for.
+        prefetch(1)
+        Task { @MainActor in
+            await fill(st)
+            prefetch()
+        }
         return true
     }
 
@@ -33872,8 +35266,8 @@ final class Vibe: ObservableObject {
         }
     }
 
-    private func prefetch() {
-        for h in songs.prefix(2) {
+    private func prefetch(_ count: Int = 2) {
+        for h in songs.prefix(count) {
             Task.detached(priority: .utility) {
                 let hold = await MainActor.run { UIApplication.shared.beginBackgroundTask(withName: "vibe.prefetch") }
                 _ = await MusicSearch.audioFile(h.id)
@@ -34157,14 +35551,16 @@ final class Vibe: ObservableObject {
     }
 }
 
-/// The screen of the wave: what it is, the two counters of what was liked and disliked, the button of a new wave, and the
-/// songs themselves, each of them played, liked or disliked from its row.
+/// The wave as a player: the cover of the song that is playing, its name, where it is in it and the four buttons that
+/// matter, and under them what the wave played lately. How the wave is asked for its songs is kept behind one button,
+/// since it is set once and listened to for hours.
 struct VibeScreen: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
     @ObservedObject var pl = Player.shared
     @ObservedObject var loads = TrackLoads.shared
     @ObservedObject var vibe = Vibe.shared
+    @State var tuning = false
 
     /// The track of the library this row stands for, when the song is already there.
     func song(_ h: MusicHit) -> Track? {
@@ -34183,86 +35579,176 @@ struct VibeScreen: View {
         vibe.play(h, st)
     }
 
+    var isNow: Bool { vibe.curID != nil && pl.current == vibe.curID }
+
     var header: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Sp.s) {
             IconBtn(ic: .back) { st.pop() }
-            Text(tx("My vibe")).font(F(24, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
-            Spacer()
-            IconBtn(ic: .loop, bg: c.primaryContainer, fg: c.onPrimaryContainer) { vibe.reset(st) }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(tx("My vibe")).font(F(17, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                Text(vibe.busy ? tx("Picking songs") : tx("The wave is yours"))
+                    .font(F(12))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: Sp.s)
+            IconBtn(ic: .loop) {
+                Haptic.select()
+                vibe.reset(st)
+            }
+            .accessibilityLabel(Text(tx("New wave")))
+            // Everything about how the wave picks its songs sits behind this one button.
+            IconBtn(ic: .sliders, bg: c.primaryContainer, fg: c.onPrimaryContainer) {
+                Haptic.select()
+                withAnimation(Anim.sheet) { tuning = true }
+            }
+            .accessibilityLabel(Text(tx("Vibe settings")))
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 8)
+        .padding(.leading, 8)
+        .padding(.trailing, 8)
+        .padding(.top, Sp.s)
+        .padding(.bottom, Sp.s)
     }
 
-    /// The card of the wave: what it does, and the two counters of what the listener has already said about its songs.
-    var hero: some View {
-        VStack(spacing: 14) {
-            if let h = vibe.now {
-                AsyncImage(url: URL(string: MusicSearch.bigCover(h.art))) { im in
-                    im.resizable().scaledToFill()
-                } placeholder: {
-                    c.surfaceHighest
+    /// The cover of the song that is playing: it fills what it can of the screen, and a song that is still coming in
+    /// carries the line of its download across the picture itself, so the wait is seen where the song will be.
+    func artwork(_ h: MusicHit) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 30, style: .continuous).fill(c.surfaceHighest)
+            AsyncImage(url: URL(string: MusicSearch.bigCover(h.art))) { im in
+                im.resizable().scaledToFill()
+            } placeholder: {
+                IconView(ic: .music, size: 56, color: c.onSurfaceVariant, w: 2)
+            }
+            if vibe.loading {
+                ZStack {
+                    Color.black.opacity(0.42)
+                    VStack(spacing: 10) {
+                        M3Spinner(size: 34).tint(Color.white)
+                        Text("\(Int(min(max(vibe.part, 0), 1) * 100))%")
+                            .font(F(13, .semibold))
+                            .monospacedDigit()
+                            .foregroundColor(Color.white)
+                    }
                 }
-                .frame(width: 220, height: 220)
-                .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
-                VStack(spacing: 3) {
-                    Text(h.title).font(F(20, .bold)).foregroundColor(c.onSurface).lineLimit(1)
-                    Text(h.artist).font(F(14)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
-                }
+            }
+            VStack {
+                Spacer(minLength: 0)
                 if vibe.loading {
-                    ProgressView(value: min(max(vibe.part, 0), 1)).tint(c.primary)
-                    Text(vl("Скачиваю", "Downloading") + " \(Int(vibe.part * 100))%").font(F(12)).foregroundColor(c.primary)
+                    GeometryReader { g in
+                        Capsule().fill(Color.white.opacity(0.9))
+                            .frame(width: max(0, g.size.width * CGFloat(min(max(vibe.part, 0), 1))), height: 3)
+                    }
+                    .frame(height: 3)
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 16)
                 }
-                HStack(spacing: 22) {
-                    IconBtn(ic: .dislike, bg: c.surfaceHigh) { vibe.dislike(h, st) }
-                    IconBtn(ic: pl.playing ? .pause : .play, bg: c.primary, fg: c.onPrimary) {
-                        if let id = vibe.curID, pl.current == id {
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .aspectRatio(1, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+        .shadow(color: Color.black.opacity(c.dark ? 0.5 : 0.16), radius: 24, x: 0, y: 14)
+    }
+
+    /// Where the song is: the same bar the player uses, drawn over the cover's colour rather than the page's.
+    var line: some View {
+        VStack(spacing: 4) {
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(c.onSurfaceVariant.opacity(0.22))
+                    Capsule().fill(c.primary)
+                        .frame(width: max(0, g.size.width * CGFloat(min(max(pl.progress, 0), 1))))
+                        .animation(Anim.tick, value: pl.progress)
+                }
+                .frame(height: 5)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                    pl.seek(Double(v.location.x / max(g.size.width, 1)))
+                })
+            }
+            .frame(height: 22)
+            HStack(spacing: 4) {
+                Text(clock((vibe.now?.duration ?? 0) * pl.progress)).tabular()
+                Spacer(minLength: 0)
+                Text(clock(vibe.now?.duration ?? 0)).tabular()
+            }
+            .foregroundColor(c.onSurfaceVariant)
+        }
+    }
+
+    func ctl(_ ic: Ic, _ size: CGFloat, _ bg: Color, _ fg: Color, _ a: @escaping () -> Void) -> some View {
+        Button {
+            Haptic.tap()
+            a()
+        } label: {
+            IconView(ic: ic, size: size, color: fg, w: 2.1)
+                .frame(width: size + 26, height: size + 26)
+                .background(Circle().fill(bg))
+                .contentShape(Circle())
+        }
+        .buttonStyle(Press())
+    }
+
+    @ViewBuilder var player: some View {
+        if let h = vibe.now {
+            VStack(spacing: Sp.l) {
+                artwork(h)
+                    .padding(.horizontal, Sp.l)
+                VStack(spacing: 3) {
+                    Text(h.title).font(F(21, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                    Text(h.artist.isEmpty ? "YouTube Music" : h.artist)
+                        .font(F(14))
+                        .foregroundColor(c.onSurfaceVariant)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Sp.xl)
+                if isNow {
+                    line.padding(.horizontal, Sp.xl)
+                }
+                HStack(spacing: Sp.m) {
+                    ctl(.dislike, 24, c.surfaceHigh, c.onSurfaceVariant) { vibe.dislike(h, st) }
+                    Spacer(minLength: 0)
+                    ctl(.prev, 22, c.surfaceHigh, c.onSurfaceVariant) { vibe.previous(st) }
+                    ctl(pl.playing && isNow ? .pause : .play, 30, c.primary, c.onPrimary) {
+                        if isNow {
                             if pl.playing { pl.pause() } else { pl.resume() }
                         } else {
                             vibe.play(h, st)
                         }
                     }
-                    IconBtn(ic: .next, bg: c.surfaceHigh) { vibe.start(st) }
-                    IconBtn(ic: .like, bg: vibe.isLiked(h) ? c.primary : c.surfaceHigh, fg: vibe.isLiked(h) ? c.onPrimary : c.onSurfaceVariant) {
-                        vibe.like(h, st)
-                    }
+                    ctl(.next, 22, c.surfaceHigh, c.onSurfaceVariant) { vibe.start(st) }
+                    Spacer(minLength: 0)
+                    ctl(.like, 24, vibe.isLiked(h) ? c.primary : c.surfaceHigh,
+                        vibe.isLiked(h) ? c.onPrimary : c.onSurfaceVariant) { vibe.like(h, st) }
                 }
-            } else {
-                M3Button(title: tx("Play the wave"), icon: .play, style: .filled, full: true) { vibe.start(st) }
+                .padding(.horizontal, Sp.l)
             }
-            options(0, [vl("По вкусу", "My taste"), vl("Незнакомые", "New to me"), vl("Популярные", "Popular")])
-            options(1, [vl("Любой язык", "Any language"), vl("Русские", "Russian"), vl("Английские", "English")])
-            options(2, [vl("Любое настроение", "Any mood"), vl("Спокойное", "Calm"), vl("Бодрое", "Energetic"), vl("Грустное", "Sad")])
-            options(3, [vl("Лучшее качество", "Best quality"), vl("Быстрая загрузка", "Fast loading")])
-        }
-    }
-
-    func options(_ i: Int, _ names: [String]) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(names.indices, id: \.self) { n in
-                    Chip(title: names[n], on: vibe.cfg[i] == n) { vibe.set(i, n, st) }
-                }
+        } else {
+            VStack(spacing: Sp.l) {
+                RoundedRectangle(cornerRadius: 30, style: .continuous)
+                    .fill(c.surfaceHighest)
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: .infinity)
+                    .overlay(
+                        VStack(spacing: Sp.s) {
+                            IconView(ic: .wave, size: 54, color: c.onSurfaceVariant, w: 2)
+                            Text(tx("The wave is waiting"))
+                                .font(F(16, .semibold))
+                                .foregroundColor(c.onSurface)
+                        }
+                    )
+                    .padding(.horizontal, Sp.l)
+                M3Button(title: tx("Play the wave"), icon: .play, full: true) { vibe.start(st) }
+                    .padding(.horizontal, Sp.xl)
             }
         }
     }
 
-    func pill(_ ic: Ic, _ n: Int, _ t: String) -> some View {
-        HStack(spacing: 6) {
-            IconView(ic: ic, size: 15, color: c.onPrimaryContainer, w: 2.2)
-            Text("\(n) " + t)
-                .font(F(12, .semibold))
-                .monospacedDigit()
-                .foregroundColor(c.onPrimaryContainer)
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 28)
-        .background(Capsule().fill(c.onPrimaryContainer.opacity(0.12)))
-    }
-
-    @ViewBuilder func art(_ h: MusicHit) -> some View {
+    func art(_ h: MusicHit) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(c.surfaceHighest)
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(c.surfaceHighest)
             if let u = URL(string: MusicSearch.bigCover(h.art)), !h.art.isEmpty {
                 AsyncImage(url: u) { im in
                     im.resizable().scaledToFill()
@@ -34270,80 +35756,126 @@ struct VibeScreen: View {
                     Color.clear
                 }
             } else {
-                IconView(ic: .music, size: 20, color: c.onSurfaceVariant)
+                IconView(ic: .music, size: 16, color: c.onSurfaceVariant)
             }
         }
-        .frame(width: 52, height: 52)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .frame(width: 40, height: 40)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
-    /// A song of the wave: it plays from the row, and the two arrows say whether it belongs in the wave. A song already
-    /// liked says so with a filled arrow, so what was said is read from the row rather than from the toast it came with.
+    /// A song the wave played lately: it plays again from the row, and the two arrows still say whether it belongs.
     func row(_ h: MusicHit) -> some View {
         let on = pl.current == song(h)?.id
         let down = loads.items.contains { $0.vid == h.id && $0.onWay }
         let liked = vibe.isLiked(h)
-        return HStack(spacing: 12) {
+        return HStack(spacing: Sp.m) {
             art(h)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(h.title).font(F(15, .semibold)).foregroundColor(on ? c.primary : c.onSurface).lineLimit(1)
-                Text((h.artist.isEmpty ? "YouTube Music" : h.artist) + (h.duration > 0 ? "  " + clock(h.duration) : ""))
-                    .font(F(13)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(h.title).font(F(14, .medium)).foregroundColor(on ? c.primary : c.onSurface).lineLimit(1)
+                Text(h.artist.isEmpty ? "YouTube Music" : h.artist)
+                    .font(F(12))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .lineLimit(1)
             }
-            Spacer(minLength: 4)
-            IconBtn(ic: .like, bg: liked ? c.primary : Color.clear, fg: liked ? c.onPrimary : c.onSurfaceVariant) {
-                vibe.like(h, st)
-            }
-            IconBtn(ic: .dislike) { vibe.dislike(h, st) }
+            Spacer(minLength: Sp.s)
             if down {
-                M3Spinner(size: 20).frame(width: 44, height: 44)
+                M3Spinner(size: 18).frame(width: 34, height: 34)
             } else {
                 IconBtn(ic: on && pl.playing ? .pause : .play) { play(h) }
             }
+            IconBtn(ic: .like, fg: liked ? c.primary : c.onSurfaceVariant) { vibe.like(h, st) }
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(on ? c.surfaceHighest : c.surfaceLow))
+        .padding(.leading, Sp.s)
+        .padding(.trailing, 4)
+        .padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(on ? c.primaryContainer.opacity(0.35) : c.surfaceLow))
         .contentShape(Rectangle())
+        .transition(.scale(scale: 0.96).combined(with: .opacity))
     }
 
     var body: some View {
-        ZStack {
-            c.surface.ignoresSafeArea()
-            VStack(spacing: 0) {
-                header
-                ScrollView {
-                    VStack(spacing: 12) {
-                        hero
-                        if let e = vibe.why {
-                            Text(e)
-                                .font(F(14))
-                                .foregroundColor(c.onErrorContainer)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(14)
-                                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.errorContainer))
+        VStack(spacing: 0) {
+            header
+            ScrollView {
+                VStack(spacing: Sp.l) {
+                    player
+                    if let e = vibe.why {
+                        Text(e)
+                            .font(F(13))
+                            .foregroundColor(c.onErrorContainer)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(Sp.m)
+                            .background(RoundedRectangle(cornerRadius: Rad.m, style: .continuous).fill(c.errorContainer))
+                            .padding(.horizontal, Sp.l)
+                    }
+                    if !vibe.history.isEmpty {
+                        HStack(spacing: Sp.s) {
+                            Text(tx("Recently in the wave")).font(F(14, .semibold)).foregroundColor(c.primary)
+                            Spacer(minLength: 0)
+                            if vibe.busy { M3Spinner(size: 14) }
                         }
-                        if !vibe.history.isEmpty {
-                            HStack(spacing: 8) {
-                                Text(tx("Recently in the wave")).font(F(16, .semibold)).foregroundColor(c.onSurface)
-                                Spacer(minLength: 4)
-                                if vibe.busy { M3Spinner(size: 16) }
-                            }
-                            .padding(.leading, 4)
-                            ForEach(vibe.history) { h in
-                                row(h)
-                                    .transition(.scale(scale: 0.96).combined(with: .opacity))
-                            }
-                        } else if !vibe.busy {
-                            Text(tx("Tap Play the wave and a song starts at once: the ones after it are picked behind the player."))
-                                .font(F(14))
-                                .foregroundColor(c.onSurfaceVariant)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.leading, 4)
-                                .padding(.top, 8)
+                        .padding(.horizontal, Sp.xl)
+                        VStack(spacing: 6) {
+                            ForEach(vibe.history) { h in row(h) }
+                        }
+                        .padding(.horizontal, Sp.l)
+                    }
+                }
+                .padding(.top, Sp.s)
+                .padding(.bottom, 80)
+            }
+        }
+        .background(c.surface.ignoresSafeArea())
+        .sheet(isPresented: $tuning) {
+            VibeSettings(vibe: vibe)
+                .environmentObject(st)
+                .environment(\.m3, c)
+        }
+    }
+}
+
+/// What the wave is asked for: the kind of songs, their language, the mood and how the file is fetched. Set once and
+/// forgotten, which is why it lives behind the one button rather than beside the player.
+struct VibeSettings: View {
+    @ObservedObject var vibe: Vibe
+    @EnvironmentObject var st: AppState
+    @Environment(\.m3) var c
+
+    func group(_ title: String, _ i: Int, _ names: [String]) -> some View {
+        VStack(alignment: .leading, spacing: Sp.s) {
+            Text(title).font(F(13, .semibold)).foregroundColor(c.primary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Sp.s) {
+                    ForEach(names.indices, id: \.self) { n in
+                        Chip(title: names[n], on: vibe.cfg[i] == n) {
+                            Haptic.select()
+                            vibe.set(i, n, st)
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 80)
+                }
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    var body: some View {
+        SheetFrame(tx("Vibe settings")) {
+            VStack(alignment: .leading, spacing: Sp.l) {
+                group(vl("Что играет", "What plays"), 0,
+                      [vl("По вкусу", "My taste"), vl("Незнакомые", "New to me"), vl("Популярные", "Popular")])
+                group(vl("Язык", "Language"), 1,
+                      [vl("Любой", "Any"), vl("Русские", "Russian"), vl("Английские", "English")])
+                group(vl("Настроение", "Mood"), 2,
+                      [vl("Любое", "Any"), vl("Спокойное", "Calm"), vl("Бодрое", "Energetic"), vl("Грустное", "Sad")])
+                group(vl("Загрузка", "Loading"), 3,
+                      [vl("Лучшее качество", "Best quality"), vl("Быстрая загрузка", "Fast loading")])
+                Text(vl("Быстрая загрузка начинает песню сразу, как только ответил первый адрес, и докачивает её за спиной.",
+                        "Fast loading starts the song as soon as the first address answers, and fetches the rest behind it."))
+                    .font(F(12))
+                    .foregroundColor(c.onSurfaceVariant)
+                    .fixedSize(horizontal: false, vertical: true)
+                M3Button(title: tx("New wave"), icon: .loop, style: .tonal, full: true) {
+                    vibe.reset(st)
                 }
             }
         }
