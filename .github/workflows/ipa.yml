@@ -18,11 +18,13 @@ permissions:
 
 jobs:
   ipa:
-    # Xcode 26 is needed for the iOS 26 SDK this app targets. The macos-26 image is the newest label and the one
-    # that carries it by default, but its arm64 runners are handed out so slowly that a run waits in the queue and
-    # is dropped before it ever starts ("not acquired by Runner of type hosted"). macos-15 brings the same Xcode 26
-    # toolchains, iOS 26 SDK included, with far more capacity, so build there and pick Xcode 26 explicitly.
-    runs-on: macos-15
+    # Xcode 26 is needed for the iOS 26 SDK this app targets, and the arm64 image of macos-15 brings it. But the arm64
+    # runners are handed out so slowly that this job waited twice for 15 minutes and was dropped before its first step
+    # ("not acquired by Runner of type hosted"), while the arm64 runners of macos-26 were no better. The Intel image of
+    # macos-15 (label macos-15-intel) carries the same Xcode 26 toolchains, 26.0.1 to 26.3, with the iOS 26 SDK among
+    # them, and its capacity is the one that answers. The archive is unsigned and built for a generic iOS device, so the
+    # architecture of the machine that cuts it does not matter.
+    runs-on: macos-15-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
