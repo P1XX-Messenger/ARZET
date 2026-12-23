@@ -943,6 +943,8 @@ enum Tr {
         "Theme applied": "Тема применена",
         "Animated wallpaper": "Анимированные обои",
         "Animated wallpapers": "Анимированные обои",
+        "Brand wallpapers": "Фирменные обои",
+        "Still, set by the app": "Не двигаются",
         "Animated": "Анимированные",
         "Aurora": "Северное сияние",
         "Lava": "Лава",
@@ -974,6 +976,7 @@ enum Tr {
         "Playlists": "Плейлисты",
         "Vibe settings": "Настройки вайба",
         "Picking songs": "Подбираю песни",
+        "Picking the wave": "Подбираю волну",
         "The wave is yours": "Волна — ваша",
         "The wave is waiting": "Волна ждёт",
         "What plays": "Что играет",
@@ -3643,6 +3646,9 @@ final class AppState: ObservableObject {
     @Published var openSwipe: UUID? = nil
     @Published var trueBlack: Bool = store.bool(forKey: "trueblack") { didSet { store.set(trueBlack, forKey: "trueblack") } }
     @Published var wallShader: Int = store.integer(forKey: "wallshader") { didSet { store.set(wallShader, forKey: "wallshader") } }
+    /// The branded wallpaper: one of the app's own still pictures, whose place in the list is what is kept. A photo and
+    /// an animated wallpaper are the other two kinds, and only one of the three is ever on: setting one clears the rest.
+    @Published var wallBrand: Int = store.integer(forKey: "wallbrand") { didSet { store.set(wallBrand, forKey: "wallbrand") } }
     @Published var wallSpeed: Double = store.object(forKey: "wallspeed") as? Double ?? 50 { didSet { store.set(wallSpeed, forKey: "wallspeed") } }
     @Published var wallColors: [String] = store.stringArray(forKey: "wallcolors") ?? [] { didSet { store.set(wallColors, forKey: "wallcolors") } }
     @Published var antiSpy: Bool = store.bool(forKey: "antispy") { didSet { store.set(antiSpy, forKey: "antispy"); SpyGuard.shared.enabled = antiSpy } }
@@ -4720,12 +4726,19 @@ struct M3Button: View {
         Button(action: { if enabled { action() } }) {
             HStack(spacing: 8) {
                 if let icon { IconView(ic: icon, size: 20, color: fg) }
-                Text(title).font(F(15, .semibold))
+                // A name that is longer than the button is broken between its words and never inside one: the button
+                // grows by a line instead of cutting a word in half, and the words stay as long as they are.
+                Text(title)
+                    .font(F(15, .semibold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundColor(fg)
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 20)
             .frame(maxWidth: full ? .infinity : nil)
-            .frame(height: 48)
+            .padding(.vertical, 13)
+            .frame(minHeight: 48)
             .background(Capsule().fill(bg))
             .overlay(Capsule().stroke(style == .outlined && enabled ? c.outline : Color.clear, lineWidth: 1))
         }.buttonStyle(Press())
@@ -5288,9 +5301,11 @@ struct NavBar: View {
             .transition(Trans.pop(0.4))
     }
 
-    /// A tab of the bar: the icon inside the pill that marks the tab on screen, and the name of the tab under it. A
-    /// bar of five is as comfortable as a bar of three: every tab takes the same share of the width, so nothing
-    /// drifts to one side and no tab is ever out of reach of the thumb.
+    /// A tab of the bar: the icon, and the name of the tab under it. The pill that marks the tab on screen is not drawn
+    /// here: one pill belongs to the whole bar and slides from the old tab to the new one (see `body`), so a switch is
+    /// the pill travelling rather than one pill going out and another coming in. A bar of five is as comfortable as a
+    /// bar of three: every tab takes the same share of the width, so nothing drifts to one side and no tab is ever out
+    /// of reach of the thumb.
     @ViewBuilder func item(_ t: Int, _ compact: Bool) -> some View {
         let on = t == current
         let title: String = tx(TabMeta.title(t))
@@ -5300,11 +5315,9 @@ struct NavBar: View {
         } label: {
             VStack(spacing: compact ? 0 : 3) {
                 ZStack {
-                    Capsule(style: .continuous)
-                        .fill(on ? c.secondaryContainer : Color.clear)
-                        .frame(width: compact ? 46 : 54, height: compact ? 32 : 30)
                     IconView(ic: TabMeta.icon(t), size: on ? 21 : 20, color: ink, w: on ? 2.3 : 1.9)
                 }
+                .frame(width: compact ? 46 : 54, height: compact ? 32 : 30)
                 .overlay(alignment: .topTrailing) {
                     if t == 0 && unread > 0 { badge(unread).offset(x: 2, y: -6) }
                 }
@@ -5331,11 +5344,30 @@ struct NavBar: View {
 
     var body: some View {
         let compact: Bool = st.tabCompact
-        HStack(spacing: 0) {
-            ForEach(st.tabOrder, id: \.self) { t in
-                item(t, compact)
+        let order: [Int] = st.tabOrder
+        // Where the pill is: the slot of the tab on screen, in the same equal shares the tabs are laid out in.
+        let n: CGFloat = CGFloat(max(order.count, 1))
+        let idx: Int = order.firstIndex(of: current) ?? 0
+        let pw: CGFloat = compact ? 46 : 54
+        let ph: CGFloat = compact ? 32 : 30
+        GeometryReader { g in
+            let slot: CGFloat = max(g.size.width / n, 1)
+            ZStack(alignment: .topLeading) {
+                Capsule(style: .continuous)
+                    .fill(c.secondaryContainer)
+                    .frame(width: pw, height: ph)
+                    .offset(x: slot * CGFloat(idx) + (slot - pw) / 2, y: compact ? 3 : 6)
+                    .allowsHitTesting(false)
+                HStack(spacing: 0) {
+                    ForEach(order, id: \.self) { t in
+                        item(t, compact)
+                    }
+                }
+                .frame(height: g.size.height, alignment: .top)
             }
+            .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
         }
+        .frame(height: compact ? 42 : 54)
         .padding(.horizontal, 4)
         .frame(maxWidth: .infinity)
         .background(
@@ -6048,21 +6080,70 @@ struct StickerSpec {
     let face: Int
 }
 
+/// A pack of the stickers the app draws itself. It has no cover of its own: the first sticker of the pack is what the
+/// list of packs shows, since a drawn pack is exactly the faces in it.
+struct StickerPack: Identifiable {
+    let id: Int
+    let name: String
+    let specs: [StickerSpec]
+    var count: Int { specs.count }
+}
+
 enum Stickers {
-    static let all: [StickerSpec] = [
-        StickerSpec(blob: .cookie12, hue: 50, face: 0),
-        StickerSpec(blob: .squircle, hue: 330, face: 3),
-        StickerSpec(blob: .cookie6, hue: 200, face: 1),
-        StickerSpec(blob: .pentagon, hue: 150, face: 2),
-        StickerSpec(blob: .triangle, hue: 20, face: 7),
-        StickerSpec(blob: .cookie12, hue: 280, face: 4),
-        StickerSpec(blob: .squircle, hue: 100, face: 11),
-        StickerSpec(blob: .cookie6, hue: 10, face: 8),
-        StickerSpec(blob: .pentagon, hue: 240, face: 5),
-        StickerSpec(blob: .triangle, hue: 175, face: 6),
-        StickerSpec(blob: .cookie12, hue: 355, face: 9),
-        StickerSpec(blob: .squircle, hue: 75, face: 10)
+    /// Two packs of the app's own: the faces that have always been here, and a second set in the same shapes drawn in
+    /// the colours of the brand. Every sticker keeps the place it had, since a sent sticker is kept by that place.
+    static let packs: [StickerPack] = [
+        StickerPack(id: 0, name: "ARZET", specs: [
+            StickerSpec(blob: .cookie12, hue: 50, face: 0),
+            StickerSpec(blob: .squircle, hue: 330, face: 3),
+            StickerSpec(blob: .cookie6, hue: 200, face: 1),
+            StickerSpec(blob: .pentagon, hue: 150, face: 2),
+            StickerSpec(blob: .triangle, hue: 20, face: 7),
+            StickerSpec(blob: .cookie12, hue: 280, face: 4),
+            StickerSpec(blob: .squircle, hue: 100, face: 11),
+            StickerSpec(blob: .cookie6, hue: 10, face: 8),
+            StickerSpec(blob: .pentagon, hue: 240, face: 5),
+            StickerSpec(blob: .triangle, hue: 175, face: 6),
+            StickerSpec(blob: .cookie12, hue: 355, face: 9),
+            StickerSpec(blob: .squircle, hue: 75, face: 10)
+        ]),
+        StickerPack(id: 1, name: "ARZET Mood", specs: [
+            StickerSpec(blob: .cookie6, hue: 295, face: 12),
+            StickerSpec(blob: .squircle, hue: 265, face: 13),
+            StickerSpec(blob: .cookie12, hue: 320, face: 14),
+            StickerSpec(blob: .pentagon, hue: 250, face: 15),
+            StickerSpec(blob: .cookie6, hue: 335, face: 16),
+            StickerSpec(blob: .triangle, hue: 280, face: 17),
+            StickerSpec(blob: .cookie12, hue: 310, face: 18),
+            StickerSpec(blob: .squircle, hue: 275, face: 19),
+            StickerSpec(blob: .cookie6, hue: 340, face: 20),
+            StickerSpec(blob: .pentagon, hue: 300, face: 21),
+            StickerSpec(blob: .triangle, hue: 255, face: 22),
+            StickerSpec(blob: .squircle, hue: 325, face: 23)
+        ])
     ]
+
+    static let all: [StickerSpec] = packs.flatMap(\.specs)
+
+    /// The pack whose place in the flat list a sticker takes, so a sticker sent long ago still says where it came from.
+    static func pack(of i: Int) -> Int {
+        var start = 0
+        for p in packs {
+            if i >= start && i < start + p.specs.count { return p.id }
+            start += p.specs.count
+        }
+        return 0
+    }
+
+    /// The places a pack's stickers take in `all`.
+    static func indexes(of id: Int) -> [Int] {
+        var start = 0
+        for p in packs {
+            if p.id == id { return Array(start..<(start + p.specs.count)) }
+            start += p.specs.count
+        }
+        return []
+    }
 }
 
 enum StickerArt {
@@ -6093,6 +6174,17 @@ enum StickerArt {
             p.addCurve(to: P(x, y - r * 0.35), control1: P(x - r, y - r * 0.85), control2: P(x - r * 0.2, y - r * 0.9))
             p.addCurve(to: P(x + r, y - r * 0.2), control1: P(x + r * 0.2, y - r * 0.9), control2: P(x + r, y - r * 0.85))
             p.addCurve(to: P(x, y + r * 0.9), control1: P(x + r, y + r * 0.3), control2: P(x + r * 0.4, y + r * 0.55))
+            p.closeSubpath()
+            return p
+        }
+        /// A four-pointed star, the shape a sparkle has rather than the five points of a flag.
+        func star(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> Path {
+            var p = Path()
+            p.move(to: P(x, y - r))
+            p.addQuadCurve(to: P(x + r, y), control: P(x + r * 0.16, y - r * 0.16))
+            p.addQuadCurve(to: P(x, y + r), control: P(x + r * 0.16, y + r * 0.16))
+            p.addQuadCurve(to: P(x - r, y), control: P(x - r * 0.16, y + r * 0.16))
+            p.addQuadCurve(to: P(x, y - r), control: P(x - r * 0.16, y - r * 0.16))
             p.closeSubpath()
             return p
         }
@@ -6165,6 +6257,88 @@ enum StickerArt {
             eyes()
             smile()
             g.fill(Path(roundedRect: CGRect(x: 0.45 * w, y: 0.68 * h, width: 0.1 * w, height: 0.12 * h), cornerRadius: w * 0.05), with: .color(acc))
+        case 12:
+            // A wink: one eye open, the other a line.
+            g.fill(dot(0.36, 0.42, 0.045), with: .color(ink))
+            g.stroke(arc(0.56, 0.43, 0.64, 0.36, 0.72, 0.43), with: .color(ink), style: st)
+            smile()
+        case 13:
+            // Sunglasses, and not a word about it.
+            g.fill(Path(roundedRect: CGRect(x: 0.24 * w, y: 0.33 * h, width: 0.24 * w, height: 0.16 * h), cornerRadius: w * 0.06), with: .color(ink))
+            g.fill(Path(roundedRect: CGRect(x: 0.52 * w, y: 0.33 * h, width: 0.24 * w, height: 0.16 * h), cornerRadius: w * 0.06), with: .color(ink))
+            g.stroke(line(0.48, 0.39, 0.52, 0.39), with: .color(ink), style: st)
+            g.stroke(arc(0.34, 0.68, 0.5, 0.76, 0.66, 0.68), with: .color(ink), style: st)
+        case 14:
+            // Crying: the eyes closed, the mouth down and a tear that got away.
+            g.stroke(arc(0.26, 0.44, 0.35, 0.36, 0.44, 0.44), with: .color(ink), style: st)
+            g.stroke(arc(0.56, 0.44, 0.65, 0.36, 0.74, 0.44), with: .color(ink), style: st)
+            g.fill(Path(ellipseIn: CGRect(x: 0.31 * w, y: 0.5 * h, width: 0.055 * w, height: 0.09 * h)), with: .color(acc))
+            g.fill(Path(ellipseIn: CGRect(x: 0.62 * w, y: 0.52 * h, width: 0.055 * w, height: 0.09 * h)), with: .color(acc))
+            g.stroke(arc(0.36, 0.76, 0.5, 0.62, 0.64, 0.76), with: .color(ink), style: st)
+        case 15:
+            // Angry: the brows over the eyes say all of it.
+            g.stroke(line(0.26, 0.3, 0.44, 0.38), with: .color(ink), style: st)
+            g.stroke(line(0.74, 0.3, 0.56, 0.38), with: .color(ink), style: st)
+            g.fill(dot(0.36, 0.46, 0.042), with: .color(ink))
+            g.fill(dot(0.64, 0.46, 0.042), with: .color(ink))
+            g.stroke(arc(0.36, 0.74, 0.5, 0.62, 0.64, 0.74), with: .color(ink), style: st)
+        case 16:
+            // Stars in the eyes, which is what a liked song looks like.
+            g.fill(star(0.36, 0.42, 0.085), with: .color(ink))
+            g.fill(star(0.64, 0.42, 0.085), with: .color(ink))
+            smile()
+        case 17:
+            // Tongue out.
+            eyes()
+            g.stroke(arc(0.32, 0.58, 0.5, 0.74, 0.68, 0.58), with: .color(ink), style: st)
+            g.fill(Path(roundedRect: CGRect(x: 0.42 * w, y: 0.66 * h, width: 0.16 * w, height: 0.13 * h), cornerRadius: w * 0.07), with: .color(acc))
+        case 18:
+            // Asleep, with the two z's of a phone left on the pillow.
+            g.stroke(line(0.26, 0.42, 0.44, 0.42), with: .color(ink), style: st)
+            g.stroke(line(0.56, 0.42, 0.74, 0.42), with: .color(ink), style: st)
+            g.stroke(arc(0.4, 0.62, 0.5, 0.7, 0.6, 0.62), with: .color(ink), style: st)
+            var z = Path()
+            z.move(to: P(0.74, 0.2))
+            z.addLine(to: P(0.84, 0.2))
+            z.addLine(to: P(0.74, 0.32))
+            z.addLine(to: P(0.84, 0.32))
+            g.stroke(z, with: .color(ink), style: st)
+        case 19:
+            // Blushing: the cheeks are the accent of the sticker.
+            happyEyes()
+            g.fill(dot(0.27, 0.58, 0.055), with: .color(acc.opacity(0.55)))
+            g.fill(dot(0.73, 0.58, 0.055), with: .color(acc.opacity(0.55)))
+            smile()
+        case 20:
+            // A party mouth, with what is left of the confetti around it.
+            happyEyes()
+            var m = Path()
+            m.move(to: P(0.34, 0.6))
+            m.addQuadCurve(to: P(0.66, 0.6), control: P(0.5, 0.64))
+            m.addQuadCurve(to: P(0.34, 0.6), control: P(0.5, 0.9))
+            m.closeSubpath()
+            g.fill(m, with: .color(ink))
+            g.fill(dot(0.22, 0.28, 0.03), with: .color(acc))
+            g.fill(dot(0.8, 0.3, 0.025), with: .color(acc))
+            g.fill(dot(0.7, 0.18, 0.02), with: .color(ink.opacity(0.6)))
+        case 21:
+            // Sad, and one tear of it.
+            g.fill(dot(0.36, 0.44, 0.042), with: .color(ink))
+            g.fill(dot(0.64, 0.44, 0.042), with: .color(ink))
+            g.stroke(arc(0.38, 0.72, 0.5, 0.62, 0.62, 0.72), with: .color(ink), style: st)
+            g.fill(Path(ellipseIn: CGRect(x: 0.64 * w, y: 0.5 * h, width: 0.05 * w, height: 0.085 * h)), with: .color(acc))
+        case 22:
+            // A robot: a square eye, an aerial and a mouth that is a line of its own.
+            g.stroke(line(0.5, 0.22, 0.5, 0.32), with: .color(ink), style: st)
+            g.fill(dot(0.5, 0.19, 0.03), with: .color(acc))
+            g.fill(Path(roundedRect: CGRect(x: 0.26 * w, y: 0.38 * h, width: 0.16 * w, height: 0.1 * h), cornerRadius: w * 0.02), with: .color(ink))
+            g.fill(Path(roundedRect: CGRect(x: 0.58 * w, y: 0.38 * h, width: 0.16 * w, height: 0.1 * h), cornerRadius: w * 0.02), with: .color(ink))
+            g.fill(Path(roundedRect: CGRect(x: 0.38 * w, y: 0.6 * h, width: 0.24 * w, height: 0.045 * h), cornerRadius: w * 0.02), with: .color(ink))
+        case 23:
+            // Eyes and a mouth that are all hearts.
+            g.fill(heart(0.35, 0.42, 0.07), with: .color(ink))
+            g.fill(heart(0.65, 0.42, 0.07), with: .color(ink))
+            g.fill(heart(0.5, 0.7, 0.09), with: .color(acc))
         default:
             happyEyes()
             g.fill(dot(0.25, 0.58, 0.05), with: .color(acc.opacity(0.5)))
@@ -6185,13 +6359,16 @@ struct StickerView: View {
     var body: some View {
         let ink = c.onTint(spec.hue)
         let acc = tone(355, 0.17, c.dark ? 72 : 55)
+        // The face is kept inside the shape of the sticker: a mouth or a tear drawn near the edge of a triangle used to
+        // hang outside the blob, which read as a drawing mistake rather than a style.
         ZStack {
-            BlobShape(kind: spec.blob).fill(c.tint(spec.hue))
             Canvas { ctx, sz in StickerArt.draw(ctx, sz, spec.face, ink, acc) }
                 .frame(width: size, height: size)
                 .offset(y: size * spec.blob.dy)
         }
         .frame(width: size, height: size)
+        .mask(BlobShape(kind: spec.blob))
+        .background(BlobShape(kind: spec.blob).fill(c.tint(spec.hue)))
     }
 }
 
@@ -10693,7 +10870,6 @@ struct ProfileView: View {
                     // The same head as the one in settings: a banner across the whole width that darkens into the page,
                     // and the face and the three lines of the account as one row at one level.
                     ProfileHead(image: st.banner, video: st.bannerVideo, hue: st.hue,
-                                blob: Blob(rawValue: st.avatar.shape) ?? .cookie12,
                                 name: st.name.isEmpty ? tx("Your name") : st.name,
                                 verified: st.meVerified,
                                 handle: st.username.isEmpty ? st.email : "@" + st.username,
@@ -10725,7 +10901,8 @@ struct ProfileView: View {
                     .padding(.bottom, tab ? 150 : 40)
                 }
             }
-            .ignoresSafeArea(edges: .top)
+            // The banner starts under the clock rather than behind it: a picture with the time printed over it is a
+            // picture nobody can see.
             .scrollDismissesKeyboard(.interactively)
             if !tab {
                 HStack {
@@ -10770,7 +10947,6 @@ struct ProfileView: View {
         let sub = subtitle(ch, st.onlineStatus)
         let line = ch.handle.isEmpty ? sub : sub + " · " + ch.handle
         return ProfileHead(image: st.chatBanner(ch), video: st.chatBannerVideo(ch), hue: ch.hue,
-                           blob: Blob(rawValue: (Int(ch.hue) / 10) % 5) ?? .cookie12,
                            name: ch.title,
                            verified: ch.isVerified,
                            handle: line,
@@ -10872,7 +11048,7 @@ struct ProfileView: View {
                     .padding(.bottom, 40)
                 }
             }
-            .ignoresSafeArea(edges: .top)
+            // The same gap between the clock and the banner as on the profile of the account.
             HStack {
                 Button { st.pop() } label: { glass(.back) }.buttonStyle(Press())
                 Spacer()
@@ -11699,7 +11875,7 @@ struct SettingsCatView: View {
 
     @ViewBuilder var media: some View {
                 Panel(tx("Chat media")) {
-                    LinkRow(icon: .wallpaper, title: tx("Chat wallpaper"), sub: st.wallDefault != nil ? tx("Custom photo") : (st.wallShader > 0 ? tx("Animated") : tx("Default"))) { st.push(.wallpaper(nil)) }
+                    LinkRow(icon: .wallpaper, title: tx("Chat wallpaper"), sub: st.wallDefault != nil ? tx("Custom photo") : (st.wallBrand > 0 ? tx("Brand wallpapers") : (st.wallShader > 0 ? tx("Animated") : tx("Default")))) { st.push(.wallpaper(nil)) }
                     LinkRow(icon: .gif, title: "GIF", sub: gifSub) { st.push(.gifLibrary) }
                     LinkRow(icon: .sticker, title: tx("Sticker packs"), sub: st.packs.isEmpty ? tx("Add packs from a server") : "\(st.packs.count)") { st.push(.stickerShop) }
                     VStack(alignment: .leading, spacing: 10) {
@@ -14950,23 +15126,23 @@ struct MusicScreen: View {
     @ViewBuilder func heroCard(_ t: Track) -> some View {
         let on = pl.current == t.id
         let p: Double = on ? min(max(pl.progress, 0), 1) : 0
-        HStack(spacing: Sp.l) {
-            TrackCover(t: t, size: 84)
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: Sp.m) {
+            TrackCover(t: t, size: 72)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(on && pl.playing ? tx("Now playing") : tx("Ready to play"))
                     .font(F(11, .semibold))
                     .tracking(1)
                     .foregroundColor(c.primary)
                     .lineLimit(1)
-                Text(t.title).font(F(19, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
-                Text(t.artist.isEmpty ? tx("Unknown artist") : t.artist).font(F(13)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                Text(t.title).font(F(17, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                Text(t.artist.isEmpty ? tx("Unknown artist") : t.artist).font(F(12.5)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
                         Capsule().fill(c.primary.opacity(0.18))
                         Capsule().fill(c.primary).frame(width: max(0, g.size.width * CGFloat(p)))
                     }
                 }
-                .frame(height: 4)
+                .frame(height: 3)
                 .padding(.top, 2)
                 HStack(spacing: 4) {
                     Text(clock(p * t.duration)).tabular()
@@ -14984,14 +15160,15 @@ struct MusicScreen: View {
                     Player.shared.start(t)
                 }
             } label: {
-                PlayPauseIcon(playing: on && pl.playing, size: 24, color: c.onPrimary)
-                    .frame(width: 54, height: 54)
+                PlayPauseIcon(playing: on && pl.playing, size: 22, color: c.onPrimary)
+                    .frame(width: 48, height: 48)
                     .background(Circle().fill(c.primary))
             }
             .buttonStyle(Press())
             .accessibilityLabel(on && pl.playing ? tx("Pause") : tx("Play"))
         }
-        .padding(Sp.l)
+        .padding(.horizontal, Sp.m)
+        .padding(.vertical, Sp.m)
         .background(RoundedRectangle(cornerRadius: Rad.xl, style: .continuous).fill(c.surfaceLow))
         .contentShape(Rectangle())
         .onTapGesture { st.push(.player) }
@@ -15021,19 +15198,19 @@ struct MusicScreen: View {
     func quick(_ ic: Ic, _ title: String, _ main: Bool, _ a: @escaping () -> Void) -> some View {
         Button(action: a) {
             HStack(spacing: Sp.s) {
-                IconView(ic: ic, size: 20, color: main ? c.onPrimary : c.onSurface, w: 2.2)
-                Text(title).font(F(15, .semibold)).foregroundColor(main ? c.onPrimary : c.onSurface).lineLimit(1)
+                IconView(ic: ic, size: 19, color: main ? c.onPrimary : c.onSurface, w: 2.2)
+                Text(title).font(F(14, .semibold)).foregroundColor(main ? c.onPrimary : c.onSurface).lineLimit(1)
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 50)
-            .background(RoundedRectangle(cornerRadius: 25, style: .continuous).fill(main ? c.primary : c.surfaceHigh))
-            .contentShape(RoundedRectangle(cornerRadius: 25, style: .continuous))
+            .frame(height: 44)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(main ? c.primary : c.surfaceHigh))
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         }
         .buttonStyle(Press(scale: 0.96))
     }
 
-    /// A playlist as a cover of its own: the gradient of its tone, the name under it and, when it is the one open,
-    /// the ring that says so. The first tile is the whole library.
+    /// A playlist as a cover of its own: the flat tone of its name, the name under it and, when it is the one open, the
+    /// ring that says so. The first tile is the whole library.
     func tile(_ id: UUID?, _ title: String, _ sub: String) -> some View {
         let on: Bool = sel == id
         // Every playlist has a tone of its own, taken from the name, so two lists of the same name are still apart.
@@ -15042,18 +15219,19 @@ struct MusicScreen: View {
             Haptic.select()
             withAnimation(Anim.soft) { sel = id }
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(LinearGradient(colors: [c.mono(hue), c.mono(hue + 60)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    IconView(ic: id == nil ? .music : .playlist, size: 28, color: c.onMono(hue), w: 2.1)
+                    // One plain tone rather than a gradient: a playlist is a colour, and two of them beside each other
+                    // are two colours, not two sunsets.
+                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.mono(hue))
+                    IconView(ic: id == nil ? .music : .playlist, size: 24, color: c.onMono(hue), w: 2.1)
                 }
-                .frame(width: 124, height: 124)
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(c.onSurface, lineWidth: on ? 2 : 0))
-                Text(title).font(F(14, .semibold)).foregroundColor(on ? c.primary : c.onSurface).lineLimit(1)
-                Text(sub).font(F(11.5)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                .frame(width: 104, height: 104)
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(c.onSurface, lineWidth: on ? 2 : 0))
+                Text(title).font(F(13, .semibold)).foregroundColor(on ? c.primary : c.onSurface).lineLimit(1)
+                Text(sub).font(F(11)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
             }
-            .frame(width: 124, alignment: .leading)
+            .frame(width: 104, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(Press(feel: false))
@@ -15061,10 +15239,10 @@ struct MusicScreen: View {
     }
 
     var playlists: some View {
-        VStack(alignment: .leading, spacing: Sp.s) {
-            Text(tx("Playlists")).font(F(13, .semibold)).foregroundColor(c.primary).padding(.horizontal, Sp.xl)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(tx("Playlists")).font(F(13, .semibold)).foregroundColor(c.primary).padding(.horizontal, Sp.l)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: Sp.m) {
+                HStack(alignment: .top, spacing: Sp.s) {
                     tile(nil, tx("All songs"), songsText(st.tracks.count))
                     ForEach(st.playlists) { p in
                         tile(p.id, p.name, songsText(st.tracksIn(p.id).count))
@@ -15072,7 +15250,7 @@ struct MusicScreen: View {
                     newTile
                 }
                 .padding(.horizontal, Sp.l)
-                .padding(.vertical, 2)
+                .padding(.vertical, 1)
             }
         }
     }
@@ -15084,16 +15262,16 @@ struct MusicScreen: View {
             pending = nil
             sheet = .newList
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceHigh)
-                    IconView(ic: .plus, size: 28, color: c.primary, w: 2.2)
+                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.surfaceHigh)
+                    IconView(ic: .plus, size: 24, color: c.primary, w: 2.2)
                 }
-                .frame(width: 124, height: 124)
-                Text(tx("New playlist")).font(F(14, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
-                Text(tx("Empty")).font(F(11.5)).foregroundColor(c.onSurfaceVariant)
+                .frame(width: 104, height: 104)
+                Text(tx("New playlist")).font(F(13, .semibold)).foregroundColor(c.onSurface).lineLimit(1)
+                Text(tx("Empty")).font(F(11)).foregroundColor(c.onSurfaceVariant)
             }
-            .frame(width: 124, alignment: .leading)
+            .frame(width: 104, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(Press(feel: false))
@@ -15140,12 +15318,12 @@ struct MusicScreen: View {
                         Text("\(i + 1)").font(F(13, .medium)).monospacedDigit().foregroundColor(c.onSurfaceVariant.opacity(0.8))
                     }
                 }
-                .frame(width: 20)
-                TrackCover(t: t, size: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(t.title).font(F(15, .semibold)).foregroundColor(on ? c.primary : c.onSurface).lineLimit(1)
+                .frame(width: 18)
+                TrackCover(t: t, size: 40)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(t.title).font(F(14.5, .semibold)).foregroundColor(on ? c.primary : c.onSurface).lineLimit(1)
                     Text(t.artist.isEmpty ? tx("Unknown artist") : t.artist)
-                        .font(F(12.5))
+                        .font(F(12))
                         .foregroundColor(c.onSurfaceVariant)
                         .lineLimit(1)
                 }
@@ -15173,9 +15351,9 @@ struct MusicScreen: View {
             }
             IconBtn(ic: .more, solid: true) { sheet = .track(t.id) }
         }
-        .padding(.leading, Sp.l)
-        .padding(.trailing, 6)
-        .padding(.vertical, 6)
+        .padding(.leading, Sp.m)
+        .padding(.trailing, 4)
+        .padding(.vertical, 4)
         .background(on ? c.primaryContainer.opacity(0.4) : Color.clear)
     }
 
@@ -15186,7 +15364,7 @@ struct MusicScreen: View {
                     Rectangle()
                         .fill(c.outlineVariant.opacity(0.4))
                         .frame(height: 1)
-                        .padding(.leading, 76)
+                        .padding(.leading, 66)
                 }
                 row(t, i)
             }
@@ -15236,13 +15414,13 @@ struct MusicScreen: View {
                 .transition(Trans.dropTop)
             }
             ScrollView {
-                VStack(spacing: Sp.l) {
+                VStack(spacing: Sp.m) {
                     if st.tracks.isEmpty {
                         empty
                     } else {
                         head
                             .padding(.horizontal, Sp.l)
-                        HStack(spacing: Sp.m) {
+                        HStack(spacing: Sp.s) {
                             quick(.wave, tx("My vibe"), true) { Vibe.shared.start(st) }
                             quick(.shuffle, tx("Shuffle"), false) { st.playAll(in: list?.id, shuffle: true) }
                         }
@@ -15258,7 +15436,7 @@ struct MusicScreen: View {
                     }
                 }
                 .padding(.top, Sp.s)
-                .padding(.bottom, Sp.l)
+                .padding(.bottom, Sp.m)
                 .animation(Anim.soft, value: found.map { $0.id })
             }
             .scrollDismissesKeyboard(.interactively)
@@ -16386,6 +16564,9 @@ struct WallpaperLayer: View {
                     .clipped()
             }
             .ignoresSafeArea()
+        } else if st.wallBrand > 0 {
+            BrandWallpaper(style: st.wallBrand)
+                .ignoresSafeArea()
         } else if st.wallShader > 0 {
             ShaderWallpaper(style: st.wallShader, speed: st.wallSpeed, colors: st.wallColors)
                 .ignoresSafeArea()
@@ -16405,7 +16586,7 @@ struct WallpaperScreen: View {
     var previewKey: String { chat?.key ?? "" }
     var file: String? {
         if let k = key { return st.wallPhoto(k) }
-        return st.wallShader > 0 ? nil : st.wallDefault
+        return st.wallShader > 0 || st.wallBrand > 0 ? nil : st.wallDefault
     }
 
     var styles: [Int] { st.wallColors.count >= 2 ? [0, 1, 2, 3, 4, 5] : [0, 1, 2, 3, 4] }
@@ -16422,7 +16603,7 @@ struct WallpaperScreen: View {
     }
 
     func tile(_ i: Int) -> some View {
-        let on: Bool = st.wallShader == i
+        let on: Bool = st.wallShader == i && st.wallBrand == 0
         return VStack(spacing: 6) {
             ZStack {
                 RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceHigh)
@@ -16439,7 +16620,51 @@ struct WallpaperScreen: View {
         }
         .frame(width: 80)
         .contentShape(Rectangle())
-        .onTapGesture { withAnimation(Anim.soft) { st.wallShader = i } }
+        .onTapGesture { withAnimation(Anim.soft) { st.wallShader = i; st.wallBrand = 0 } }
+    }
+
+    /// A branded wallpaper in the same shape as the animated ones: a still picture of the app's own, picked the same way.
+    func brandTile(_ i: Int) -> some View {
+        let on: Bool = st.wallBrand == i
+        let shown: Int = i == 0 ? 1 : i
+        return VStack(spacing: 6) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceHigh)
+                if i > 0 {
+                    BrandWallpaper(style: shown)
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                } else {
+                    IconView(ic: .close, size: 22, color: c.onSurfaceVariant)
+                }
+            }
+            .frame(width: 74, height: 96)
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(on ? c.primary : c.outlineVariant, lineWidth: on ? 3 : 1))
+            Text(i == 0 ? tx("Off") : BrandWallpaper.name(shown))
+                .font(F(12, on ? .semibold : .regular))
+                .foregroundColor(on ? c.primary : c.onSurfaceVariant)
+                .lineLimit(1)
+        }
+        .frame(width: 80)
+        .contentShape(Rectangle())
+        .onTapGesture { withAnimation(Anim.soft) { st.wallBrand = i; st.wallShader = 0 } }
+    }
+
+    var brandPicker: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: Sp.s) {
+                Text(tx("Brand wallpapers")).font(F(14, .semibold)).foregroundColor(c.primary)
+                Spacer(minLength: 0)
+                Text(tx("Still, set by the app")).font(F(11.5)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(0...BrandWallpaper.count, id: \.self) { i in brandTile(i) }
+                }
+            }
+        }
+        .padding(20)
+        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(c.surfaceLow))
+        .padding(.horizontal, 16)
     }
 
     var shaderPicker: some View {
@@ -16469,7 +16694,10 @@ struct WallpaperScreen: View {
         st.pickMedia(max: 1, videos: false) { items in
             guard case .image(let im)? = items.first else { return }
             st.setWall(im, chat: k)
-            if k == nil { st.wallShader = 0 }
+            if k == nil {
+                st.wallShader = 0
+                st.wallBrand = 0
+            }
             st.toast("Wallpaper set")
         }
     }
@@ -16498,6 +16726,9 @@ struct WallpaperScreen: View {
                         .clipped()
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
+            } else if st.wallBrand > 0 {
+                BrandWallpaper(style: st.wallBrand)
+                    .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
             } else if st.wallShader > 0 {
                 ShaderWallpaper(style: st.wallShader, speed: st.wallSpeed, colors: st.wallColors)
                     .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
@@ -16540,6 +16771,7 @@ struct WallpaperScreen: View {
                     }
                     .buttonStyle(Press())
                     .padding(.horizontal, 16)
+                    brandPicker
                     shaderPicker
                     if file != nil {
                         VStack(alignment: .leading, spacing: 8) {
@@ -16611,6 +16843,9 @@ struct StickerPanel: View {
     @State var addMenu = false
     @State var videoOn = false
     @State var q = ""
+    /// Which pack the squares are of: -1 is every sticker of the app and the ones made here, -2 is only the ones made
+    /// here, and any other number is one of the drawn packs.
+    @State var pack: Int = -1
     let onSticker: (Int) -> Void
     let onGif: (String) -> Void
     let onCustom: (String) -> Void
@@ -16753,6 +16988,7 @@ struct StickerPanel: View {
             .frame(height: 38)
             .background(Capsule().fill(c.surfaceHigh))
             .padding(.horizontal, 16)
+            if tab == 0 { packRow }
             if tab == 0 { stickers } else { gifs }
         }
         .frame(height: 320)
@@ -16760,6 +16996,56 @@ struct StickerPanel: View {
         .background(c.surfaceLow.ignoresSafeArea(edges: .bottom))
         .overlay { addPopup }
         .onChange(of: tab) { _ in q = "" }
+    }
+
+    /// One pack in the row above the squares: the first sticker of it as its face, its name and how many are in it. It
+    /// is a single line of short capsules rather than a page of covers, since the packs are a way of narrowing the
+    /// squares below, not a screen of their own.
+    func packChip(_ id: Int, _ title: String, _ n: Int, _ cover: Int?) -> some View {
+        let on: Bool = pack == id
+        return Button {
+            Haptic.select()
+            withAnimation(Anim.soft) { pack = id }
+        } label: {
+            HStack(spacing: 6) {
+                if let i = cover {
+                    StickerView(i: i, size: 20)
+                } else {
+                    IconView(ic: .sticker, size: 15, color: on ? c.onPrimaryContainer : c.onSurfaceVariant, w: 2)
+                }
+                Text(title).font(F(13, .medium)).foregroundColor(on ? c.onPrimaryContainer : c.onSurface).lineLimit(1)
+                Text("\(n)")
+                    .font(F(11, .medium))
+                    .monospacedDigit()
+                    .foregroundColor((on ? c.onPrimaryContainer : c.onSurfaceVariant).opacity(0.7))
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 32)
+            .background(Capsule().fill(on ? c.primaryContainer : c.surfaceHigh))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(Press(feel: false))
+        .accessibilityLabel(Text(title))
+        .accessibilityAddTraits(on ? AccessibilityTraits.isSelected : AccessibilityTraits())
+    }
+
+    var packRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                packChip(-1, vl("Все", "All"), st.customStickers.count + Stickers.all.count, Stickers.indexes(of: 0).first)
+                ForEach(Stickers.packs) { p in
+                    packChip(p.id, p.name, p.count, Stickers.indexes(of: p.id).first)
+                }
+                if !st.customStickers.isEmpty {
+                    packChip(-2, vl("Мои", "Mine"), st.customStickers.count, nil)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 1)
+        }
+        // One line of capsules: a row of its own height, since a scroll view that is not told one would take the room
+        // of the squares under it.
+        .frame(height: 34)
     }
 
     /// The packs whose name holds what was typed; the drawn stickers of the app have no pack and are always shown.
@@ -16777,76 +17063,102 @@ struct StickerPanel: View {
         return st.customStickers.filter { packs.contains($0) }
     }
 
+    /// Whether the squares made here are part of what the row above is showing.
+    var mineShown: Bool { pack == -1 || pack == -2 }
+
     var stickers: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Sp.m) {
+            VStack(alignment: .leading, spacing: Sp.s) {
                 if q.isEmpty && !st.sticky(st.stickerFav).isEmpty {
                     strip(tx("Favourites"), st.sticky(st.stickerFav))
                 }
                 if q.isEmpty && !st.sticky(st.stickerRecent).isEmpty {
                     strip(tx("Recently sent"), st.sticky(st.stickerRecent))
                 }
-                if q.isEmpty {
-                    Text(tx("My stickers")).font(F(13, .semibold)).foregroundColor(c.primary)
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 78, maximum: 96), spacing: 8)], alignment: .leading, spacing: 8) {
+                if mineShown {
                     if q.isEmpty {
-                        addCell
-                            .contentShape(Rectangle())
-                            .onTapGesture { makeSticker() }
+                        Text(tx("My stickers")).font(F(13, .semibold)).foregroundColor(c.primary)
                     }
-                    ForEach(foundCustom, id: \.self) { f in
-                        let tag = StickTag.custom(f)
-                        square(tag, 78)
-                            .onTapGesture { pick(tag) }
-                            .onLongPressGesture { hold(tag) }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 78, maximum: 96), spacing: 8)], alignment: .leading, spacing: 8) {
+                        if q.isEmpty {
+                            addCell
+                                .contentShape(Rectangle())
+                                .onTapGesture { makeSticker() }
+                        }
+                        ForEach(foundCustom, id: \.self) { f in
+                            let tag = StickTag.custom(f)
+                            square(tag, 78)
+                                .onTapGesture { pick(tag) }
+                                .onLongPressGesture { hold(tag) }
+                        }
                     }
                 }
-                ForEach(foundPacks) { p in
-                    HStack(spacing: Sp.s) {
-                        Text(p.title).font(F(13, .semibold)).foregroundColor(c.primary).lineLimit(1)
-                        if let a = p.author, !a.isEmpty {
-                            Text(a).font(F(11)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                        IconView(ic: .close, size: 13, color: c.onSurfaceVariant, w: 2.2)
-                            .frame(width: 26, height: 26)
-                            .contentShape(Rectangle())
-                            .onTapGesture { st.menu(tx("Sticker pack"), [
-                                M3MenuItem(title: tx("Remove pack"), icon: .trash, destructive: true) { st.removePack(p.id) }
-                            ]) }
+                // A pack that was picked narrows the grid to itself; everything shows the two packs under their names.
+                if pack >= 0 {
+                    builtin(Stickers.packs.first { $0.id == pack }?.name ?? "", pack)
+                } else if pack == -1 {
+                    ForEach(Stickers.packs) { p in
+                        builtin(p.name, p.id)
                     }
-                    .padding(.top, 4)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 78, maximum: 96), spacing: 8)], alignment: .leading, spacing: 8) {
-                        ForEach(p.stickers) { s in
-                            if let f = s.file {
-                                let tag = StickTag.custom(f)
-                                square(tag, 78)
-                                    .onTapGesture { pick(tag) }
-                                    .onLongPressGesture { hold(tag) }
+                }
+                // A remote pack is a column of its own: it is shown when everything is shown, and a drawn pack or the
+                // stickers made here narrows the picker to themselves.
+                if pack == -1 {
+                    ForEach(foundPacks) { p in
+                        HStack(spacing: Sp.s) {
+                            Text(p.title).font(F(13, .semibold)).foregroundColor(c.primary).lineLimit(1)
+                            if let a = p.author, !a.isEmpty {
+                                Text(a).font(F(11)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                            IconView(ic: .close, size: 13, color: c.onSurfaceVariant, w: 2.2)
+                                .frame(width: 26, height: 26)
+                                .contentShape(Rectangle())
+                                .onTapGesture { st.menu(tx("Sticker pack"), [
+                                    M3MenuItem(title: tx("Remove pack"), icon: .trash, destructive: true) { st.removePack(p.id) }
+                                ]) }
+                        }
+                        .padding(.top, 4)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 78, maximum: 96), spacing: 8)], alignment: .leading, spacing: 8) {
+                            ForEach(p.stickers) { s in
+                                if let f = s.file {
+                                    let tag = StickTag.custom(f)
+                                    square(tag, 78)
+                                        .onTapGesture { pick(tag) }
+                                        .onLongPressGesture { hold(tag) }
+                                }
                             }
                         }
                     }
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-                    ForEach(0..<Stickers.all.count, id: \.self) { i in
-                        let tag = StickTag.builtin(i)
-                        square(tag, 78)
-                            .onTapGesture { pick(tag) }
-                            .onLongPressGesture { hold(tag) }
+                if pack == -1 && q.isEmpty {
+                    HStack(spacing: 6) {
+                        IconView(ic: .plus, size: 16, color: c.primary, w: 2.2)
+                        Text(tx("Sticker packs")).font(F(14, .medium)).foregroundColor(c.primary)
                     }
+                    .padding(.horizontal, 14)
+                    .frame(height: 34)
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(c.primary, lineWidth: 1))
+                    .onTapGesture { st.push(.stickerShop) }
                 }
-                HStack(spacing: 6) {
-                    IconView(ic: .plus, size: 16, color: c.primary, w: 2.2)
-                    Text(tx("Sticker packs")).font(F(14, .medium)).foregroundColor(c.primary)
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 34)
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(c.primary, lineWidth: 1))
-                .onTapGesture { st.push(.stickerShop) }
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
+        }
+    }
+
+    /// One pack of the app's own stickers under its name, four to a line.
+    @ViewBuilder func builtin(_ title: String, _ id: Int) -> some View {
+        if !title.isEmpty {
+            Text(title).font(F(13, .semibold)).foregroundColor(c.primary).padding(.top, 2)
+        }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+            ForEach(Stickers.indexes(of: id), id: \.self) { i in
+                let tag = StickTag.builtin(i)
+                square(tag, 78)
+                    .onTapGesture { pick(tag) }
+                    .onLongPressGesture { hold(tag) }
+            }
         }
     }
 
@@ -17023,11 +17335,10 @@ struct MusicSection: View {
                 LinkRow(icon: .music, title: tx("All songs") + "  (\(st.tracks.count))") { st.push(.music) }
             }
             HStack(spacing: 10) {
-                M3Button(title: tx("Add song"), icon: .plus, style: .tonal) { picking = true }
+                M3Button(title: tx("Add song"), icon: .plus, style: .tonal, full: true) { picking = true }
                 if !st.tracks.isEmpty {
-                    M3Button(title: tx("Shuffle"), icon: .shuffle, style: .tonal) { st.playAll(in: nil, shuffle: true) }
+                    M3Button(title: tx("Shuffle"), icon: .shuffle, style: .tonal, full: true) { st.playAll(in: nil, shuffle: true) }
                 }
-                Spacer()
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
@@ -19688,7 +19999,7 @@ extension AppState {
 
     func wallPhoto(_ key: String) -> String? {
         if let f = wallChat[key] { return f }
-        return wallShader > 0 ? nil : wallDefault
+        return wallShader > 0 || wallBrand > 0 ? nil : wallDefault
     }
 
     func applyTheme(_ p: ThemePack) {
@@ -19702,6 +20013,8 @@ extension AppState {
             wallBlur = Double(p.blur)
             wallColors = p.colors
             wallShader = (p.shader == 5 && p.colors.count < 2) ? 0 : p.shader
+            // A theme carries its own wallpaper, so a branded one of the previous look goes with it.
+            wallBrand = 0
             themeOffer = nil
         }
         toast("Theme applied")
@@ -19978,6 +20291,140 @@ struct ShaderWallpaper: View {
             Canvas { ctx, sz in
                 draw(ctx, sz, tl.date.timeIntervalSinceReferenceDate * k)
             }
+        }
+    }
+}
+
+/// The wallpapers that belong to the app rather than to a photo: still, drawn from the colours of the theme rather than
+/// fetched, so they are the same picture on every phone, cost nothing to run, and follow the account from light to dark.
+struct BrandWallpaper: View {
+    @Environment(\.m3) var c
+    let style: Int
+
+    /// Its name in the list the wallpaper screen shows, and the number of the ones there are.
+    static let count = 4
+
+    static func name(_ i: Int) -> String {
+        switch i {
+        case 1: return vl("Цветение", "Bloom")
+        case 2: return vl("Знак", "Mark")
+        case 3: return vl("Сетка", "Grid")
+        default: return vl("Полосы", "Bands")
+        }
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width
+            let h = g.size.height
+            ZStack {
+                c.surface
+                switch style {
+                case 1: bloom(w, h)
+                case 2: mark(w, h)
+                case 3: grid(w, h)
+                default: bands(w, h)
+                }
+            }
+            .frame(width: w, height: h)
+            .clipped()
+        }
+    }
+
+    /// Two of the app's blobs over a soft glow: the plainest of the four, and the closest to the empty banner of a
+    /// profile that has no picture yet.
+    func bloom(_ w: CGFloat, _ h: CGFloat) -> some View {
+        ZStack {
+            RadialGradient(colors: [c.primaryContainer.opacity(0.7), c.surface.opacity(0)],
+                           center: UnitPoint(x: 0.72, y: 0.2), startRadius: 0, endRadius: max(w, h) * 0.72)
+            BlobShape(kind: .cookie12)
+                .fill(c.mono(c.hue + 20).opacity(0.30))
+                .frame(width: w * 0.92, height: w * 0.92)
+                .offset(x: w * 0.3, y: -h * 0.24)
+            BlobShape(kind: .cookie6)
+                .fill(c.mono(c.hue + 80).opacity(0.24))
+                .frame(width: w * 0.64, height: w * 0.64)
+                .offset(x: -w * 0.32, y: h * 0.26)
+            BlobShape(kind: .squircle)
+                .stroke(c.onSurfaceVariant.opacity(0.18), lineWidth: 1.5)
+                .frame(width: w * 0.44, height: w * 0.44)
+                .offset(x: w * 0.06, y: h * 0.04)
+        }
+    }
+
+    /// The mark of the app on a great blob, with its name under it: the one of the four that says whose phone this is.
+    func mark(_ w: CGFloat, _ h: CGFloat) -> some View {
+        ZStack {
+            BlobShape(kind: .cookie12)
+                .fill(c.primaryContainer.opacity(0.45))
+                .frame(width: w * 0.96, height: w * 0.96)
+                .offset(y: -h * 0.16)
+            LogoMark(ink: c.primary.opacity(0.22))
+                .frame(width: w * 0.34)
+                .offset(y: -h * 0.16)
+            VStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Text(Brand.name)
+                    .font(F(13, .semibold))
+                    .tracking(7)
+                    .foregroundColor(c.onSurfaceVariant.opacity(0.55))
+                Rectangle()
+                    .fill(c.primary.opacity(0.35))
+                    .frame(width: 34, height: 2)
+            }
+            .padding(.bottom, h * 0.14)
+        }
+    }
+
+    /// A field of dots with one of the blobs left out of it: the quietest of the four, for a chat read for hours.
+    func grid(_ w: CGFloat, _ h: CGFloat) -> some View {
+        ZStack {
+            Canvas { ctx, size in
+                let step: CGFloat = 32
+                let r: CGFloat = 1.4
+                // One path for the whole field rather than a fill for each dot: this is the wallpaper of a chat, and it
+                // is drawn again whenever the list under it moves.
+                var dots = Path()
+                var y: CGFloat = step / 2
+                while y < size.height {
+                    var x: CGFloat = step / 2
+                    while x < size.width {
+                        dots.addEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
+                        x += step
+                    }
+                    y += step
+                }
+                ctx.fill(dots, with: .color(c.onSurfaceVariant.opacity(0.22)))
+            }
+            BlobShape(kind: .cookie6)
+                .fill(c.primaryContainer.opacity(0.55))
+                .frame(width: w * 0.72, height: w * 0.72)
+                .offset(x: w * 0.26, y: h * 0.3)
+            BlobShape(kind: .cookie6)
+                .stroke(c.primary.opacity(0.35), lineWidth: 2)
+                .frame(width: w * 0.72, height: w * 0.72)
+                .offset(x: w * 0.26, y: h * 0.3)
+        }
+    }
+
+    /// The three tones of the theme as three bands, and the mark at the foot of them.
+    func bands(_ w: CGFloat, _ h: CGFloat) -> some View {
+        ZStack {
+            Rectangle().fill(c.primaryContainer.opacity(0.5))
+                .frame(width: w * 2, height: h * 0.22)
+                .rotationEffect(.degrees(-24))
+                .offset(y: -h * 0.24)
+            Rectangle().fill(c.secondaryContainer.opacity(0.55))
+                .frame(width: w * 2, height: h * 0.16)
+                .rotationEffect(.degrees(-24))
+                .offset(y: -h * 0.06)
+            Rectangle().fill(c.tertiaryContainer.opacity(0.5))
+                .frame(width: w * 2, height: h * 0.1)
+                .rotationEffect(.degrees(-24))
+                .offset(y: h * 0.1)
+            LogoMark(ink: c.primary.opacity(0.3))
+                .frame(width: w * 0.3)
+                .offset(y: h * 0.32)
         }
     }
 }
@@ -26799,7 +27246,6 @@ struct ProfileHead<Face: View>: View {
     let image: UIImage?
     let video: URL?
     let hue: Double
-    let blob: Blob
     let name: String
     var verified = false
     let handle: String
@@ -26834,12 +27280,13 @@ struct ProfileHead<Face: View>: View {
             .onTapGesture { onBannerTap?() }
             .overlay(alignment: .bottomTrailing) { trailing }
             HStack(alignment: .center, spacing: Sp.m) {
-                BlobRing(shape: blob, size: 92, gap: 3, band: 3, color: c.surface) {
-                    face()
-                }
-                .overlay(alignment: .bottomTrailing) { badge }
-                .contentShape(Circle())
-                .onTapGesture { onFaceTap?() }
+                // The face with nothing drawn around it: an avatar is its own shape, and a ring around it was a second
+                // outline of a blob that already has one.
+                face()
+                    .frame(width: 92, height: 92)
+                    .overlay(alignment: .bottomTrailing) { badge }
+                    .contentShape(Circle())
+                    .onTapGesture { onFaceTap?() }
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 7) {
                         Text(name)
@@ -26975,7 +27422,6 @@ struct SettingsProfileCard: View {
         // foot and the name, the handle and the words sit beside it — the same head as on the profile page itself.
         VStack(spacing: Sp.m) {
             ProfileHead(image: st.banner, video: st.bannerVideo, hue: st.hue,
-                        blob: Blob(rawValue: st.avatar.shape) ?? .cookie12,
                         name: st.name.isEmpty ? tx("Your name") : st.name,
                         verified: st.meVerified,
                         handle: handleText,
@@ -27020,7 +27466,6 @@ struct PublicProfileView: View {
         // The same head as the profile of the account in settings: banner, the face over its foot and the three lines
         // of the account beside it.
         ProfileHead(image: st.banner, video: st.bannerVideo, hue: st.hue,
-                    blob: Blob(rawValue: st.avatar.shape) ?? .cookie12,
                     name: name,
                     verified: st.meVerified,
                     handle: handle,
@@ -27141,7 +27586,7 @@ struct PublicProfileView: View {
                     .padding(.bottom, 40)
                 }
             }
-            .ignoresSafeArea(edges: .top)
+            // The banner sits below the clock, as it does on every other profile of the app.
             HStack {
                 Button { st.pop() } label: {
                     IconView(ic: .back, size: 22, color: Color.white)
@@ -35060,7 +35505,9 @@ final class Vibe: ObservableObject {
     @Published private(set) var on = false
     @Published private(set) var loading = false
     @Published var part: Double = 0
-    @Published private(set) var cfg: [Int] = (store.array(forKey: "vibe.cfg") as? [Int]) ?? [0, 0, 0, 1]
+    /// kind, language, mood, fast loading. An install that kept its settings before the fourth one existed holds three
+    /// of them, so what is missing is filled in with its default rather than read past the end of the list.
+    @Published private(set) var cfg: [Int] = Vibe.loadCfg()
     private(set) var curID: UUID? = nil
     private var seen: [String] = (store.array(forKey: "vibe.seen") as? [String]) ?? []
     private var filling: Task<Void, Never>? = nil
@@ -35071,19 +35518,43 @@ final class Vibe: ObservableObject {
 
     static func key(_ h: MusicHit) -> String { (h.title + " · " + h.artist).lowercased() }
 
+    /// The four settings of the wave, with a default for each one the install does not carry.
+    static func loadCfg() -> [Int] {
+        let base: [Int] = [0, 0, 0, 1]
+        let kept: [Int] = (store.array(forKey: "vibe.cfg") as? [Int]) ?? []
+        return (0..<base.count).map { i in i < kept.count ? kept[i] : base[i] }
+    }
+
     func isLiked(_ h: MusicHit) -> Bool { liked.contains(Vibe.key(h)) }
 
     func isDisliked(_ h: MusicHit) -> Bool { disliked.contains(Vibe.key(h)) }
 
     /// The wave starts at once: one song plays and the player opens on it, and what comes after is picked behind it rather
-    /// than listed before it. A library with songs in it starts from one of them, so the player opens on a song the phone
-    /// already has instead of on a wait, and the wave's own first song is fetched while that one plays.
+    /// than listed before it.
     @MainActor
     func start(_ st: AppState) {
         Haptic.select()
         state = st
         on = true
         if let r = st.path.last, case .vibe = r.dest {} else { st.push(.vibe) }
+        // Sound comes before the wave does: a song already picked up from the library is resumed, or the first one of
+        // the library starts, and the first song the wave itself picks takes its place the moment it is ready. Nothing
+        // is made to wait for a search that takes a second or two.
+        let player = Player.shared
+        let heard: Track? = player.current.flatMap { id in st.playable.first { t in t.id == id } }
+        if !player.playing, let first = heard ?? st.playable.first {
+            // Set before it plays: the watch below reads a change of the player as a song of somebody else's, and this
+            // one is the wave's own opening.
+            curID = first.id
+            if player.current == first.id {
+                player.resume()
+            } else {
+                player.setContext(st.playable.map { $0.id })
+                player.play(first)
+            }
+        }
+        // Nothing is stopped before the next song is ready: the song that is playing carries on for the second or two
+        // the wave needs to find and open the one after it, so the button starts music rather than a silence.
         skip()
     }
 
@@ -35094,7 +35565,6 @@ final class Vibe: ObservableObject {
         loading = true
         part = 0
         why = nil
-        Player.shared.pause()
         job = Task { @MainActor in
             for _ in 0..<5 {
                 if songs.isEmpty {
@@ -35278,6 +35748,7 @@ final class Vibe: ObservableObject {
 
     /// kind, language, mood, fast loading
     func set(_ i: Int, _ v: Int, _ st: AppState) {
+        guard i >= 0, i < cfg.count else { return }
         cfg[i] = v
         store.set(cfg, forKey: "vibe.cfg")
         if i < 3 { Task { @MainActor in reset(st) } }
@@ -35581,6 +36052,13 @@ struct VibeScreen: View {
 
     var isNow: Bool { vibe.curID != nil && pl.current == vibe.curID }
 
+    /// The song of the library that plays while the wave finds its first one of its own, so the page says what is
+    /// heard instead of showing an empty box for the second that takes.
+    var opening: Track? {
+        guard vibe.now == nil, let id = pl.current else { return nil }
+        return st.playable.first { $0.id == id }
+    }
+
     var header: some View {
         HStack(spacing: Sp.s) {
             IconBtn(ic: .back) { st.pop() }
@@ -35726,22 +36204,54 @@ struct VibeScreen: View {
                 .padding(.horizontal, Sp.l)
             }
         } else {
+            // Nothing of the wave yet: a song of the library that is already playing is shown as what is heard, and
+            // with the library empty the page waits for the first song rather than pretending otherwise.
             VStack(spacing: Sp.l) {
-                RoundedRectangle(cornerRadius: 30, style: .continuous)
-                    .fill(c.surfaceHighest)
-                    .aspectRatio(1, contentMode: .fit)
-                    .frame(maxWidth: .infinity)
-                    .overlay(
+                ZStack {
+                    RoundedRectangle(cornerRadius: 30, style: .continuous)
+                        .fill(c.surfaceHighest)
+                        .aspectRatio(1, contentMode: .fit)
+                    if let t = opening {
+                        TrackCover(t: t, size: 200)
+                    } else {
                         VStack(spacing: Sp.s) {
                             IconView(ic: .wave, size: 54, color: c.onSurfaceVariant, w: 2)
                             Text(tx("The wave is waiting"))
                                 .font(F(16, .semibold))
                                 .foregroundColor(c.onSurface)
                         }
-                    )
-                    .padding(.horizontal, Sp.l)
-                M3Button(title: tx("Play the wave"), icon: .play, full: true) { vibe.start(st) }
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, Sp.l)
+                if let t = opening {
+                    VStack(spacing: 3) {
+                        Text(t.artist.isEmpty ? t.title : t.artist + " - " + t.title)
+                            .font(F(17, .semibold))
+                            .foregroundColor(c.onSurface)
+                            .lineLimit(1)
+                        HStack(spacing: Sp.s) {
+                            M3Spinner(size: 14)
+                            Text(tx("Picking the wave"))
+                                .font(F(13))
+                                .foregroundColor(c.onSurfaceVariant)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, Sp.xl)
+                    HStack(spacing: Sp.l) {
+                        ctl(pl.playing ? .pause : .play, 30, c.primary, c.onPrimary) {
+                            if pl.playing { pl.pause() } else { pl.resume() }
+                        }
+                        ctl(.next, 22, c.surfaceHigh, c.onSurfaceVariant) { vibe.start(st) }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, Sp.xl)
+                } else {
+                    M3Button(title: tx("Play the wave"), icon: .play, full: true) { vibe.start(st) }
+                        .padding(.horizontal, Sp.xl)
+                }
             }
         }
     }
