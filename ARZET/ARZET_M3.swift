@@ -183,33 +183,21 @@ enum Anim {
     /// (read at call time, so toggling the setting applies immediately without a relaunch).
     static var reduce: Bool { UIAccessibility.isReduceMotionEnabled }
 
-    // ---- base set (kept 1:1 for existing call sites) ----
-    static var fade: Animation { Animation.easeInOut(duration: 0.22) }
-    static var nav: Animation { reduce ? fade : Animation.timingCurve(0.2, 0.8, 0.2, 1.0, duration: 0.28) }
-    /// Switching a tab: a short ease without a bounce, so the new tab settles at once.
-    static var tab: Animation { reduce ? fade : Animation.timingCurve(0.2, 0.8, 0.2, 1.0, duration: 0.24) }
-    /// The tab that arrives comes in over the one that leaves (which stays solid underneath), so the two are never
-    /// half-visible at once: short, no overshoot, no scale.
-    static var tabFade: Animation { Animation.easeOut(duration: reduce ? 0.12 : 0.16) }
-    static var soft: Animation { reduce ? fade : Animation.spring(response: 0.4, dampingFraction: 0.86) }
-    static var pop: Animation { reduce ? fade : Animation.spring(response: 0.34, dampingFraction: 0.72) }
-    static var sheet: Animation { reduce ? fade : Animation.spring(response: 0.42, dampingFraction: 0.9) }
+    static var fade: Animation { .easeInOut(duration: reduce ? 0.12 : 0.18) }
+    static var nav: Animation { reduce ? fade : .timingCurve(0.22, 0.82, 0.22, 1, duration: 0.28) }
+    static var tab: Animation { reduce ? fade : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.24) }
+    static var tabFade: Animation { .easeOut(duration: reduce ? 0.12 : 0.16) }
 
-    // ---- micro-interactions ----
-    /// Small state changes (toggles, icons, counters): quick, almost critically damped.
-    static var micro: Animation { reduce ? fade : Animation.spring(response: 0.22, dampingFraction: 0.86) }
-    /// Finger down: immediate and short, no spring so the response feels instant.
-    static var press: Animation { Animation.easeOut(duration: 0.1) }
-    /// Finger up: soft spring return with a barely visible overshoot.
-    static var release: Animation { reduce ? fade : Animation.spring(response: 0.32, dampingFraction: 0.72) }
-
-    // ---- Material 3 Expressive springs ----
-    /// Spatial spring for position / size changes (pill, thumb, menus).
-    static var expressive: Animation { reduce ? fade : Animation.spring(response: 0.46, dampingFraction: 0.82) }
-    /// Playful pop for reactions, badges and PIN dots.
-    static var bouncy: Animation { reduce ? fade : Animation.spring(response: 0.4, dampingFraction: 0.64) }
-    /// Shape / icon morphing and content swaps: effectively no overshoot.
-    static var morph: Animation { reduce ? fade : Animation.spring(response: 0.44, dampingFraction: 0.92) }
+    // A firm stop for layout changes. Only small accents get a perceptible rebound.
+    static var soft: Animation { reduce ? fade : .spring(response: 0.34, dampingFraction: 0.96) }
+    static var pop: Animation { reduce ? fade : .spring(response: 0.29, dampingFraction: 0.91) }
+    static var sheet: Animation { reduce ? fade : .spring(response: 0.38, dampingFraction: 0.96) }
+    static var micro: Animation { .easeOut(duration: reduce ? 0.1 : 0.16) }
+    static var press: Animation { .easeOut(duration: 0.08) }
+    static var release: Animation { reduce ? micro : .spring(response: 0.26, dampingFraction: 0.94) }
+    static var expressive: Animation { reduce ? fade : .spring(response: 0.35, dampingFraction: 0.94) }
+    static var bouncy: Animation { reduce ? fade : .spring(response: 0.32, dampingFraction: 0.82) }
+    static var morph: Animation { reduce ? fade : .spring(response: 0.34, dampingFraction: 0.97) }
     /// Reactions that follow a live input (scroll, drag, audio level).
     static var scroll: Animation { reduce ? fade : Animation.interactiveSpring(response: 0.3, dampingFraction: 0.86, blendDuration: 0.12) }
     /// Returning to rest after a cancelled gesture.
@@ -217,7 +205,7 @@ enum Anim {
     /// Finishing the interactive back swipe (page slides out the rest of the way).
     static var navOut: Animation { reduce ? fade : Animation.timingCurve(0.22, 0.9, 0.3, 1.0, duration: 0.28) }
     /// Theme / seed colour / dark-mode interpolation: calm ease, no overshoot (a spring would overshoot the colour).
-    static var theme: Animation { Animation.easeInOut(duration: 0.45) }
+    static var theme: Animation { reduce ? fade : .easeInOut(duration: 0.3) }
     /// Smooths the 10 Hz playback ticks into continuous motion.
     static var tick: Animation { Animation.linear(duration: 0.12) }
     /// Wrong PIN: the damped sine lives in `Shake`, this only drives its parameter.
@@ -239,7 +227,10 @@ enum Trans {
         Anim.reduce ? AnyTransition.opacity : AnyTransition.opacity.combined(with: AnyTransition.scale(scale: 0.985))
     }
     static var cover: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.88).combined(with: AnyTransition.opacity) }
-    static var row: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.96).combined(with: AnyTransition.opacity) }
+    static var row: AnyTransition { .opacity }
+    static var notice: AnyTransition {
+        Anim.reduce ? .opacity : .opacity.combined(with: .offset(x: 0, y: 8))
+    }
     static var swap: AnyTransition { Anim.reduce ? AnyTransition.opacity : AnyTransition.scale(scale: 0.4).combined(with: AnyTransition.opacity) }
     /// Icon swap: the old glyph turns away and shrinks while the new one turns in and grows (clip -> bin, mic -> send).
     static var spin: AnyTransition {
@@ -258,16 +249,12 @@ enum Trans {
     /// Chat messages: grow out of the sender's corner, rise slightly from below, fade. Layout is never touched.
     static func msg(mine: Bool, channel: Bool) -> AnyTransition {
         if Anim.reduce { return AnyTransition.opacity }
-        if channel {
-            return AnyTransition.asymmetric(
-                insertion: AnyTransition.scale(scale: 0.94, anchor: .bottom).combined(with: AnyTransition.opacity).combined(with: AnyTransition.offset(x: 0, y: 14)),
-                removal: AnyTransition.scale(scale: 0.92).combined(with: AnyTransition.opacity)
-            )
-        }
-        let a: UnitPoint = mine ? .bottomTrailing : .bottomLeading
-        return AnyTransition.asymmetric(
-            insertion: AnyTransition.scale(scale: 0.86, anchor: a).combined(with: AnyTransition.opacity).combined(with: AnyTransition.offset(x: mine ? 18 : -18, y: 14)),
-            removal: AnyTransition.scale(scale: 0.9, anchor: a).combined(with: AnyTransition.opacity)
+        // Keep long posts at full size so the text stays still while it fades in.
+        let anchor: UnitPoint = mine ? .bottomTrailing : .bottomLeading
+        let entry = AnyTransition.opacity.combined(with: .offset(x: 0, y: 8))
+        return .asymmetric(
+            insertion: channel ? entry : entry.combined(with: .scale(scale: 0.975, anchor: anchor)),
+            removal: .opacity
         )
     }
 }
@@ -321,12 +308,9 @@ enum Haptic {
 /// Digits roll instead of cross-fading on iOS 17+; older systems keep the plain text.
 struct NumText: ViewModifier {
     var value: Double
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            content.contentTransition(.numericText(value: value))
-        } else {
-            content
-        }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        content.contentTransition(reduceMotion ? .identity : .numericText(value: value))
     }
 }
 
@@ -865,8 +849,8 @@ enum Tr {
         "Rename": "Переименовать",
         "Rice": "Рис",
         "Scan QR code": "Сканировать QR-код",
-        "Search across chats, notes and songs": "Ищите по чатам, заметкам и песням",
-        "Search chats, notes and songs": "Поиск по чатам, заметкам и песням",
+        "Search across chats, notes and songs": "Введите имя, текст сообщения, название заметки или песни.",
+        "Search chats, notes and songs": "Поиск в ARZET",
         "Security": "Безопасность",
         "Set a hidden chats code": "Задать код скрытых чатов",
         "Share": "Поделиться",
@@ -1568,7 +1552,7 @@ enum Tr {
         "Protection": "Защита",
         "Own rights": "Свои права",
         "Found": "Найдено",
-        "Try another word": "Попробуйте другое слово",
+        "Try another word": "Попробуйте изменить запрос.",
         "Theme, color, language, text and bubbles": "Тема, цвет, язык, текст и пузыри",
         "Folders, archive, templates and translation": "Папки, архив, шаблоны и перевод",
         "Wallpaper, GIF, stickers and video shape": "Обои, GIF, стикеры и форма видео",
@@ -1726,7 +1710,7 @@ func F(_ s: CGFloat, _ w: Font.Weight = .regular) -> Font {
 extension Text {
     /// The title of a top-level screen: one size, one weight, one optical tracking. Chats, Notes, Settings and the pages
     /// that open from them all start at the same height and in the same voice, instead of each picking its own.
-    func screenTitle() -> Text { self.font(F(32, .semibold)).kerning(-0.4) }
+    func screenTitle() -> Text { self.font(F(26, .semibold)).kerning(-0.25) }
 
     /// A number that is read under motion or next to another number: tabular figures, so a counter never jitters as it
     /// grows and a clock never shuffles its digits sideways.
@@ -1748,8 +1732,8 @@ enum Sp {
 enum Rad {
     static let s: CGFloat = 12
     static let m: CGFloat = 16
-    static let l: CGFloat = 24
-    static let xl: CGFloat = 28
+    static let l: CGFloat = 20
+    static let xl: CGFloat = 24
 }
 
 func kf(_ n: Int) -> String {
@@ -2416,6 +2400,13 @@ struct Note: Identifiable {
     var tags: [String] = []
     var items: [CheckItem] = []
     var locked = false
+
+    func matchesSearch(_ term: String) -> Bool {
+        if term.isEmpty || title.localizedStandardContains(term) { return true }
+        guard !locked else { return false }
+        return body.localizedStandardContains(term) || tags.contains { $0.localizedStandardContains(term) }
+            || items.contains { $0.text.localizedStandardContains(term) }
+    }
 }
 
 struct Track: Identifiable, Codable {
@@ -3921,12 +3912,14 @@ final class AppState: ObservableObject {
         authed = false
     }
 
+    private var toastID = UUID()
     func toast(_ s: String) {
-        let t = tx(s)
-        withAnimation(Anim.soft) { toastText = t }
+        let id = UUID()
+        toastID = id
+        withAnimation(Anim.soft) { toastText = tx(s) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) { [weak self] in
-            guard let self = self, self.toastText == t else { return }
-            withAnimation(Anim.soft) { self.toastText = nil }
+            guard let self, self.toastID == id else { return }
+            withAnimation(Anim.fade) { self.toastText = nil }
         }
     }
 
@@ -4070,6 +4063,7 @@ final class AppState: ObservableObject {
     func openInfo(_ id: UUID) {
         guard let i = idx(id) else { return }
         let ch = chats[i]
+        guard !Anim.reduce else { push(.info(id)); return }
         let a = barAvatar.frame()
         fly = Fly(name: ch.title, hue: ch.hue, kind: ch.kind, reverse: false, small: a.width > 1 ? a : nil)
         flyOn = true
@@ -4079,7 +4073,7 @@ final class AppState: ObservableObject {
 
     func pop() {
         guard let top = path.last else { return }
-        if case .info(let id) = top.dest, path.count >= 2, case .chat(let x) = path[path.count - 2].dest, x == id, let i = idx(id) {
+        if !Anim.reduce, case .info(let id) = top.dest, path.count >= 2, case .chat(let x) = path[path.count - 2].dest, x == id, let i = idx(id) {
             let b = profileAvatar.frame()
             fly = Fly(name: chats[i].title, hue: chats[i].hue, kind: chats[i].kind, reverse: true, big: b.width > 1 ? b : nil)
             flyOn = true
@@ -4202,7 +4196,7 @@ final class AppState: ObservableObject {
         f(&chats[i].msgs[j])
     }
 
-    func post(_ id: UUID, _ base: Msg, done: @escaping () -> Void) {
+    func post(_ id: UUID, _ base: Msg, done: () -> Void = {}) {
         guard let i = idx(id) else { return }
         if base.mine && chats[i].kind == .group {
             let left = slowLeft(chats[i])
@@ -4253,18 +4247,18 @@ final class AppState: ObservableObject {
         m.expires = expiry(chats[i].key)
         withAnimation(Anim.pop) { chats[i].msgs.append(m) }
         done()
-        answer(id, done)
+        answer(id)
     }
 
-    func send(_ id: UUID, _ t: String, reply: ReplyRef? = nil, spoiler: Bool = false, silent: Bool = false, done: @escaping () -> Void) {
+    func send(_ id: UUID, _ t: String, reply: ReplyRef? = nil, spoiler: Bool = false, silent: Bool = false) {
         var m = Msg(text: t, mine: true, who: "You", whoHue: hue, time: stamp())
         m.reply = reply
         if spoiler { m.spoiler = true }
         if silent { m.silent = true }
-        post(id, m, done: done)
+        post(id, m)
     }
 
-    func answer(_ id: UUID, _ done: @escaping () -> Void) {
+    func answer(_ id: UUID) {
         guard let i = idx(id), chats[i].kind != .channel, !isBlocked(chat: chats[i]) else { return }
         typing.insert(id)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
@@ -4284,7 +4278,6 @@ final class AppState: ObservableObject {
                 if !ch.muted { Haptic.light() }
             }
             self.playIncomingSound(ch)
-            done()
         }
     }
 
@@ -4386,14 +4379,14 @@ final class AppState: ObservableObject {
         post(cid, n, done: {})
     }
 
-    func createPoll(_ cid: UUID, _ q: String, _ opts: [String], multi: Bool = false, anon: Bool = true, done: @escaping () -> Void) {
+    func createPoll(_ cid: UUID, _ q: String, _ opts: [String], multi: Bool = false, anon: Bool = true) {
         var m = Msg(text: "", mine: true, who: "You", whoHue: hue, time: stamp())
         var p = PollInfo(question: q, opts: opts.map { PollOpt(text: $0, votes: 0, mine: false) })
         p.voters = [:]
         p.multi = multi ? true : nil
         p.anon = anon ? nil : false
         m.poll = p
-        post(cid, m, done: done)
+        post(cid, m)
     }
 
     func vote(_ cid: UUID, _ mid: UUID, _ o: Int) {
@@ -4454,7 +4447,7 @@ final class AppState: ObservableObject {
         var m = Msg(text: s.text, mine: true, who: "You", whoHue: hue, time: s.at.formatted(date: .omitted, time: .shortened))
         m.expires = expiry(s.key)
         withAnimation(Anim.pop) { chats[i].msgs.append(m) }
-        answer(chats[i].id, {})
+        answer(chats[i].id)
     }
 
     func sweep() {
@@ -4499,7 +4492,7 @@ func clock(_ s: Double) -> String {
 }
 
 struct Press: ButtonStyle {
-    var scale: CGFloat = 0.965
+    var scale: CGFloat = 0.982
     var feel = true
     func makeBody(configuration: Configuration) -> some View {
         PressBody(configuration: configuration, scale: scale, feel: feel)
@@ -4514,7 +4507,8 @@ struct PressBody: View {
     var body: some View {
         let down = configuration.isPressed
         configuration.label
-            .opacity(down ? (rm ? 0.7 : 0.88) : 1)
+            .scaleEffect(down && !rm ? scale : 1)
+            .opacity(down ? (rm ? 0.76 : 0.87) : 1)
             .background(GeometryReader { g in
                 Color.clear.onChange(of: down) { v in
                     if v { TouchSpot.pressed = g.frame(in: .global) }
@@ -4534,6 +4528,7 @@ struct Shake: GeometryEffect {
         set { t = newValue }
     }
     func effectValue(size: CGSize) -> ProjectionTransform {
+        guard !Anim.reduce else { return ProjectionTransform(CGAffineTransform.identity) }
         // damped sine: 4 swings that fade out; at every whole `t` the offset is exactly 0
         let f = t - t.rounded(.down)
         let decay = (1 - f) * (1 - f)
@@ -4741,42 +4736,35 @@ struct M3Button: View {
             .frame(minHeight: 48)
             .background(Capsule().fill(bg))
             .overlay(Capsule().stroke(style == .outlined && enabled ? c.outline : Color.clear, lineWidth: 1))
-        }.buttonStyle(Press())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(Press())
+        .disabled(!enabled)
+        .animation(Anim.micro, value: enabled)
     }
 }
 
 struct M3Switch: View {
     @Environment(\.m3) var c
     @Binding var on: Bool
-    @State private var stretch = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
-        let thumbW: CGFloat = (on ? 24 : 16) + (stretch ? 6 : 0)
-        let thumbH: CGFloat = on ? 24 : 16
+        let diameter: CGFloat = on ? 24 : 16
         ZStack(alignment: .leading) {
             Capsule().fill(on ? c.primary : c.surfaceHighest)
-            Capsule().stroke(on ? Color.clear : c.outline, lineWidth: 2)
-            ZStack {
-                Circle()
-                    .fill(on ? c.onPrimary : c.outline)
-                    .frame(width: thumbW, height: thumbH)
-                if on {
-                    IconView(ic: .check, size: 14, color: c.primary, w: 3)
-                        .transition(Trans.pop(0.3))
-                }
-            }
-            .frame(width: 28, height: 28)
-            .offset(x: on ? 22 : 2)
+            Capsule().strokeBorder(on ? Color.clear : c.outline, lineWidth: 2)
+            Circle()
+                .fill(on ? c.onPrimary : c.outline)
+                .frame(width: diameter, height: diameter)
+                .overlay { if on { IconView(ic: .check, size: 14, color: c.primary, w: 3) } }
+                .frame(width: 32, height: 32)
+                .offset(x: on ? 20 : 0)
         }
         .frame(width: 52, height: 32)
-        .animation(Anim.expressive, value: on)
-        .animation(Anim.micro, value: stretch)
+        .animation(reduceMotion ? nil : Anim.release, value: on)
         .contentShape(Capsule())
-        .onTapGesture {
-            Haptic.select()
-            stretch = true
-            on.toggle()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { stretch = false }
-        }
+        .onTapGesture { Haptic.select(); on.toggle() }
+        .accessibilityRepresentation { Toggle(isOn: $on) { EmptyView() } }
     }
 }
 
@@ -4819,16 +4807,10 @@ struct Seg: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(items.indices, id: \.self) { i in
-                HStack(spacing: 6) {
-                    if sel == i {
-                        IconView(ic: .check, size: 16, color: c.onSecondaryContainer, w: 2.6)
-                            .transition(Trans.pop(0.4))
-                    }
-                    Text(items[i]).font(F(14, .medium)).lineLimit(1)
-                }
+                Text(items[i]).font(F(14, .medium)).lineLimit(1).minimumScaleFactor(0.85)
                 .foregroundColor(sel == i ? c.onSecondaryContainer : c.onSurface)
                 .frame(maxWidth: .infinity)
-                .frame(height: 42)
+                .frame(height: 44)
                 .background {
                     if sel == i {
                         Rectangle()
@@ -4838,10 +4820,12 @@ struct Seg: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    if sel != i { Haptic.select() }
-                    withAnimation(Anim.expressive) { sel = i }
+                    guard sel != i else { return }
+                    Haptic.select()
+                    withAnimation(Anim.reduce ? nil : Anim.release) { sel = i }
                 }
-                if i < items.count - 1 { Rectangle().fill(c.outline).frame(width: 1, height: 42) }
+                .accessibilityAddTraits(sel == i ? [.isSelected, .isButton] : .isButton)
+                if i < items.count - 1 { Rectangle().fill(c.outlineVariant).frame(width: 1, height: 44) }
             }
         }
         .clipShape(Capsule())
@@ -4857,21 +4841,17 @@ struct Chip: View {
     var slide: Namespace.ID? = nil
     let action: () -> Void
     var body: some View {
-        HStack(spacing: 6) {
-            if on {
-                IconView(ic: .check, size: 16, color: c.onSecondaryContainer, w: 2.6)
-                    .transition(Trans.pop(0.4))
-            }
-            Text(title).font(F(14, .medium))
-        }
+        Text(title).font(F(14, .medium))
         .foregroundColor(on ? c.onSecondaryContainer : c.onSurfaceVariant)
         .padding(.horizontal, 14)
-        .frame(height: 34)
+        .frame(height: 36)
         .background { fill }
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(on ? Color.clear : c.outlineVariant, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(on ? c.primary.opacity(0.32) : c.outlineVariant, lineWidth: 1))
+        .contentShape(Rectangle())
+        .accessibilityAddTraits(on ? [.isSelected, .isButton] : .isButton)
         .onTapGesture {
             if !on { Haptic.select() }
-            withAnimation(Anim.expressive) { action() }
+            withAnimation(Anim.reduce ? nil : Anim.release) { action() }
         }
     }
 
@@ -4905,7 +4885,12 @@ struct M3Field: View {
                 field
             }
             if secure {
-                IconView(ic: show ? .eyeOff : .eye, size: 22, color: c.onSurfaceVariant).onTapGesture { show.toggle() }
+                Button { show.toggle() } label: {
+                    IconView(ic: show ? .eyeOff : .eye, size: 22, color: c.onSurfaceVariant)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(Press(feel: false))
+                .accessibilityLabel(show ? vl("Скрыть пароль", "Hide password") : vl("Показать пароль", "Show password"))
             }
         }
         .padding(.horizontal, Sp.l)
@@ -4937,33 +4922,69 @@ struct SearchBar: View {
     @Environment(\.m3) var c
     @Binding var text: String
     let hint: String
+    var autofocus = false
+    @FocusState private var focused: Bool
+
     var body: some View {
-        HStack(spacing: Sp.m) {
-            IconView(ic: .search, size: 22, color: text.isEmpty ? c.onSurfaceVariant : c.primary)
+        HStack(spacing: Sp.s) {
+            IconView(ic: .search, size: 20, color: focused ? c.primary : c.onSurfaceVariant)
+                .accessibilityHidden(true)
             TextField("", text: $text, prompt: Text(hint).foregroundColor(c.onSurfaceVariant))
                 .font(F(16))
                 .foregroundColor(c.onSurface)
                 .tint(c.primary)
+                .focused($focused)
                 .submitLabel(.search)
                 .autocorrectionDisabled()
-            if !text.isEmpty {
-                Button {
-                    Haptic.light()
-                    text = ""
-                } label: {
-                    IconView(ic: .close, size: 18, color: c.onSurfaceVariant)
-                        .frame(width: 32, height: 32)
-                        .background(Circle().fill(c.surfaceHighest))
-                }
-                .buttonStyle(Press())
-                .transition(Trans.pop(0.5))
+                .accessibilityLabel(hint)
+            Button { text = ""; focused = true } label: {
+                IconView(ic: .close, size: 16, color: c.onSurfaceVariant)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(c.surfaceHighest))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(Press())
+            .accessibilityLabel(vl("Очистить поиск", "Clear search"))
+            .disabled(text.isEmpty)
+            .accessibilityHidden(text.isEmpty)
+            .opacity(text.isEmpty ? 0 : 1)
+            .animation(Anim.micro, value: text.isEmpty)
         }
         .padding(.leading, Sp.l)
-        .padding(.trailing, text.isEmpty ? Sp.l : Sp.m)
-        .frame(height: 56)
-        .background(Capsule().fill(c.surfaceHigh))
-        .animation(Anim.micro, value: text.isEmpty)
+        .padding(.trailing, Sp.xs)
+        .frame(height: 50)
+        .background(RoundedRectangle(cornerRadius: Rad.m, style: .continuous).fill(c.surfaceHigh))
+        .overlay(RoundedRectangle(cornerRadius: Rad.m, style: .continuous)
+            .strokeBorder(focused ? c.primary : c.edge, lineWidth: 1.5).allowsHitTesting(false))
+        .animation(Anim.micro, value: focused)
+        .onAppear { if autofocus { focused = true } }
+    }
+}
+
+/// Shared placeholder for a new collection or a search with no matches.
+struct ListPlaceholder: View {
+    @Environment(\.m3) var c
+    let icon: Ic
+    let title: String
+    let detail: String
+    var body: some View {
+        VStack(spacing: Sp.s) {
+            IconView(ic: icon, size: 26, color: c.primary, w: 2)
+                .frame(width: 58, height: 58)
+                .background(RoundedRectangle(cornerRadius: Rad.l, style: .continuous).fill(c.secondaryContainer))
+                .accessibilityHidden(true)
+                .padding(.bottom, Sp.xs)
+            Text(title).font(F(17, .semibold)).foregroundColor(c.onSurface)
+            Text(detail).font(F(14)).foregroundColor(c.onSurfaceVariant)
+                .frame(maxWidth: 290)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, Sp.xl)
+        .frame(maxWidth: .infinity)
+        .padding(.top, Sp.xxl)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -4977,12 +4998,13 @@ struct Panel<Content: View>: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(F(14, .semibold)).foregroundColor(c.primary).padding(.horizontal, 24)
+            Text(title).font(F(13, .semibold)).foregroundColor(c.primary).padding(.horizontal, Sp.xl)
+                .accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) { content }
-                .padding(.vertical, 6)
+                .padding(.vertical, Sp.xs)
                 .frame(maxWidth: .infinity)
-                .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(c.surfaceLow))
-                .padding(.horizontal, 16)
+                .background(RoundedRectangle(cornerRadius: Rad.l, style: .continuous).fill(c.surfaceLow))
+                .padding(.horizontal, Sp.l)
         }
     }
 }
@@ -5001,15 +5023,16 @@ struct ToggleRow: View {
                 if let sub { Text(sub).font(F(13)).foregroundColor(c.onSurfaceVariant) }
             }
             Spacer(minLength: 12)
-            M3Switch(on: $on)
+            M3Switch(on: $on).allowsHitTesting(false)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.horizontal, Sp.l)
+        .padding(.vertical, Sp.m)
         .contentShape(Rectangle())
         .onTapGesture {
             Haptic.select()
             on.toggle()
         }
+        .accessibilityRepresentation { Toggle(title, isOn: $on).accessibilityHint(sub ?? "") }
     }
 }
 
@@ -5031,10 +5054,12 @@ struct LinkRow: View {
             Spacer(minLength: 12)
             if go { IconView(ic: .chevron, size: 20, color: c.onSurfaceVariant) }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Sp.l)
         .padding(.vertical, 14)
         .contentShape(Rectangle())
         .onTapGesture(perform: action)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -5286,7 +5311,7 @@ struct AuthView: View {
 struct NavBar: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
-    var unread: Int { st.activeChats.filter { !$0.muted }.reduce(0) { $0 + $1.unread } }
+    var unread: Int { st.activeChats.reduce(0) { $0 + ($1.muted ? 0 : $1.unread) } }
     /// The tab the pill marks: a tab that is no longer in the bar follows the first one rather than leaving no tab selected.
     var current: Int { st.tabOrder.contains(st.tab) ? st.tab : (st.tabOrder.first ?? 0) }
 
@@ -5306,7 +5331,7 @@ struct NavBar: View {
     /// the pill travelling rather than one pill going out and another coming in. A bar of five is as comfortable as a
     /// bar of three: every tab takes the same share of the width, so nothing drifts to one side and no tab is ever out
     /// of reach of the thumb.
-    @ViewBuilder func item(_ t: Int, _ compact: Bool) -> some View {
+    @ViewBuilder func item(_ t: Int, _ compact: Bool, _ unread: Int) -> some View {
         let on = t == current
         let title: String = tx(TabMeta.title(t))
         let ink: Color = on ? c.onSecondaryContainer : c.onSurfaceVariant
@@ -5333,7 +5358,7 @@ struct NavBar: View {
             .padding(.top, compact ? 3 : 6)
             .padding(.bottom, compact ? 1 : 2)
             .frame(maxWidth: .infinity)
-            .frame(height: compact ? 42 : 54)
+            .frame(height: compact ? 44 : 58)
             .contentShape(Rectangle())
         }
         .buttonStyle(Press(scale: 0.94, feel: false))
@@ -5345,6 +5370,7 @@ struct NavBar: View {
     var body: some View {
         let compact: Bool = st.tabCompact
         let order: [Int] = st.tabOrder
+        let unread = self.unread
         // Where the pill is: the slot of the tab on screen, in the same equal shares the tabs are laid out in.
         let n: CGFloat = CGFloat(max(order.count, 1))
         let idx: Int = order.firstIndex(of: current) ?? 0
@@ -5356,22 +5382,23 @@ struct NavBar: View {
                 Capsule(style: .continuous)
                     .fill(c.secondaryContainer)
                     .frame(width: pw, height: ph)
-                    .offset(x: slot * CGFloat(idx) + (slot - pw) / 2, y: compact ? 3 : 6)
+                    .offset(x: slot * CGFloat(idx) + (slot - pw) / 2, y: 7)
+                    .animation(Anim.reduce ? nil : Anim.tab, value: idx)
                     .allowsHitTesting(false)
                 HStack(spacing: 0) {
                     ForEach(order, id: \.self) { t in
-                        item(t, compact)
+                        item(t, compact, unread)
                     }
                 }
                 .frame(height: g.size.height, alignment: .top)
             }
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
         }
-        .frame(height: compact ? 42 : 54)
+        .frame(height: compact ? 44 : 58)
         .padding(.horizontal, 4)
         .frame(maxWidth: .infinity)
         .background(
-            c.surfaceHigh
+            c.surfaceLow
                 .overlay(alignment: .top) {
                     Rectangle()
                         .fill(c.outlineVariant.opacity(c.dark ? 0.5 : 0.45))
@@ -5379,10 +5406,10 @@ struct NavBar: View {
                 }
                 .ignoresSafeArea(edges: .bottom)
         )
-        .animation(Anim.expressive, value: st.tab)
-        .animation(Anim.expressive, value: compact)
-        .animation(Anim.expressive, value: st.tabOrder)
-        .animation(Anim.bouncy, value: unread)
+        .animation(Anim.micro, value: st.tab)
+        .animation(Anim.soft, value: compact)
+        .animation(Anim.soft, value: order)
+        .animation(Anim.micro, value: unread)
     }
 }
 
@@ -5414,19 +5441,26 @@ struct ChatRow: View {
                     if st.isBlocked(chat: chat) { IconView(ic: .eyeOff, size: 14, color: c.error) }
                     if locked { IconView(ic: .lock, size: 14, color: c.onSurfaceVariant) }
                     if st.isHidden(chat) { IconView(ic: .eyeOff, size: 14, color: c.onSurfaceVariant) }
+                    if chat.muted { IconView(ic: .bellOff, size: 14, color: c.onSurfaceVariant) }
                     if chat.pinned { IconView(ic: .pin, size: 14, color: c.onSurfaceVariant) }
-                    Spacer(minLength: 8)
-                    Text(chat.msgs.last?.timeShown ?? "").font(F(12, .medium)).foregroundColor(chat.unread > 0 && !chat.muted ? c.primary : c.onSurfaceVariant)
+                    Spacer(minLength: 4)
+                    Text(chat.msgs.last?.timeShown ?? "").font(F(12, .medium)).monospacedDigit()
+                        .fixedSize().foregroundColor(chat.unread > 0 && !chat.muted ? c.primary : c.onSurfaceVariant)
                 }
                 HStack(spacing: 8) {
                     if !draft.isEmpty {
                         (Text(tx("Draft: ")).foregroundColor(c.error) + Text(draft).foregroundColor(c.onSurfaceVariant)).font(F(14)).lineLimit(1)
+                    } else if !locked && st.typing.contains(chat.id) {
+                        Text(tx("typing...")).font(F(14, .medium)).foregroundColor(c.primary).lineLimit(1)
                     } else {
                         Text(preview).font(F(14)).foregroundColor(c.onSurfaceVariant).lineLimit(1)
                     }
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 4)
                     if chat.unread > 0 {
-                        Text("\(chat.unread)")
+                        Text(chat.unread > 99 ? "99+" : "\(chat.unread)")
+                            .monospacedDigit()
+                            .fixedSize()
+                            .accessibilityLabel(Text("\(chat.unread)"))
                             .modifier(NumText(value: Double(chat.unread)))
                             .font(F(12, .semibold))
                             .foregroundColor(chat.muted ? c.onSurfaceVariant : c.onPrimary)
@@ -5436,12 +5470,13 @@ struct ChatRow: View {
                             .transition(Trans.pop(0.5))
                     }
                 }
-                .animation(Anim.bouncy, value: chat.unread)
+                .frame(minHeight: 22)
+                .animation(Anim.micro, value: chat.unread)
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, Sp.m)
         .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(selected ? c.secondaryContainer : (chat.pinned ? c.surfaceLow : c.surface)))
+        .background(RoundedRectangle(cornerRadius: Rad.l, style: .continuous).fill(selected ? c.secondaryContainer : (chat.pinned ? c.surfaceLow : c.surface)))
         .padding(.horizontal, 8)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -5450,6 +5485,10 @@ struct ChatRow: View {
             }
         }
         .onLongPressGesture { st.togglePin(chat.id) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(named: Text(tx(chat.pinned ? "Unpin" : "Pin"))) { st.togglePin(chat.id) }
+        .accessibilityAction(named: Text(tx(chat.muted ? "Unmute" : "Mute"))) { st.toggleMute(chat.id) }
     }
 
     var body: some View {
@@ -5475,22 +5514,28 @@ struct ChatRow: View {
     }
 
     var swipe: some Gesture {
-        DragGesture(minimumDistance: 18)
+        DragGesture(minimumDistance: 18, coordinateSpace: .global)
             .onChanged { v in
-                guard abs(v.translation.width) > abs(v.translation.height) * 1.4 else { return }
-                let b: CGFloat = isOpen ? -openW : 0
-                dx = max(-openW - 30, min(120, b + v.translation.width))
+                let base: CGFloat = isOpen ? -openW : 0
+                let x = v.translation.width
+                guard dx != base || abs(x) > abs(v.translation.height) * 1.4 else { return }
+                let raw = base + x
+                dx = raw < -openW ? -openW - min(22, (-raw - openW) * 0.2) : min(112, raw)
             }
-            .onEnded { _ in settle() }
+            .onEnded { v in
+                guard dx != (isOpen ? -openW : 0) else { return }
+                // Velocity assists revealing actions, never archiving a conversation.
+                let extra = v.predictedEndTranslation.width - v.translation.width
+                settle(dx + min(36, max(-36, extra)))
+            }
     }
 
-    func settle() {
+    func settle(_ projected: CGFloat) {
         if dx > 80 {
-            isOpen = false
-            withAnimation(Anim.soft) { dx = 0 }
+            closeRow()
             st.toggleArchive(chat.id)
-        } else if dx < -50 {
-            withAnimation(Anim.soft) { dx = -openW }
+        } else if projected < -openW * 0.45 {
+            withAnimation(Anim.settle) { dx = -openW }
             isOpen = true
             st.openSwipe = chat.id
         } else {
@@ -5618,6 +5663,8 @@ struct ChatsView: View {
             .background(Circle().fill(c.surfaceHigh))
             .contentShape(Circle())
             .onTapGesture { st.push(.search) }
+            .accessibilityLabel(tx("Search"))
+            .accessibilityAddTraits(.isButton)
     }
 
     var moreButton: some View {
@@ -5629,7 +5676,8 @@ struct ChatsView: View {
                 // The menu stands by the button that opened it, so the list under it is still read.
                 st.menu(nil, [M3MenuItem(title: tx("Read all"), icon: .check, disabled: !any) { st.readAllChats() }], at: p)
             }
-            .accessibilityLabel(tx("Read all"))
+            .accessibilityLabel(vl("Действия с чатами", "Chat actions"))
+            .accessibilityAddTraits(.isButton)
     }
 
     /// A face of the rail, at the size the folded bar has room for: the ring follows the blob of the face, so it stays
@@ -5735,12 +5783,12 @@ struct ChatsView: View {
             searchCircle(38)
             moreButton
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Sp.l)
         .frame(height: 56)
         .background(
             c.surface
                 .overlay(alignment: .bottom) {
-                    Rectangle().fill(c.outlineVariant.opacity(0.45)).frame(height: 1)
+                    Rectangle().fill(c.outlineVariant.opacity(0.45)).frame(height: 0.5)
                 }
                 .ignoresSafeArea(edges: .top)
         )
@@ -5748,6 +5796,7 @@ struct ChatsView: View {
 
     var body: some View {
         let _ = CrashMark.set("screen.chats")
+        let list = self.list
         VStack(spacing: 0) {
             // The bar of one line is what the screen starts with, exactly as the app opens: the title, the three circles
             // of the rail, the search and the menu. Pulling the list down lifts the whole rail of frames out under it and
@@ -5795,8 +5844,9 @@ struct ChatsView: View {
                                     Text(st.folders.isEmpty ? tx("New folder") : tx("Edit")).font(F(14, .medium)).foregroundColor(c.primary)
                                 }
                                 .padding(.horizontal, 14)
-                                .frame(height: 34)
-                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(c.primary, lineWidth: 1))
+                                .frame(height: 36)
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(c.outlineVariant, lineWidth: 1))
+                                .contentShape(Rectangle())
                                 .onTapGesture { st.push(.folders) }
                             }.padding(.horizontal, 16)
                         }.padding(.vertical, 6)
@@ -5808,7 +5858,20 @@ struct ChatsView: View {
                                 .animation(Anim.fade, value: spy.hidden)
                                 .transition(Trans.row)
                         }
-                        if list.isEmpty { Text(tx("Nothing found")).font(F(15)).foregroundColor(c.onSurfaceVariant).padding(.top, 40) }
+                        if list.isEmpty {
+                            if folder != nil {
+                                ListPlaceholder(icon: .folder, title: vl("Папка пуста", "This folder is empty"),
+                                                detail: vl("Добавьте чаты в настройках папки.", "Add chats in folder settings."))
+                                M3Button(title: tx("Edit"), icon: .folder, style: .tonal) { st.push(.folders) }
+                                    .padding(.top, Sp.l)
+                            } else {
+                                ListPlaceholder(icon: .chat, title: vl("Пока нет чатов", "No chats yet"),
+                                                detail: vl("Начните беседу или создайте группу.", "Start a conversation or create a group."))
+                                M3Button(title: tx("New conversation"), icon: .edit, style: .tonal) {
+                                    withAnimation(Anim.sheet) { st.newSheet = true }
+                                }.padding(.top, Sp.l)
+                            }
+                        }
                     }
                     .padding(.bottom, 160)
                     .animation(Anim.soft, value: list.map { $0.id })
@@ -5826,15 +5889,19 @@ struct ChatsView: View {
                         closeRail()
                     }
                 }
-                Button { withAnimation(Anim.sheet) { st.newSheet = true } } label: {
-                    IconView(ic: .edit, size: 26, color: c.onPrimaryContainer)
-                        .frame(width: 60, height: 60)
-                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(c.primaryContainer))
-                        .shadow(color: Color.black.opacity(0.2), radius: 10, x: 0, y: 4)
+                if !list.isEmpty || folder != nil {
+                    Button { withAnimation(Anim.sheet) { st.newSheet = true } } label: {
+                        IconView(ic: .edit, size: 24, color: c.onPrimary)
+                            .frame(width: 56, height: 56)
+                            .background(RoundedRectangle(cornerRadius: Rad.m, style: .continuous).fill(c.primary))
+                            .shadow(color: Color.black.opacity(0.14), radius: 6, y: 3)
+                    }
+                    .buttonStyle(Press())
+                    .accessibilityLabel(tx("New conversation"))
+                    .padding(.trailing, Sp.l)
+                    .padding(.bottom, inSplit ? Sp.xl : (st.tabCompact ? 64 : 76))
+                    .transition(.opacity)
                 }
-                .buttonStyle(Press())
-                .padding(.trailing, 20)
-                .padding(.bottom, 104)
             }
         }
         .onAppear {
@@ -8472,6 +8539,12 @@ enum ChatSearchFilter: String, CaseIterable, Hashable {
     }
 }
 
+enum ChatScroll {
+    static func followsAppend(previous: Int, count: Int, mine: Bool, atEnd: Bool, searching: Bool) -> Bool {
+        count > previous && (mine || (atEnd && !searching))
+    }
+}
+
 struct ChatView: View {
     let id: UUID
     var splitPane = false
@@ -8547,7 +8620,9 @@ struct ChatView: View {
     }
 
     func scrollEnd(_ proxy: ScrollViewProxy) {
-        DispatchQueue.main.async { withAnimation(Anim.soft) { proxy.scrollTo("end", anchor: .bottom) } }
+        DispatchQueue.main.async {
+            withAnimation(Anim.reduce ? nil : Anim.nav) { proxy.scrollTo("end", anchor: .bottom) }
+        }
     }
 
     func screen(_ ch: Chat) -> some View {
@@ -8685,7 +8760,6 @@ struct ChatView: View {
             loaded = true
             text = st.draft(ch.key)
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { proxy.scrollTo("end", anchor: .bottom) }
         if GCKeyboard.coalesced != nil && ch.can(.write) && !st.isBlocked(chat: ch) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if isTop { focus = true } }
         }
@@ -8863,7 +8937,7 @@ struct ChatView: View {
                 categoryMatches = hasLink(m)
             }
             let queryMatches = q.isEmpty || m.searchText.range(of: q, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-            return categoryMatches && queryMatches
+            return categoryMatches && queryMatches && !st.hidesMsg(m, ch) && (!m.isHidden || ch.can(.moderate))
         }.map { $0.id }
     }
 
@@ -8883,6 +8957,7 @@ struct ChatView: View {
             }
             .padding(.horizontal, 12)
         }
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
         .scrollDismissesKeyboard(.interactively)
         // A message that is on the screen has been read: the count goes the moment the last of them is seen, whether the
         // chat was opened at the end or scrolled there, so the app never offers to show what is already in front of the
@@ -8892,7 +8967,7 @@ struct ChatView: View {
         } action: { _, end in
             if end != atEnd {
                 atEnd = end
-                if end { st.markChatRead(ch.id) }
+                if end && isTop { st.markChatRead(ch.id) }
             }
         }
         .scrollDisabled(pick != nil)
@@ -8910,11 +8985,13 @@ struct ChatView: View {
         }
         // The list follows a message that has just been written or has just arrived, unless the reader has scrolled up
         // into the history on purpose: then it stays where it is and the pill is what brings them back down.
-        .onChange(of: ch.msgs.count) { n in
-            guard n > 0 else { return }
-            if atEnd || (ch.msgs.last?.mine ?? false) { scrollEnd(proxy) }
+        .onChange(of: ch.msgs.count) { previous, count in
+            if ChatScroll.followsAppend(previous: previous, count: count, mine: ch.msgs.last?.mine == true,
+                                        atEnd: atEnd, searching: searching) { scrollEnd(proxy) }
         }
-        .onAppear { atEnd = true }
+        .onChange(of: isTop, initial: true) { _, visible in
+            if visible && atEnd { st.markChatRead(ch.id) }
+        }
     }
 
     @ViewBuilder func row(_ ch: Chat, _ i: Int, _ m: Msg, _ cur: UUID?, _ proxy: ScrollViewProxy) -> some View {
@@ -9338,7 +9415,6 @@ struct ChatView: View {
         .overlay(alignment: .top) {
             Rectangle().fill(c.outlineVariant.opacity(0.4)).frame(height: 0.5)
         }
-        .animation(Anim.pop, value: empty)
     }
 
     func sendButton(_ ch: Chat, _ proxy: ScrollViewProxy, _ empty: Bool, _ isEdit: Bool) -> some View {
@@ -9348,12 +9424,17 @@ struct ChatView: View {
         let on = isEdit ? !empty : true
         return ZStack {
             IconView(ic: ic, size: 21, color: on ? c.onPrimary : c.onSurfaceVariant, solid: ic == .send)
+                .id(ic)
+                .transition(Trans.pop(0.85))
         }
         .frame(width: 46, height: 46)
         .background(Circle().fill(on ? c.primary : c.secondaryContainer))
         .contentShape(Circle())
-        .animation(Anim.morph, value: ic)
+        .animation(Anim.micro, value: ic)
+        .accessibilityLabel(isEdit ? tx("Save") : (mic ? vl("Записать голосовое сообщение", "Record voice message") : tx("Send")))
+        .accessibilityAddTraits(.isButton)
         .onTapGesture {
+            guard on else { return }
             if rec {
                 Haptic.tap()
                 finishRec(true, ch, proxy)
@@ -9376,9 +9457,11 @@ struct ChatView: View {
                 withAnimation(Anim.sheet) { sheet = .sendMenu }
             }
         }
+        .disabled(!on)
     }
 
     var isTop: Bool {
+        if splitPane { return st.path.isEmpty && st.tab == 0 && st.panelChat == id }
         if let r = st.path.last, case .chat(let x) = r.dest { return x == id }
         return false
     }
@@ -9462,7 +9545,7 @@ struct ChatView: View {
             replyTo = nil
             spoiler = false
         }
-        st.send(ch.id, t, reply: r, spoiler: sp, silent: silent, done: { scrollEnd(proxy) })
+        st.send(ch.id, t, reply: r, spoiler: sp, silent: silent)
     }
 
     func schedule(_ ch: Chat, _ date: Date) {
@@ -9518,21 +9601,21 @@ struct ChatView: View {
         var m = newMsg()
         m.voice = v
         replyTo = nil
-        st.post(ch.id, m, done: { scrollEnd(proxy) })
+        st.post(ch.id, m)
     }
 
     func sendSticker(_ i: Int, _ ch: Chat, _ proxy: ScrollViewProxy) {
         var m = newMsg()
         m.sticker = i
         replyTo = nil
-        st.post(ch.id, m, done: { scrollEnd(proxy) })
+        st.post(ch.id, m)
     }
 
     func sendGif(_ f: String, _ ch: Chat, _ proxy: ScrollViewProxy) {
         var m = newMsg()
         m.gif = f
         replyTo = nil
-        st.post(ch.id, m, done: { scrollEnd(proxy) })
+        st.post(ch.id, m)
     }
 
     func sendAtts(_ cid: UUID, _ a: [Att], _ proxy: ScrollViewProxy) {
@@ -9546,7 +9629,7 @@ struct ChatView: View {
             spoiler = false
             onceNext = false
         }
-        st.post(cid, m, done: { scrollEnd(proxy) })
+        st.post(cid, m)
     }
 
     /// "Before and after" takes exactly two pictures, chosen in the app's own gallery.
@@ -9578,21 +9661,21 @@ struct ChatView: View {
         m.atts = out
         m.cmp = true
         replyTo = nil
-        st.post(cid, m, done: { scrollEnd(proxy) })
+        st.post(cid, m)
     }
 
     func sendContact(_ card: ContactCard, _ ch: Chat, _ proxy: ScrollViewProxy) {
         var m = newMsg()
         m.contact = card
         replyTo = nil
-        st.post(ch.id, m, done: { scrollEnd(proxy) })
+        st.post(ch.id, m)
     }
 
     func sendCustom(_ f: String, _ ch: Chat, _ proxy: ScrollViewProxy) {
         var m = newMsg()
         m.stickerFile = f
         replyTo = nil
-        st.post(ch.id, m, done: { scrollEnd(proxy) })
+        st.post(ch.id, m)
     }
 
     func openAtt(_ a: Att, _ ch: Chat) {
@@ -9804,13 +9887,12 @@ struct ChatView: View {
             TTLSheet(key: ch.key, close: { closeSheet() })
         case .poll:
             PollSheet(create: { qq, o, multi, anon in
-                st.createPoll(ch.id, qq, o, multi: multi, anon: anon, done: { scrollEnd(proxy) })
+                st.createPoll(ch.id, qq, o, multi: multi, anon: anon)
                 closeSheet()
             })
         case .location:
             LocationSheet(send: { la, lo, title, live in
                 st.sendLocation(ch.id, lat: la, lon: lo, title: title, liveMinutes: live)
-                scrollEnd(proxy)
                 closeSheet()
             })
         case .scheduled:
@@ -11117,16 +11199,10 @@ struct NotesView: View {
     func matches(_ n: Note) -> Bool {
         if onlyLists && n.items.isEmpty { return false }
         if let t = tag, !n.tags.contains(where: { $0.lowercased() == t.lowercased() }) { return false }
-        if q.isEmpty { return true }
-        if n.locked { return n.title.localizedCaseInsensitiveContains(q) }
-        if n.title.localizedCaseInsensitiveContains(q) || n.body.localizedCaseInsensitiveContains(q) { return true }
-        if n.tags.contains(where: { $0.localizedCaseInsensitiveContains(q) }) { return true }
-        return n.items.contains(where: { $0.text.localizedCaseInsensitiveContains(q) })
+        return n.matchesSearch(q)
     }
 
     var list: [Note] { st.notes.filter { matches($0) } }
-    var pinned: [Note] { list.filter { $0.pinned } }
-    var others: [Note] { list.filter { !$0.pinned } }
 
     var header: some View {
         HStack(spacing: Sp.s) {
@@ -11145,6 +11221,7 @@ struct NotesView: View {
                     if !seeking { q = "" }
                 }
             }
+            .accessibilityLabel(tx("Search notes"))
             IconBtn(ic: .plus, bg: c.primary, fg: c.onPrimary) { st.newNote() }
                 .accessibilityLabel(Text(tx("New note")))
         }
@@ -11336,32 +11413,29 @@ struct NotesView: View {
     }
 
     var empty: some View {
-        VStack(spacing: Sp.s) {
-            IconView(ic: .notes, size: 28, color: c.onSurfaceVariant, w: 2)
-                .frame(width: 64, height: 64)
-                .background(Circle().fill(c.surfaceHigh))
-            Text(st.notes.isEmpty ? tx("No notes") : tx("Nothing found"))
-                .font(F(17, .semibold))
-                .foregroundColor(c.onSurface)
-            Text(st.notes.isEmpty
-                 ? vl("Заметки, чек-листы и фото остаются на устройстве", "Notes, checklists and photos stay on the device")
-                 : tx("Try another word"))
-                .font(F(13))
-                .foregroundColor(c.onSurfaceVariant)
-                .multilineTextAlignment(.center)
-            M3Button(title: tx("New note"), icon: .plus, style: .tonal) { st.newNote() }
-                .padding(.top, Sp.xs)
+        VStack(spacing: Sp.l) {
+            if st.notes.isEmpty {
+                ListPlaceholder(icon: .notes, title: tx("No notes"),
+                                detail: vl("Заметки, списки и фотографии хранятся на этом устройстве.", "Notes, lists and photos stay on this device."))
+                M3Button(title: tx("New note"), icon: .plus, style: .tonal) { st.newNote() }
+            } else {
+                ListPlaceholder(icon: .search, title: tx("Nothing found"),
+                                detail: vl("Измените запрос или сбросьте фильтры.", "Change your search or reset the filters."))
+                M3Button(title: vl("Показать все заметки", "Show all notes"), style: .tonal) {
+                    withAnimation(Anim.fade) { q = ""; tag = nil; onlyLists = false; seeking = false }
+                }
+            }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, Sp.xxl)
-        .padding(.vertical, Sp.xxl)
     }
 
     var body: some View {
+        let list = self.list
+        let pinned = list.filter { $0.pinned }
+        let others = list.filter { !$0.pinned }
         VStack(spacing: 0) {
             header
             if seeking {
-                SearchBar(text: $q, hint: tx("Search notes"))
+                SearchBar(text: $q, hint: tx("Search notes"), autofocus: true)
                     .padding(.horizontal, Sp.l)
                     .padding(.bottom, Sp.s)
                     .transition(Trans.dropTop)
@@ -12865,44 +12939,53 @@ struct Shell: View {
     @Environment(\.m3) var c
     @Environment(\.accessibilityReduceMotion) var rm
     @ObservedObject var loads = TrackLoads.shared
-    /// The player is watched for the widget: the glance it reads carries the song of the moment, so it is written down
-    /// when a song starts rather than only when a chat does.
-    @ObservedObject var pl = Player.shared
     @State var drag: CGFloat = 0
     @State var armed = false
     /// The tabs that were opened, kept mounted under the one on screen so a tab that comes back keeps its place and its
     /// scroll position instead of being built again from the top.
     @State var tabsReady: Set<Int> = []
 
-    func edge(_ w: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 6, coordinateSpace: .named("shell"))
+    @State private var finishingBack = false
+
+    /// Take the gesture only after a horizontal start. Once captured it follows the
+    /// finger all the way back to zero, including when the user changes direction.
+    func edge(_ w: CGFloat, pane: Bool = false) -> some Gesture {
+        let threshold = w * 0.33
+        return DragGesture(minimumDistance: 8, coordinateSpace: .named(pane ? "detailPane" : "shell"))
             .onChanged { v in
-                guard v.startLocation.x < 30 && v.translation.width > 0 else { return }
-                drag = min(v.translation.width, w)
-                // one soft tick when the swipe passes the point of no return (and again if it is pulled back)
-                let a = v.translation.width > w * 0.33
-                if a != armed {
-                    armed = a
+                guard !finishingBack, v.startLocation.x < 30, w > 0,
+                      !st.path.isEmpty || (pane && st.tab == 0 && st.panelChat != nil) else { return }
+                let x = v.translation.width
+                guard drag > 0 || x > abs(v.translation.height) * 1.25 else { return }
+                drag = min(max(x, 0), w)
+                if armed != (drag > threshold) {
+                    armed = drag > threshold
                     Haptic.select()
                 }
             }
             .onEnded { v in
-                let commit = v.startLocation.x < 30 && (v.translation.width > w * 0.33 || v.predictedEndTranslation.width > w * 0.6)
+                guard !finishingBack, drag > 0 else { return }
                 armed = false
-                if commit {
-                    // let the page glide out the rest of the way, then drop it without a second animation
-                    let top = st.path.last?.id
-                    withAnimation(Anim.navOut) { drag = w }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
-                        var t = Transaction()
-                        t.disablesAnimations = true
-                        withTransaction(t) {
-                            if st.path.last?.id == top { st.popNow() }
-                            drag = 0
-                        }
-                    }
-                } else {
+                guard drag > threshold || v.predictedEndTranslation.width > w * 0.6 else {
                     withAnimation(Anim.settle) { drag = 0 }
+                    return
+                }
+                let top = st.path.last?.id
+                let selection = st.panelChat
+                finishingBack = true
+                withAnimation(Anim.navOut, completionCriteria: .logicallyComplete) {
+                    drag = w
+                } completion: {
+                    var t = Transaction()
+                    t.disablesAnimations = true
+                    withTransaction(t) {
+                        if st.split == pane, st.path.last?.id == top {
+                            if top != nil { st.popNow() }
+                            else if pane, st.tab == 0, st.panelChat == selection { st.panelChat = nil }
+                        }
+                        drag = 0
+                        finishingBack = false
+                    }
                 }
             }
     }
@@ -12962,6 +13045,9 @@ struct Shell: View {
             if st.tab == 0, let id = st.panelChat, st.chats.contains(where: { $0.id == id }) {
                 ChatView(id: id, splitPane: true)
                     .id(id)
+                    .offset(x: n == 0 ? drag : 0)
+                    .allowsHitTesting(n == 0 && !finishingBack)
+                    .accessibilityHidden(n != 0)
                     .transition(.opacity)
             } else if n == 0 {
                 if st.tab == 0 { emptyPanel } else { emptyDetail }
@@ -12976,7 +13062,9 @@ struct Shell: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(Anim.fade, value: st.panelChat)
         // With no page open the column shows a chat, and the same edge gesture puts it down.
-        .simultaneousGesture(paneEdge(pw), including: n == 0 ? GestureMask.all : GestureMask.none)
+        .clipped()
+        .simultaneousGesture(edge(pw, pane: true), including: n == 0 ? GestureMask.all : GestureMask.subviews)
+        .coordinateSpace(name: "detailPane")
     }
 
     /// One page of the right column. It slides out to the right while the edge gesture runs, exactly as a page
@@ -12995,50 +13083,11 @@ struct Shell: View {
             .overlay(alignment: .leading) { edgeShade(lift) }
             .offset(x: x)
             .opacity(i >= n - 2 ? 1 : 0)
-            .allowsHitTesting(top)
+            .allowsHitTesting(top && !finishingBack)
+            .accessibilityHidden(!top)
             .transition(Trans.push)
             .zIndex(Double(i + 1))
-            .simultaneousGesture(paneEdge(pw), including: top ? GestureMask.all : GestureMask.none)
-    }
-
-    /// Swipe back inside the right column: the top page slides away, and with no page left the chat is put down.
-    func paneEdge(_ pw: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 8)
-            .onChanged { v in
-                guard v.startLocation.x < 28 && v.translation.width > 0 else { return }
-                drag = min(v.translation.width, pw)
-                let a = v.translation.width > pw * 0.3
-                if a != armed {
-                    armed = a
-                    Haptic.select()
-                }
-            }
-            .onEnded { v in
-                let commit = v.startLocation.x < 28 && (v.translation.width > pw * 0.3 || v.predictedEndTranslation.width > pw * 0.55)
-                armed = false
-                guard commit else {
-                    withAnimation(Anim.settle) { drag = 0 }
-                    return
-                }
-                let topPage = st.path.last?.id
-                let chat = st.panelChat
-                withAnimation(Anim.navOut) { drag = pw }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
-                    var t = Transaction()
-                    t.disablesAnimations = true
-                    withTransaction(t) {
-                        if st.path.last?.id == topPage {
-                            if st.path.isEmpty {
-                                // Only a chat of the chats tab sits in the column on its own.
-                                if st.tab == 0, st.panelChat == chat { st.panelChat = nil }
-                            } else {
-                                st.popNow()
-                            }
-                        }
-                        drag = 0
-                    }
-                }
-            }
+            .simultaneousGesture(edge(pw, pane: true), including: top ? GestureMask.all : GestureMask.none)
     }
 
     /// Nothing picked in a tab that is not the chats list: the column beside it is still empty.
@@ -13122,6 +13171,7 @@ struct Shell: View {
                 let under = !on && st.tabUnder && t == from
                 TabLayer(on: on, under: under, settling: st.tabUnder) { tabPane(t) }
                     .allowsHitTesting(on)
+                    .accessibilityHidden(!on)
                     .zIndex(on ? 2 : (under ? 1 : 0))
             }
         }
@@ -13152,6 +13202,7 @@ struct Shell: View {
         .offset(x: off)
         .opacity(n >= 2 ? 0 : 1)
         .allowsHitTesting(n == 0)
+        .accessibilityHidden(n != 0)
     }
 
     @ViewBuilder func edgeShade(_ o: Double) -> some View {
@@ -13177,7 +13228,8 @@ struct Shell: View {
             .overlay(alignment: .leading) { edgeShade(lift) }
             .offset(x: x)
             .opacity(i >= n - 2 ? 1 : 0)
-            .allowsHitTesting(top)
+            .allowsHitTesting(top && !finishingBack)
+            .accessibilityHidden(!top)
             .transition(Trans.push)
             .zIndex(Double(i + 1))
             // Swipe back from the left edge, on every page that has one below it.
@@ -13218,12 +13270,15 @@ struct Shell: View {
                 .foregroundColor(c.surface)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 14)
-                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(c.onSurface))
+                .background(RoundedRectangle(cornerRadius: Rad.m, style: .continuous).fill(c.onSurface))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, Sp.l)
+                .frame(maxWidth: 460)
                 // A song coming in holds the strip above the tab bar, so the toast goes over it rather than under it.
                 .padding(.bottom, loads.current == nil ? 110 : 168)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .allowsHitTesting(false)
-                .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                .transition(Trans.notice)
         }
     }
 
@@ -13274,7 +13329,7 @@ struct Shell: View {
             // A carousel opens the way a story does: out of the circle that was tapped, rather than appearing at once.
             FrameViewer(v: fv)
                 .id(fv.id)
-                .transition(.scale(scale: 0.92).combined(with: .opacity))
+                .transition(Trans.pop(0.96))
                 .zIndex(470)
         }
         if let fd = st.frameDraft { FrameEditSheet(d: fd).id(fd.id).zIndex(480) }
@@ -13394,8 +13449,8 @@ struct Shell: View {
         .background(c.surface.ignoresSafeArea())
         // The widget draws the song of the moment too, so the snapshot is written down when one starts or stops rather
         // than only when the chats change.
-        .onChange(of: pl.current) { _ in st.queueGlance() }
-        .onChange(of: pl.playing) { _ in st.queueGlance() }
+        .onReceive(Player.shared.$current.removeDuplicates().dropFirst()) { _ in st.queueGlance() }
+        .onReceive(Player.shared.$playing.removeDuplicates().dropFirst()) { _ in st.queueGlance() }
     }
 }
 
@@ -15107,7 +15162,9 @@ struct MusicScreen: View {
                     if !seeking { q = "" }
                 }
             }
+            .accessibilityLabel(vl("Поиск в медиатеке", "Search library"))
             IconBtn(ic: .down) { st.push(.findMusic) }
+                .accessibilityLabel(vl("Поиск музыки в интернете", "Search music online"))
             IconBtn(ic: .plus, bg: c.primaryContainer, fg: c.onPrimaryContainer) {
                 name = ""
                 pending = nil
@@ -15279,9 +15336,9 @@ struct MusicScreen: View {
     }
 
     /// The line over the songs: how many of them are here, in what order they are, and the menu of the playlist.
-    var listBar: some View {
+    func listBar(_ count: Int) -> some View {
         HStack(spacing: Sp.s) {
-            Text(songsText(found.count)).font(F(13, .semibold)).foregroundColor(c.onSurfaceVariant)
+            Text(songsText(count)).font(F(13, .semibold)).foregroundColor(c.onSurfaceVariant)
             Spacer(minLength: Sp.s)
             Button {
                 Haptic.select()
@@ -15357,9 +15414,9 @@ struct MusicScreen: View {
         .background(on ? c.primaryContainer.opacity(0.4) : Color.clear)
     }
 
-    var songs: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(found.enumerated()), id: \.element.id) { i, t in
+    func songs(_ tracks: [Track]) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
                 if i > 0 {
                     Rectangle()
                         .fill(c.outlineVariant.opacity(0.4))
@@ -15375,23 +15432,22 @@ struct MusicScreen: View {
     }
 
     var empty: some View {
-        VStack(spacing: Sp.s) {
-            IconView(ic: .search, size: 26, color: c.onSurfaceVariant, w: 2)
-                .frame(width: 60, height: 60)
-                .background(Circle().fill(c.surfaceHigh))
-            Text(!q.isEmpty ? tx("Nothing found") : (list == nil ? tx("No songs yet") : tx("This playlist is empty")))
-                .font(F(16, .semibold))
-                .foregroundColor(c.onSurface)
+        VStack(spacing: Sp.l) {
             if !q.isEmpty {
+                ListPlaceholder(icon: .search, title: tx("Nothing found"), detail: tx("Try another word"))
                 M3Button(title: vl("Искать в интернете", "Search online"), icon: .search, style: .tonal) { st.push(.findMusic) }
             } else {
-                Text(vl("Добавьте песни из файлов", "Add songs from your files"))
-                    .font(F(13))
-                    .foregroundColor(c.onSurfaceVariant)
+                ListPlaceholder(icon: .music, title: list == nil ? tx("No songs yet") : tx("This playlist is empty"),
+                                detail: list == nil ? vl("Добавьте музыку из файлов на устройстве.", "Add music from files on this device.") : vl("Выберите песни в медиатеке и добавьте их в плейлист.", "Choose songs from your library to add to this playlist."))
+                if list == nil {
+                    M3Button(title: tx("Add songs"), icon: .plus, style: .tonal) { picking = true }
+                } else {
+                    M3Button(title: vl("Перейти в медиатеку", "Open library"), icon: .music, style: .tonal) {
+                        withAnimation(Anim.soft) { sel = nil }
+                    }
+                }
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, Sp.xl)
     }
 
     var body: some View {
@@ -15399,7 +15455,7 @@ struct MusicScreen: View {
             header
             if seeking {
                 HStack(spacing: Sp.s) {
-                    SearchBar(text: $q, hint: vl("Найти в моей музыке", "Search my music"))
+                    SearchBar(text: $q, hint: vl("Поиск в медиатеке", "Search library"), autofocus: true)
                     Button {
                         withAnimation(Anim.soft) { seeking = false; q = "" }
                     } label: {
@@ -15414,6 +15470,7 @@ struct MusicScreen: View {
                 .transition(Trans.dropTop)
             }
             ScrollView {
+                let found = self.found
                 VStack(spacing: Sp.m) {
                     if st.tracks.isEmpty {
                         empty
@@ -15425,14 +15482,9 @@ struct MusicScreen: View {
                             quick(.shuffle, tx("Shuffle"), false) { st.playAll(in: list?.id, shuffle: true) }
                         }
                         .padding(.horizontal, Sp.l)
-                        if seeking && !q.isEmpty {
-                            listBar
-                            if found.isEmpty { empty } else { songs }
-                        } else {
-                            playlists
-                            listBar
-                            if found.isEmpty { empty } else { songs }
-                        }
+                        if !seeking || q.isEmpty { playlists }
+                        listBar(found.count)
+                        if found.isEmpty { empty } else { songs(found) }
                     }
                 }
                 .padding(.top, Sp.s)
@@ -15667,22 +15719,14 @@ struct SearchPage: View {
     @EnvironmentObject var st: AppState
     @Environment(\.m3) var c
     @State var q = ""
-    @FocusState var focus: Bool
-
     var term: String { q.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    func has(_ s: String) -> Bool { s.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
-
-    var chatHits: [Chat] {
-        guard !term.isEmpty else { return [] }
-        return st.shownChats.filter { has($0.title) || has($0.handle) }
-    }
-
-    var msgHits: [MsgHit] {
-        guard !term.isEmpty else { return [] }
+    func messageHits(_ chats: [Chat], term: String) -> [MsgHit] {
         var out: [MsgHit] = []
-        for ch in st.shownChats where st.lockMode(ch) == .none {
-            for m in ch.msgs.reversed() where has(m.searchText) {
+        for ch in chats where st.lockMode(ch) == .none {
+            for m in ch.msgs.reversed() {
+                guard m.searchText.range(of: term, options: [.caseInsensitive, .diacriticInsensitive]) != nil,
+                      !st.hidesMsg(m, ch), !m.isHidden || ch.can(.moderate) else { continue }
                 out.append(MsgHit(id: m.id, chat: ch, msg: m))
                 if out.count >= 40 { return out }
             }
@@ -15690,46 +15734,36 @@ struct SearchPage: View {
         return out
     }
 
-    var noteHits: [Note] {
-        guard !term.isEmpty else { return [] }
-        return st.notes.filter { n in
-            has(n.title) || has(n.body) || n.tags.contains(where: { has($0) }) || n.items.contains(where: { has($0.text) })
+    @ViewBuilder func results(_ term: String) -> some View {
+        let visible = st.shownChats
+        let chats = visible.filter { $0.title.localizedStandardContains(term) || $0.handle.localizedStandardContains(term) }
+        let messages = messageHits(visible, term: term)
+        let notes = st.notes.filter { $0.matchesSearch(term) }
+        let tracks = st.tracks.filter { $0.title.localizedStandardContains(term) || $0.artist.localizedStandardContains(term) }
+        if chats.isEmpty && messages.isEmpty && notes.isEmpty && tracks.isEmpty {
+            ListPlaceholder(icon: .search, title: tx("Nothing found"), detail: tx("Try another word"))
+        } else {
+            chatSection(chats)
+            msgSection(messages)
+            noteSection(notes)
+            trackSection(tracks)
         }
     }
-
-    var trackHits: [Track] {
-        guard !term.isEmpty else { return [] }
-        return st.tracks.filter { has($0.title) || has($0.artist) }
-    }
-
-    var empty: Bool { chatHits.isEmpty && msgHits.isEmpty && noteHits.isEmpty && trackHits.isEmpty }
 
     func secret(_ v: String) {
         let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
         guard st.hiddenCodeSet, !st.hiddenOn, t.count == st.hiddenLen, st.checkHidden(t) else { return }
         q = ""
-        focus = false
         st.revealHidden()
         st.tab = 0
         st.pop()
     }
 
     var field: some View {
-        HStack(spacing: 12) {
-            IconView(ic: .search, color: c.onSurfaceVariant)
-            TextField("", text: Binding<String>(get: { q }, set: { v in
-                q = v
-                secret(v)
-            }), prompt: Text(tx("Search chats, notes and songs")).foregroundColor(c.onSurfaceVariant))
-                .font(F(16))
-                .foregroundColor(c.onSurface)
-                .tint(c.primary)
-                .focused($focus)
-            if !q.isEmpty { IconView(ic: .close, size: 20, color: c.onSurfaceVariant).onTapGesture { q = "" } }
-        }
-        .padding(.horizontal, 18)
-        .frame(height: 54)
-        .background(Capsule().fill(c.surfaceHigh))
+        SearchBar(text: Binding(get: { q }, set: { v in
+            q = v
+            secret(v)
+        }), hint: tx("Search chats, notes and songs"), autofocus: true)
     }
 
     func mark(_ s: String, _ size: CGFloat, _ col: Color) -> Text {
@@ -15746,7 +15780,7 @@ struct SearchPage: View {
         .padding(.top, 8)
     }
 
-    @ViewBuilder var chatSection: some View {
+    @ViewBuilder func chatSection(_ chatHits: [Chat]) -> some View {
         if !chatHits.isEmpty {
             label(tx("Chats"), chatHits.count)
             ForEach(chatHits) { ch in
@@ -15767,8 +15801,7 @@ struct SearchPage: View {
         }
     }
 
-    @ViewBuilder var msgSection: some View {
-        let hits = msgHits
+    @ViewBuilder func msgSection(_ hits: [MsgHit]) -> some View {
         if !hits.isEmpty {
             label(tx("Messages"), hits.count)
             ForEach(hits) { h in
@@ -15794,7 +15827,7 @@ struct SearchPage: View {
         }
     }
 
-    @ViewBuilder var noteSection: some View {
+    @ViewBuilder func noteSection(_ noteHits: [Note]) -> some View {
         if !noteHits.isEmpty {
             label(tx("Notes"), noteHits.count)
             ForEach(noteHits) { n in
@@ -15805,7 +15838,11 @@ struct SearchPage: View {
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(bg))
                     VStack(alignment: .leading, spacing: 2) {
                         mark(n.title.isEmpty ? tx("Untitled") : n.title, 16, c.onSurface).lineLimit(1)
-                        mark(n.body.isEmpty ? n.items.map { $0.text }.joined(separator: ", ") : n.body, 14, c.onSurfaceVariant).lineLimit(1)
+                        if n.locked {
+                            Text(tx("Locked note")).font(F(14)).foregroundColor(c.onSurfaceVariant)
+                        } else {
+                            mark(n.body.isEmpty ? n.items.map { $0.text }.joined(separator: ", ") : n.body, 14, c.onSurfaceVariant).lineLimit(1)
+                        }
                     }
                     Spacer()
                 }
@@ -15817,7 +15854,7 @@ struct SearchPage: View {
         }
     }
 
-    @ViewBuilder var trackSection: some View {
+    @ViewBuilder func trackSection(_ trackHits: [Track]) -> some View {
         if !trackHits.isEmpty {
             label(tx("Songs"), trackHits.count)
             ForEach(trackHits) { t in
@@ -15842,16 +15879,7 @@ struct SearchPage: View {
     }
 
     var hint: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 18) {
-                IconView(ic: .chat, size: 26, color: c.onSecondaryContainer).frame(width: 56, height: 56).background(Circle().fill(c.secondaryContainer))
-                IconView(ic: .notes, size: 26, color: c.onSecondaryContainer).frame(width: 56, height: 56).background(Circle().fill(c.secondaryContainer))
-                IconView(ic: .music, size: 26, color: c.onSecondaryContainer).frame(width: 56, height: 56).background(Circle().fill(c.secondaryContainer))
-            }
-            Text(tx("Search across chats, notes and songs")).font(F(15)).foregroundColor(c.onSurfaceVariant).multilineTextAlignment(.center)
-        }
-        .padding(.top, 60)
-        .padding(.horizontal, 32)
+        ListPlaceholder(icon: .search, title: tx("Search"), detail: tx("Search across chats, notes and songs"))
     }
 
     var body: some View {
@@ -15863,24 +15891,12 @@ struct SearchPage: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 8)
             ScrollView {
-                VStack(spacing: 4) {
-                    if term.isEmpty {
-                        hint
-                    } else if empty {
-                        Text(tx("Nothing found")).font(F(15)).foregroundColor(c.onSurfaceVariant).padding(.top, 60)
-                    } else {
-                        chatSection
-                        msgSection
-                        noteSection
-                        trackSection
-                    }
+                LazyVStack(spacing: 4) {
+                    if term.isEmpty { hint } else { results(term) }
                 }
                 .padding(.bottom, 60)
             }
             .scrollDismissesKeyboard(.interactively)
-        }
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { focus = true }
         }
     }
 }
@@ -24650,8 +24666,7 @@ extension AppState {
         }
         var m = Msg(text: "", mine: true, who: "You", whoHue: hue, time: stamp())
         m.atts = [a]
-        post(cid, m, done: {})
-        toast("Quote sent")
+        post(cid, m) { toast("Quote sent") }
     }
 }
 
@@ -27638,8 +27653,8 @@ struct SettingsView: View {
             .screenTitle()
             .foregroundColor(c.onSurface)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Sp.xl)
-            .padding(.top, Sp.l)
+            .padding(.horizontal, Sp.l)
+            .padding(.top, Sp.m)
     }
 
     /// A block of the page: a small heading in the primary colour over one card, the same shape for every block, so the
@@ -27747,12 +27762,13 @@ struct SettingsView: View {
                 Haptic.select()
                 withAnimation(Anim.micro) { on.wrappedValue.toggle() }
             }
+            .accessibilityRepresentation { Toggle(tx(title), isOn: on).accessibilityHint(tx(sub)) }
             if !last { rule(66) }
         }
     }
 
     var columns: [GridItem] {
-        [GridItem(.flexible(), spacing: Sp.m), GridItem(.flexible(), spacing: Sp.m)]
+        [GridItem(.adaptive(minimum: 148, maximum: 240), spacing: Sp.m)]
     }
 
     /// A category as a tile of the mosaic: its icon on a spot of its own colour, its name and one line on what is
@@ -27897,26 +27913,11 @@ struct SettingsView: View {
     }
 
     var hint: String {
-        let n: Int = SettingsView.cats.count
-        return Tr.lang == .ru ? "Поиск по \(n) категориям настроек…" : "Search \(n) settings categories…"
+        vl("Поиск по настройкам", "Search settings")
     }
 
     var empty: some View {
-        VStack(spacing: 10) {
-            IconView(ic: .search, size: 26, color: c.onSurfaceVariant, w: 2)
-                .frame(width: 64, height: 64)
-                .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(c.surfaceLow))
-            Text(tx("Nothing found"))
-                .font(F(17, .semibold))
-                .foregroundColor(c.onSurface)
-            Text(tx("Try another word"))
-                .font(F(14))
-                .foregroundColor(c.onSurfaceVariant)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 28)
-        .padding(.horizontal, 32)
+        ListPlaceholder(icon: .search, title: tx("Nothing found"), detail: tx("Try another word"))
     }
 
     var body: some View {

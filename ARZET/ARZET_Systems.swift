@@ -372,8 +372,7 @@ extension AppState {
         }
         var m = Msg(text: "", mine: true, who: "You", whoHue: hue, time: stamp())
         m.music = MusicShare(title: t.title, artist: t.artist, dur: t.duration, hue: t.hue, trackID: t.id.uuidString)
-        post(cid, m) { }
-        toast("Song sent")
+        post(cid, m) { toast("Song sent") }
     }
 }
 
